@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
@@ -110,6 +112,8 @@ def _vertical_dots_latex():
 
 _LEGEND_SYMBOL_PX = 64  # line sample, padding, and border of a legend entry
 _LEGEND_CHAR_PX = 7.2  # per character of a 12 px legend label
+_METRIC_CHAR_PX = 7.0  # per character of a 12 px metric line (bold name, digits)
+_METRIC_PAD_PX = 24  # border, padding, and the gap from the panel edge
 
 
 def build_multiclass_1d_logistic_figure(
@@ -266,10 +270,13 @@ def build_multiclass_1d_logistic_figure(
             fmt = ".6f" if name.lower() in ("log-loss", "loss") else ".4f"
             lines.append(f"<b>{name}</b>: {hist[t]:{fmt}}")
 
+        # One metric per line in the right column, above the class legend and
+        # left-aligned with it: a single long line reached back over the
+        # formula rows on narrow canvases.
         return [dict(
-            x=1.05, y=1.05, xref="paper", yref="y2 domain",
-            text="    |    ".join(lines), showarrow=False,
-            xanchor="right", yanchor="bottom", font=dict(size=12, color="black"),
+            x=1.01, y=1.03, xref="paper", yref="y2 domain",
+            text="<br>".join(lines), showarrow=False, align="left",
+            xanchor="left", yanchor="bottom", font=dict(size=12, color="black"),
             bgcolor="rgba(255, 255, 255, 0.8)", bordercolor="black", borderwidth=1, borderpad=5
         )]
 
@@ -355,9 +362,20 @@ def build_multiclass_1d_logistic_figure(
     # spot inside it stays free: the class legend sits outside, to the right of
     # the panel and level with its top, in a right margin wide enough for it.
     longest = max(len(line) for trace in fig.data[:K] for line in str(trace.name or "").split("<br>"))
+    # The metrics block shares that column, one metric per line.
+    metric_lines = [
+        re.sub(r"<[^>]+>", "", line)
+        for annotation in metrics_annotations(0)
+        for line in str(annotation["text"]).split("<br>")
+    ]
+    metric_px = max((_METRIC_CHAR_PX * len(line) + _METRIC_PAD_PX for line in metric_lines), default=0)
     layout_kwargs["margin"] = {
         **layout_kwargs["margin"],
-        "r": max(int(layout_kwargs["margin"].get("r", 30)), int(_LEGEND_SYMBOL_PX + _LEGEND_CHAR_PX * longest)),
+        "r": max(
+            int(layout_kwargs["margin"].get("r", 30)),
+            int(_LEGEND_SYMBOL_PX + _LEGEND_CHAR_PX * longest),
+            int(metric_px),
+        ),
     }
     # Level with the top of the probability panel (set below, once its domain is final).
     class_legend = dict(

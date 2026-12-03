@@ -99,6 +99,12 @@ All notable changes to this project will be documented in this file.
   panel and level with its top, in a right margin sized for its labels;
   semantic class labels (``show_class_labels=True``) go on their own line
   (``p(class 0)`` / ``group-0``) so the legend stays narrow.
+- The metrics readout of the same figures (``Log-loss | Accuracy | Macro F1``)
+  was one long line anchored past the probability panel; on canvases up to
+  about 1000 px wide (``size="compact"``, ``size="notebook"``) it reached back
+  over the end of the top formula row. It is now a block with one metric per
+  line in the right column, above the class legend and left-aligned with it,
+  and the right margin also fits its longest line.
 - The fitted-model derivation reserves the real height of each aligned row:
   rows whose terms carry feature labels (underbraces) are about twice as tall
   as plain rows, and were counted as plain, so the line after a long
