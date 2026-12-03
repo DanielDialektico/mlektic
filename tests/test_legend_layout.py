@@ -89,3 +89,22 @@ def test_multiclass_one_input_legend_sits_beside_the_probability_panel(show_loss
     assert legend.y == pytest.approx(fig.layout.yaxis2.domain[1])
     names = [trace.name for trace in fig.data if str(trace.name).startswith("p(class")]
     assert names and all("<br>" in name for name in names)  # labels on their own line keep it narrow
+
+
+@pytest.mark.parametrize("size", ["compact", "notebook", "wide"])
+def test_multiclass_one_input_metrics_stay_in_the_legend_column(size):
+    X = np.linspace(-3.0, 3.0, 90).reshape(-1, 1)
+    y = np.digitize(X[:, 0], [-1.0, 1.0])
+    fig = visualize_logistic(LogisticRegression(max_iter=500).fit(X, y), X, y, steps=5, show_loss=True, size=size)
+    frames = [fig.layout, *(frame.layout for frame in fig.frames)]
+    for layout in frames:
+        metrics = [a for a in layout.annotations if "Accuracy" in str(a.text)]
+        assert len(metrics) == 1
+        block = metrics[0]
+        # Stacked in the right column, left-aligned with the class legend and
+        # never reaching back over the formula rows on the left.
+        assert block.xanchor == "left" and block.x == pytest.approx(fig.layout.legend.x)
+        assert block.yanchor == "bottom" and block.yref == "y2 domain"
+        assert str(block.text).count("<br>") == 2 and "|" not in str(block.text)
+    longest = max(len(line) for line in str(metrics[0].text).replace("<b>", "").replace("</b>", "").split("<br>"))
+    assert fig.layout.margin.r >= 7 * longest

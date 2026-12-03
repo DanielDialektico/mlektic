@@ -80,6 +80,9 @@ Fixed
 - the class legend of one-input multiclass figures sits outside the
   probability panel, to its right and level with its top, instead of covering
   the curves;
+- their metrics readout is a block with one metric per line above that
+  legend, instead of a long line that covered the end of the top formula on
+  compact and notebook canvases;
 - the fitted-model derivation reserves the real height of rows with feature
   labels, so the line after a long derivation (``Log-loss``) no longer ends
   against its last row;
