@@ -129,6 +129,11 @@ All notable changes to this project will be documented in this file.
   and plane linear figures (previously ``(θ1)x_1 + (θ0)``). Substituted values
   keep the parenthesised convention without an explicit ``+`` inside the
   parentheses (multiclass printed ``(+10.5586)``) and never print ``-0.0000``.
+- With scikit-learn 1.10, ``LogisticRegression`` no longer exposes ``penalty``
+  and deprecates ``C`` in favour of ``alpha = 1/C``; the regularization panel
+  reported "none" for the default L2 model. It now reads the penalty family
+  from ``l1_ratio`` and the strength from ``alpha`` (or from ``C`` when it is
+  set explicitly, which scikit-learn still honours).
 - Four-input multiclass ``visualize_logistic`` figures without the loss panel
   show two terms per score before the omission mark, so the score row stays
   inside the canvas, and lift the formula rows so the probability stack clears
