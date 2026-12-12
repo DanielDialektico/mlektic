@@ -7,7 +7,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from ..design import get_theme_tokens
-from ..feature_terms import numeric_sum_latex, symbolic_sum_latex
+from ..feature_terms import coefficient_text, numeric_sum_latex, symbolic_sum_latex
 from ..theme import (
     create_annotation,
     data_3d_marker_style,
@@ -129,7 +129,7 @@ def build_plane_lr_figure(
             w1 = float(w_disp[t, 0])
             w2 = float(w_disp[t, 1])
             b = float(b_disp[t])
-            return rf"$\hat{{y}} = ({w1:.{dec}f})x_1 + ({w2:.{dec}f})x_2 + ({b:.{dec}f})$"
+            return rf"$\hat{{y}} = ({coefficient_text(b, dec)}) + ({coefficient_text(w1, dec)})x_1 + ({coefficient_text(w2, dec)})x_2$"
 
         # Ranges driven by GRID (stable + matches surface)
         x1_min, x1_max = float(np.min(X1g)), float(np.max(X1g))
@@ -177,7 +177,7 @@ def build_plane_lr_figure(
             w1 = float(w_hist[t, 0])
             w2 = float(w_hist[t, 1])
             b = float(b_hist[t])
-            return rf"$\hat{{y}} = ({w1:.{dec}f})x_1 + ({w2:.{dec}f})x_2 + ({b:.{dec}f})$"
+            return rf"$\hat{{y}} = ({coefficient_text(b, dec)}) + ({coefficient_text(w1, dec)})x_1 + ({coefficient_text(w2, dec)})x_2$"
 
         x1_min, x1_max = float(np.min(X1g)), float(np.max(X1g))
         x2_min, x2_max = float(np.min(X2g)), float(np.max(X2g))

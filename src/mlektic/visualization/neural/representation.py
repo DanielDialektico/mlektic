@@ -42,7 +42,13 @@ from .geometry import (
     recorded_steps,
     rounded,
     snapshots,
+    wrap_html,
 )
+
+# Visible characters per line of the stage (14 px) and view (11 px) captions,
+# which are text marks that Plotly does not wrap.
+_STAGE_TEXT_WIDTH = 72
+_VIEW_TEXT_WIDTH = 110
 
 _SUP = str.maketrans("0123456789()-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁽⁾⁻")
 
@@ -332,7 +338,8 @@ def build_nn_representation_figure(
         )
         if index == last_hidden and classification:
             text += "; along the readout direction the boundary is a vertical line"
-        return text
+        # The stage text is a text mark that Plotly does not wrap.
+        return wrap_html(text, _STAGE_TEXT_WIDTH)
 
     traces: List[go.Scatter] = [
         go.Scatter(
@@ -454,7 +461,7 @@ def build_nn_representation_figure(
         else:
             payload.append(go.Scatter(x=[float(separator)] * 2, y=[-1.1, 1.1]))
         payload.append(go.Scatter(text=[f"{position + 1}/{len(stages)} · " + stage_text(stage)]))
-        payload.append(go.Scatter(text=[f"View: {descriptions[position]} · {step_label}"]))
+        payload.append(go.Scatter(text=[wrap_html(f"View: {descriptions[position]} · {step_label}", _VIEW_TEXT_WIDTH)]))
         return payload
 
     initial = stage_payload(0)

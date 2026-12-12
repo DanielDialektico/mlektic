@@ -24,6 +24,7 @@ Efficiency rules shared by these builders:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any, Dict, List, Sequence
 
@@ -233,6 +234,31 @@ def quantized_colorbar(low: float, high: float, *, title: str, ticks: int = 5, d
     }
 
 
+_TAG = re.compile(r"<[^>]*>")
+
+
+def wrap_html(text: str, width: int) -> str:
+    """Break long lines of Plotly HTML text at word boundaries.
+
+    Plotly does not wrap annotations or text marks, so an explanation longer
+    than the figure is clipped. Existing ``<br>`` breaks are kept; lines are
+    measured by their visible characters, and tags are never split.
+    """
+    lines = []
+    for line in re.split(r"<br\s*/?>", text):
+        protected = _TAG.sub(lambda match: match.group(0).replace(" ", "\x00"), line)
+        current, visible = [], 0
+        for word in protected.split(" "):
+            length = len(_TAG.sub("", word.replace("\x00", " ")))
+            if current and visible + 1 + length > width:
+                lines.append(" ".join(current))
+                current, visible = [], 0
+            visible += length + (1 if current else 0)
+            current.append(word)
+        lines.append(" ".join(current))
+    return "<br>".join(lines).replace("\x00", " ")
+
+
 def format_number(value: float, dec: int = 4) -> str:
     """Rounded value without a negative zero (course convention)."""
     text = f"{float(value):.{dec}f}"
@@ -396,4 +422,5 @@ __all__ = [
     "rounded",
     "select_frames",
     "snapshots",
+    "wrap_html",
 ]

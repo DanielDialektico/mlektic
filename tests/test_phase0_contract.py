@@ -443,7 +443,8 @@ def test_multiclass_1d_and_nd_ellipses_are_centered_for_their_layouts():
     assert input_vector.text.count(r" \\ ") == 3
     assert " & " not in input_vector.text
     assert probability_stack_nd.x == pytest.approx(0.025)
-    assert probability_stack_nd.y == pytest.approx(0.22)
+    # Lifted so the expanded softmax fractions clear the slider label (audit A8).
+    assert probability_stack_nd.y == pytest.approx(0.255)
     assert r"&&\smash{\overset{\hphantom{" in probability_stack_nd.text
     assert r"}{\vdots}" in probability_stack_nd.text
 

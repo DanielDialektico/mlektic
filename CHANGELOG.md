@@ -113,6 +113,26 @@ All notable changes to this project will be documented in this file.
   axis titles so they are no longer clipped.
 - Linear 1D/2D figures and linear prediction explanations label the response
   axis ``y`` (observed data) instead of ``ŷ``.
+- ``visualize_nn_decision`` places the field colorbar in the gap between the
+  two columns, where its labels no longer cover the hidden-unit titles, and
+  wraps its explanation; ``visualize_nn_representation`` wraps its stage and
+  view text. Both used to clip mid-word at the right edge.
+- Logistic prediction explanations evaluate the score before the link:
+  ``z = θ0 + … = value`` and then ``σ(z) = 1/(1+e^{-(value)}) = p̂``. The 2D
+  substitution card is taller, so the sigmoid line no longer leaves it.
+- Polynomial pipelines show one intercept: the constant ``1`` column of
+  ``PolynomialFeatures`` joins ``θ0`` in every equation and explanation
+  (an exact rewrite of the same score), and titles count only the non-constant
+  features ("1 variable → 2 features", not "→ 3"). Histories, metadata, and the
+  mathematical contract keep the full transformed space.
+- Numeric equations follow the symbolic order: ``(θ0) + (θ1)x_1`` in simple
+  and plane linear figures (previously ``(θ1)x_1 + (θ0)``). Substituted values
+  keep the parenthesised convention without an explicit ``+`` inside the
+  parentheses (multiclass printed ``(+10.5586)``) and never print ``-0.0000``.
+- Four-input multiclass ``visualize_logistic`` figures without the loss panel
+  show two terms per score before the omission mark, so the score row stays
+  inside the canvas, and lift the formula rows so the probability stack clears
+  the slider label.
 - The class legend of one-input multiclass ``visualize_logistic`` figures sat
   inside the probability panel, where the curves sweep every position across
   the frames, so it covered them. It now sits outside, to the right of the

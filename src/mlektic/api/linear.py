@@ -9,7 +9,7 @@ import numpy as np
 from ..mathematics import attach_math_contract, build_linear_math_contract
 from ..services.linear_history import fit_history
 from ..visualization.design import apply_visual_system, default_theme, resolve_visual_spec
-from ..visualization.feature_terms import transformed_feature_space
+from ..visualization.feature_terms import fold_constant_features, transformed_feature_space
 from ..visualization.linear.prediction import explain_lr_prediction
 from ..visualization.linear.router import build_lr_figure
 from ..visualization.theme import (
@@ -233,10 +233,22 @@ def visualize_lr(
     )
 
     transformed = transformed_feature_space(trained_estimator, X, math_contract) if dimensions > 1 else {}
+    equation_names = (
+        math_contract["symbolic_feature_names"]
+        if dimensions == 1 and math_contract["dimensions"]["features"] > 1
+        else transformed.get("feature_names")
+    )
+    # Equations show one intercept: a constant "1" feature joins θ0 for display.
+    display_hist, equation_names, transformed_X = fold_constant_features(
+        hist,
+        equation_names,
+        transformed_X=transformed.get("transformed_X"),
+        keys=("equation_w_hist", "equation_b_hist"),
+    )
     fig = build_lr_figure(
         X,
         y,
-        history=hist,
+        history=display_hist,
         show_loss=show_loss,
         title=title if title is not None else linear_title(trained_estimator, X),
         strict_loss=strict_loss,
@@ -245,12 +257,8 @@ def visualize_lr(
         animation_mode=resolved_animation_mode,
         interpolation_frames=interpolation_frames,
         equation_location="math_band",
-        equation_feature_names=(
-            math_contract["symbolic_feature_names"]
-            if dimensions == 1 and math_contract["dimensions"]["features"] > 1
-            else transformed.get("feature_names")
-        ),
-        transformed_X=transformed.get("transformed_X"),
+        equation_feature_names=equation_names,
+        transformed_X=transformed_X,
         theme=theme,
     )
 

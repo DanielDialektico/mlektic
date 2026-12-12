@@ -9,6 +9,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from ..design import get_theme_tokens
+from ..feature_terms import coefficient_text
 from ..theme import (
     create_annotation,
     data_marker_style,
@@ -76,7 +77,7 @@ def _progressive_series(values, position):
 
 
 def _format_math_number(value, dec):
-    return f"{float(value):.{dec}f}".replace("-", "\u2212")
+    return coefficient_text(value, dec).replace("-", "\u2212")
 
 
 def _latex_feature_label(name):
@@ -145,7 +146,7 @@ def _numeric_equation_text(w_values, b_values, position, dec, feature_names=None
     weights = np.atleast_1d(_interpolate_at(w_values, position))
     if weights.size == 1:
         weight = _format_math_number(weights[0], dec)
-        return f"\u0177 = ({weight})x<sub>1</sub> + ({bias})"
+        return f"\u0177 = ({bias}) + ({weight})x<sub>1</sub>"
     names = list(feature_names or [f"x_{index + 1}" for index in range(weights.size)])
     indices, omitted = _visible_term_indices(weights.size)
     terms = [f"({bias})"]
@@ -165,14 +166,15 @@ def _numeric_equation_latex(w_values, b_values, position, dec, feature_names=Non
     bias = float(_interpolate_at(b_values, position))
     weights = np.atleast_1d(_interpolate_at(w_values, position)).astype(float)
     if weights.size == 1:
-        return rf"$\hat{{y}}=({weights[0]:.{dec}f})x_1+({bias:.{dec}f})$"
+        # Same order as the symbolic definition θ0 + θ1 x1.
+        return rf"$\hat{{y}}=({coefficient_text(bias, dec)})+({coefficient_text(weights[0], dec)})x_1$"
     names = list(feature_names or [f"x_{index + 1}" for index in range(weights.size)])
     indices, omitted = _visible_term_indices(weights.size)
-    terms = [rf"({bias:.{dec}f})"]
+    terms = [rf"({coefficient_text(bias, dec)})"]
     for term_position, index in enumerate(indices):
         if omitted and term_position == len(indices) - 1:
             terms.append(r"\cdots")
-        terms.append(rf"({weights[index]:.{dec}f}){_latex_feature_label(names[index])}")
+        terms.append(rf"({coefficient_text(weights[index], dec)}){_latex_feature_label(names[index])}")
     return r"$\hat{y}=" + "+".join(terms) + "$"
 
 
@@ -582,7 +584,7 @@ def build_simple_lr_figure(
         def eq_text(t: int):
             w1 = float(w_hist[t, 0])
             b = float(b_hist[t])
-            return rf"$\hat{{y}} = ({w1:.{dec}f})x_1 + ({b:.{dec}f})$"
+            return rf"$\hat{{y}} = ({coefficient_text(b, dec)}) + ({coefficient_text(w1, dec)})x_1$"
 
         w_disp = w_hist[:, 0]
         b_disp = b_hist

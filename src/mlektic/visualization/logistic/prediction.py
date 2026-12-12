@@ -12,6 +12,7 @@ from ...utils.probability import multiclass_probabilities
 from ..design import apply_visual_system, default_theme, resolve_visual_spec
 from ..feature_terms import (
     feature_map_latex,
+    fold_constant_terms,
     rename_features_in_staged_figure,
     substitution_rows_latex,
     symbolic_sum_latex,
@@ -110,6 +111,25 @@ def _binary_result_tex(p_hat, y_hat, classes, dec):
     )
 
 
+def _sigmoid_substitution_tex(definition, products, z_value, dec):
+    """Definition, evaluated score, and evaluated sigmoid, one line each.
+
+    The score is evaluated before it enters the sigmoid, so a student sees the
+    value of ``z``; repeating the whole sum inside the exponent overflowed the
+    substitution card. The sigmoid is evaluated from that score, so a
+    user-provided counterfactual output in the result card stays visibly
+    distinct from the model's arithmetic.
+    """
+    z_text = _fmt(z_value, dec)
+    return (
+        r"$\begin{aligned}"
+        rf"&{definition}\\[5pt]"
+        rf"&z = {products} = {z_text}\\[5pt]"
+        rf"&\sigma(z) = \frac{{1}}{{1 + e^{{-({z_text})}}}} = {_fmt(float(_sigmoid(z_value)), dec)}"
+        r"\end{aligned}$"
+    )
+
+
 def _multiclass_winner_tex(p_hat, classes, dec):
     """Build an indexed multiclass decision; semantic labels get their own row."""
     winner_index = int(np.argmax(p_hat))
@@ -155,12 +175,11 @@ def _explain_log_1d(
     # Math formulas
     vars_tex = rf"$x_1={_fmt(xq1_disp, dec)}$"
 
-    subst_tex = (
-        r"$\begin{aligned}"
-        r"&\hat{p}_1 = \sigma(z) = \frac{1}{1 + e^{-z}}, \quad z = \theta_1x + \theta_0 \\[5pt]"
-        rf"&z = ({_fmt(w_disp[0], dec)})\cdot({_fmt(xq1_disp, dec)}) + ({_fmt(b_disp, dec)}) \\[5pt]"
-        rf"&\sigma(z) = \frac{{1}}{{1 + e^{{-\left(({_fmt(w_disp[0], dec)})\cdot({_fmt(xq1_disp, dec)}) + ({_fmt(b_disp, dec)})\right)}}}}"
-        r"\end{aligned}$"
+    subst_tex = _sigmoid_substitution_tex(
+        r"\hat{p}_1 = \sigma(z) = \frac{1}{1 + e^{-z}}, \quad z = \theta_1x + \theta_0",
+        rf"({_fmt(w_disp[0], dec)})\cdot({_fmt(xq1_disp, dec)}) + ({_fmt(b_disp, dec)})",
+        float(w_disp[0]) * xq1_disp + float(b_disp),
+        dec,
     )
 
     res_tex = _binary_result_tex(p_hat, y_hat, classes, dec)
@@ -406,12 +425,12 @@ def _explain_log_2d(
         + r"\end{aligned}$"
     )
 
-    subst_tex = (
-        r"$\begin{aligned}"
-        r"&\hat{p}_1=\sigma(z)=\frac{1}{1+e^{-z}},\quad z=\boldsymbol{\theta}^{\top}\mathbf{x}+\theta_0\\[5pt]"
-        rf"&z = ({_fmt(w_disp[0], dec)})\cdot({_fmt(xq1_disp, dec)}) + ({_fmt(w_disp[1], dec)})\cdot({_fmt(xq2_disp, dec)}) + ({_fmt(b_disp, dec)}) \\[5pt]"
-        rf"&\sigma(z) = \frac{{1}}{{1 + e^{{-\left(({_fmt(w_disp[0], dec)})\cdot({_fmt(xq1_disp, dec)}) + ({_fmt(w_disp[1], dec)})\cdot({_fmt(xq2_disp, dec)}) + ({_fmt(b_disp, dec)})\right)}}}}"
-        r"\end{aligned}$"
+    subst_tex = _sigmoid_substitution_tex(
+        r"\hat{p}_1=\sigma(z)=\frac{1}{1+e^{-z}},\quad z=\boldsymbol{\theta}^{\top}\mathbf{x}+\theta_0",
+        rf"({_fmt(w_disp[0], dec)})\cdot({_fmt(xq1_disp, dec)}) + ({_fmt(w_disp[1], dec)})\cdot({_fmt(xq2_disp, dec)})"
+        rf" + ({_fmt(b_disp, dec)})",
+        float(w_disp[0]) * xq1_disp + float(w_disp[1]) * xq2_disp + float(b_disp),
+        dec,
     )
 
     res_tex = _binary_result_tex(p_hat, y_hat, classes, dec)
@@ -510,7 +529,13 @@ def _explain_log_2d(
             line=dict(width=1),
             fillcolor="rgba(220,220,220,0.10)", layer="below",
         )
-    shapes = [block_rect(0.63, 0.98), block_rect(0.29, 0.61), block_rect(0.02, 0.27)]
+    # Two inputs fit on one line; give the three-line substitution the space,
+    # as in the one-input view. Semantic class labels need the taller input.
+    tall_input = show_class_labels or texts is not None
+    input_bottom = 0.63 if tall_input else 0.78
+    substitution_top = 0.61 if tall_input else 0.76
+    substitution_body_y = 0.55 if tall_input else 0.68
+    shapes = [block_rect(input_bottom, 0.98), block_rect(0.29, substitution_top), block_rect(0.02, 0.27)]
 
     def title_annot(tex_title, y):
         return dict(
@@ -536,7 +561,7 @@ def _explain_log_2d(
         r_body = "" if stage < 3 else res_tex
         ann = [
             title_annot(T1, 0.96), body_annot(v_body, 0.89),
-            title_annot(T2, 0.59), body_annot(s_body, 0.55),
+            title_annot(T2, substitution_top - 0.02), body_annot(s_body, substitution_body_y),
             title_annot(T3, 0.25),
         ]
         if show_class_labels and stage >= 1:
@@ -1352,6 +1377,11 @@ def explain_logistic_prediction(
             )
         if title is None:
             title = logistic_prediction_title(trained_estimator, X_train, space="original")
+        # A constant "1" feature joins θ0, so each score has one intercept.
+        names, weights, folded_bias, u_query = fold_constant_terms(
+            names, weights if is_multiclass else weights.ravel(), biases if is_multiclass else float(biases[0]), u_query
+        )
+        biases = np.atleast_1d(np.asarray(folded_bias, dtype=float))
         X_disp, x_disp = X_train.copy(), x_query
         w_disp = weights if is_multiclass else weights.ravel()
         b_disp = biases if is_multiclass else float(biases[0])

@@ -190,6 +190,10 @@ def build_multiclass_multivar_logistic_figure(
             max_feat = min(max_feat, 1)
         elif show_loss:
             max_feat = min(max_feat, 1)
+        elif K_local > 2:
+            # Two scores share this line; with fitted multi-digit values three
+            # terms each reached the figure's right edge.
+            max_feat = min(max_feat, 2)
         first = rf"z_{{{first_class}}}(\mathbf{{x}})={z_numeric_expr(Theta, first_class, d_local, max_feat=max_feat, dec=dec)}"
         if K_local == 1:
             return rf"$${first}$$"
@@ -308,6 +312,11 @@ def build_multiclass_multivar_logistic_figure(
             row3_y, scores_y, probability_stack_y = 0.44, 0.285, 0.17
         else:
             row3_y, scores_y, probability_stack_y = 0.50, 0.345, 0.22
+        if not show_loss and expanded_canvas and not dense_layout:
+            # Without the loss panel the numeric exponents make the probability
+            # stack tall enough to reach the slider label; lift the formula rows
+            # into the free band under the matrices.
+            row3_y, scores_y, probability_stack_y = 0.535, 0.38, 0.255
         if show_loss and narrow_canvas:
             row3_y = (0.42 if dense_layout else 0.44) + block_shift
             scores_y = (0.285 if dense_layout else 0.30) + block_shift

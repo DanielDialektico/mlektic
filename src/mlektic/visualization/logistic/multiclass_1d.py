@@ -9,6 +9,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from ...utils.probability import multiclass_link_latex, multiclass_probabilities
+from ..feature_terms import coefficient_text
 from ..theme import (
     get_base_layout,
     get_legend_props,
@@ -62,7 +63,7 @@ def _theta_matrix_latex_math_style(w_hist, b_hist, t, max_elems, dec):
 
 def _z_numeric_expr_univar(Theta, class_idx, dec):
     def num(v):
-        return f"{v:+.{dec}f}"
+        return coefficient_text(v, dec)
 
     theta_1k = num(Theta[0, class_idx])
     theta_0k = num(Theta[1, class_idx])

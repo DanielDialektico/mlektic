@@ -7,6 +7,7 @@ from plotly.subplots import make_subplots
 from ...utils.preprocessing import affine_preprocessing
 from ..design import apply_visual_system, default_theme, resolve_visual_spec
 from ..feature_terms import (
+    fold_constant_terms,
     rename_features_in_staged_figure,
     substitution_rows_latex,
     symbolic_sum_latex,
@@ -742,6 +743,8 @@ def _explain_lr_transformed(
             "so the substitution cannot be shown exactly."
         )
 
+    # A constant "1" feature joins θ0, so the substitution has one intercept.
+    names, weights, bias, u_query = fold_constant_terms(names, weights, bias, u_query)
     vars_tex = transformed_input_latex(xq, names, u_query, dec, maximum=3 if d > 1 else 4, fmt=lambda v: _fmt(v, dec))
     lines = substitution_rows_latex(weights, bias, u_query, dec, maximum=3 if len(names) <= 3 else 2, fmt=lambda v: _fmt(v, dec))
     symbolic = symbolic_sum_latex(names, lambda j: rf"\theta_{{{j}}}", r"\theta_0", maximum=3)
