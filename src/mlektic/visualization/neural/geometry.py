@@ -298,12 +298,21 @@ def playback_controls(
         "sliders": [
             {
                 "active": 0,
-                "x": 0.13,
-                "len": 0.86,
+                # The rail starts a fixed pixel distance right of Play/Pause,
+                # whatever the figure width; a paper fraction let the handle
+                # touch Pause in narrow figures.
+                "x": 0.0,
+                "len": 1.0,
                 "y": y + 0.005,
                 "yanchor": "top",
-                "pad": {"t": 0},
-                "currentvalue": {"prefix": prefix, "font": {"size": 12, "color": NEURAL_COLORS["muted"]}},
+                "pad": {"t": 0, "l": 140},
+                # The value label sits at the rail's right end: at its left end
+                # it shared a row with Play/Pause and ran into them.
+                "currentvalue": {
+                    "prefix": prefix,
+                    "xanchor": "right",
+                    "font": {"size": 12, "color": NEURAL_COLORS["muted"]},
+                },
                 "font": {"size": 10, "color": NEURAL_COLORS["muted"]},
                 "transition": {"duration": transition, "easing": easing},
                 "steps": [

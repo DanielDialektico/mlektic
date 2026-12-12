@@ -392,7 +392,7 @@ def _build_hybrid_figure(
         )
         fig.data[2].update(legend="legend2")
         fig.update_xaxes(title="x\u2081", range=x_range, row=1, col=1)
-        fig.update_yaxes(title="\u0177", range=y_range, row=1, col=1)
+        fig.update_yaxes(title="y", range=y_range, row=1, col=1)
         fig.update_xaxes(title="Step", range=[0, steps_n - 1], row=1, col=2)
         fig.update_yaxes(title="Loss", range=[lmin - lpad, lmax + lpad], row=1, col=2)
         fig.update_xaxes(visible=False, range=[0, 1], row=1, col=3)
@@ -437,7 +437,7 @@ def _build_hybrid_figure(
         annotations=[formula_annotation()],
         legend=get_legend_props(theme=theme),
         xaxis=dict(title="x\u2081", range=x_range),
-        yaxis=dict(title="\u0177", range=y_range),
+        yaxis=dict(title="y", range=y_range),
         sliders=_hybrid_sliders(checkpoint_names, theme=theme),
         updatemenus=get_updatemenus(frame_duration, theme=theme),
     )
@@ -784,7 +784,7 @@ def build_simple_lr_figure(
         fig.data[2].update(legend="legend2")
 
         fig.update_xaxes(title="x₁", range=x_range, row=1, col=1)
-        fig.update_yaxes(title="ŷ", range=y_range, row=1, col=1)
+        fig.update_yaxes(title="y", range=y_range, row=1, col=1)
 
         fig.update_xaxes(title="Step", range=[0, steps_n - 1], row=1, col=2)
         fig.update_yaxes(title="Loss", range=[lmin - lpad, lmax + lpad], row=1, col=2)
@@ -835,7 +835,7 @@ def build_simple_lr_figure(
         annotations=[theta_formula_annotation(), eq_annotation(0)],
         legend=get_legend_props(theme=theme),
         xaxis=dict(title="x₁", range=x_range),
-        yaxis=dict(title="ŷ", range=y_range),
+        yaxis=dict(title="y", range=y_range),
         sliders=get_sliders(steps_n, theme=theme),
         updatemenus=get_updatemenus(frame_duration, theme=theme),
     )

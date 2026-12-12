@@ -1,0 +1,109 @@
+# User-perspective animation audit — findings and proposals
+
+## Method
+
+A user-style gallery of 32 public figures was generated with the installed
+package (Python 3.11, scikit-learn 1.8, Plotly 6.5, PyTorch 2.13) and reviewed
+in a browser: initial state, Play, Pause, final state, and the right-hand
+panels. Covered cases:
+
+- linear: 1D `SGDRegressor` replay, 1D `LinearRegression` interpolation,
+  `detail="complete"`, `PolynomialFeatures(2)` pipeline, 2D scaled SGD
+  pipeline, 6-feature `Ridge`, and three prediction explanations (1D, 2D,
+  extrapolation);
+- logistic: binary 1D (closed form and SGD), binary 2D academic, binary 6D,
+  iris multiclass 1D, 2D, 4D, a scaled SGD multiclass 2D pipeline, and two
+  prediction explanations;
+- neural (XOR-like data, `Linear(2,8)-Tanh-Linear(8,1)`, Adam, 300 steps):
+  architecture, graph, training, weights, Hinton, prediction, backpropagation,
+  gradient flow, training step, decision, representation, loss landscape, and
+  hyperparameters.
+
+Every figure built without exceptions or warnings, most in under 2.5 seconds.
+Fixes are verified by regression tests in `tests/test_ux_audit_fixes.py` and
+`tests/test_api_neural.py`, and by re-rendering the affected figures.
+The findings below are ordered by severity. Each one states the evidence and
+the proposed action. Status is tracked in the last column of each table.
+
+## A. Errors
+
+| ID | Finding | Evidence | Action | Status |
+|----|---------|----------|--------|--------|
+| A1 | Incremental replay ignores the estimator's real number of epochs. `strategy_iterative` calls `partial_fit` `steps - 1` times regardless of `n_iter_` or early stopping. | `SGDRegressor(max_iter=200)` stopped at `n_iter_=23`. With `steps=10` the penultimate state is `w=2.06, MSE=0.273` and the fitted endpoint `w=2.24, MSE=0.146` (visible jump). With `steps=100` (the README example) the replay over-trains to `MSE=0.1446` and the loss **rises** to `0.1463` at the fitted endpoint. | Replay exactly `n_iter_` epochs when it is known. When more checkpoints are requested than epochs, split every epoch into contiguous mini-batches of `partial_fit`, which are genuine SGD updates; when fewer are requested, keep the full replay and let display sampling choose checkpoints. | Fixed |
+| A2 | The first displayed replay state is already one epoch trained. | First state `w=0.82, b=0.33` for a target slope of 2.2. The student never sees the initial parameters. | Start the replay from the documented initial parameters (zero coefficients and intercept, the scikit-learn default for SGD without `coef_init`). | Fixed |
+| A3 | The EMA loss card and curve contradict the exact endpoint. | At the fitted state the figure shows `EMA MSE = 0.185511` next to `MSE = 0.1463`; the plotted curve ends at the lagged value. | Keep `loss_raw` untouched, but pin the displayed series to the exact value at the fitted endpoint, which is not an optimizer update and must not be smoothed. Record the decision in smoothing metadata. | Fixed |
+| A4 | Play/Pause overlap the subtitle in `visualize_nn_loss_landscape`. | Buttons are drawn over "Exact batch evaluation on an affine 2-D slice…". | Reserve vertical space for the controls below the subtitle. | Fixed |
+| A5 | The Pause button overlaps the slider label in neural figures with a slider (`decision`, `representation`, `training_step`). | Rendered text reads "PauseRecorded step: 5", "PauseStage: x", "Pausestart". | Shift the slider (and its label) to the right of the transport controls. | Fixed |
+| A6 | Colorbar tick labels overlap subplot titles in `visualize_nn_decision`. | "11.81", "5.91", "0.00" are drawn over the `a_3^{(1)}` and `a_5^{(1)}` titles. | Move the colorbar into the gutter, or reserve its width in the domain. | Open |
+| A7 | Long explanatory text is clipped on the right in `decision` and `representation`. | Ends with "…combine the folds into" and "…the boundary is a vertical li". | Wrap explanatory text to the figure width. | Open |
+| A8 | Multiclass ND equations overflow to the right and the last fraction collides with the slider label. | `d=4`, `K=3` iris figure. | Abbreviate expanded softmax terms earlier or shrink the font as `d` grows. | Open |
+| A9 | Logistic prediction explanation: the substituted `σ(z)` overflows its box and the numeric value of `z` is never shown. | 2D binary explanation, Output stage. | Add the evaluated `z = …` line and give the substitution card enough height. | Open |
+| A10 | The observed-data axis of linear 1D/2D figures is labeled `ŷ`. | Data points (observed `y`) are plotted on that axis. | Label the response axis `y`; the model is identified by the legend and equation. | Fixed |
+| A11 | Polynomial equations show a redundant bias column. | `ŷ = θ₀ + θ₁·1 + θ₂x₁ + θ₃x₁²`; the title reports "1 variable → 3 features". | Fold the constant feature into the intercept for display and report the non-constant features. Metadata keeps the full transformed space. | Open |
+| A12 | Numeric equations reverse the symbolic order and print awkward signs. | Symbolic `θ₀ + θ₁x₁` vs numeric `(0.8236)x₁ + (0.3298)`; `+(-0.0667)`, `(+10.5586)`. | Render numeric equations in the symbolic order with signed binary operators (`− 0.0667`). | Open |
+
+## B. Visual and experience improvements
+
+| ID | Finding | Action |
+|----|---------|--------|
+| B1 | Default figures are 1100 px wide with `responsive=False`; in an 800 px pane the metric cards and slider handle are scrolled out of view. | Consider a versioned default change to container-aware sizing (the classic contract currently forbids silent changes). |
+| B2 | Multiclass 2D uses three opaque probability surfaces that hide each other and the data. | Default to a 2D top view: argmax regions colored by class, opacity proportional to `max p̂`, decision boundaries, and class-colored points; keep 3D as an option. |
+| B3 | Binary logistic 1D has no loss curve or metric cards, unlike linear 1D, and does not mark the decision point `x*` where `p = 0.5`. | Add the log-loss panel, metric cards, and an animated `x*` marker with the threshold line. |
+| B4 | Linear ND shows only the equation and the loss curve; half the canvas is empty. | Add animated coefficient bars, predicted-vs-observed, and residual panels. |
+| B5 | Prediction explanations open with three empty cards until a stage button is pressed. | Start populated (Output stage) or show all stages initially. |
+| B6 | Control order differs between figures (Play/Pause/Step, Step/Play/Pause, Step above). | One shared control layout. |
+| B7 | Decimal precision differs inside a figure (`4.424866` next to `4.4249`). | One precision policy driven by `dec`. |
+| B8 | Loss-axis ticks (1, 14, 24, 38…) do not match slider ticks (1, 7, 14, 21…). | Share tick positions. |
+| B9 | `visualize_nn_graph` leaves a large empty band above the network; early edges are uniformly grey. | Compact the header; use a symmetric, per-frame-readable edge scale. |
+| B10 | `visualize_nn_representation` compresses the `a^{(1)}` stage into a thin vertical strip; the white boundary contour has stray fragments at grid edges. | Rescale each projected stage independently; mask the contour outside the data hull. |
+| B11 | The loss landscape surface is coarse and its 3D axis titles are clipped. | Increase grid resolution adaptively (open); axis titles shortened to `u (direction 1)` / `v (direction 2)` (done with A4). |
+
+## C. Performance
+
+| ID | Finding | Action |
+|----|---------|--------|
+| C1 | Multiclass 2D exports are about 10 MB and play at ~145 ms per frame when 80 ms is requested (8.6 s instead of 4.8 s for 60 frames). | Every frame repeats the constant `x` and `y` grids of every surface, serialized as JSON lists instead of binary arrays. Send only `z` in frames, use NumPy arrays so Plotly encodes them in binary, and store float32. Expected reduction: more than two thirds. The same applies to binary 2D and linear 2D (~3.4 MB each). |
+
+## D. Proposed additions
+
+### Supervised learning
+
+1. **Simulated gradient descent for closed-form estimators.** Today a
+   `LinearRegression` animation is a synthetic `α: 0 → 1` interpolation, which
+   does not show learning. Run true gradient descent on the same objective
+   (configurable learning rate and batch size), labeled as simulated, and
+   pair it with a **loss contour in `(θ₀, θ₁)` with the trajectory**. A loss
+   slice exists for neural networks but not for the most teachable case.
+2. **Regularization paths** for Ridge, Lasso, and ElasticNet, with the
+   constraint geometry (L1 diamond, L2 circle) touching MSE contours.
+3. **Bias–variance lesson**: polynomial degree slider with train and
+   validation error curves.
+4. **Threshold lesson**: a threshold slider synchronized with ROC/PR curves,
+   confusion matrix, and a calibration curve.
+5. **Trees and boosting**: recursive partitioning with split impurity;
+   `staged_predict` gives genuinely recorded history for gradient boosting and
+   AdaBoost, matching the provenance philosophy.
+6. SVM (margin, support vectors, kernel lift to 3D), KNN (k slider, Voronoi
+   cells), LDA/QDA/Naive Bayes (Gaussian ellipses), and Perceptron
+   (`partial_fit`).
+
+### Unsupervised learning
+
+1. **K-Means**: Lloyd iterations (assignment and centroid update), Voronoi
+   cells, inertia curve, elbow and silhouette. History is reproducible by
+   stepping `max_iter=1` from the previous centers.
+2. **Gaussian mixtures / EM**: evolving covariance ellipses, responsibilities
+   as blended colors, log-likelihood. `warm_start=True` with `max_iter=1`
+   gives genuine EM history.
+3. **PCA**: animated rotation to principal axes, projection, scree plot, and
+   reconstruction with `k` components.
+4. **DBSCAN** (growing ε-neighborhoods with core, border, and noise points)
+   and **hierarchical clustering** (dendrogram synchronized with merges).
+5. **t-SNE/UMAP** optimization frames, labeled as a reimplementation because
+   scikit-learn does not expose intermediate embeddings.
+6. **Autoencoders** in PyTorch, reusing `TorchTrainingRecorder`: latent-space
+   and reconstruction evolution.
+
+Recommended order: A1–A5 and B2 first; then the simulated-GD loss contour for
+linear regression; then K-Means, PCA, and GMM, whose real history
+scikit-learn allows recording.

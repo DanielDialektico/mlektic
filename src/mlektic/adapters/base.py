@@ -35,7 +35,7 @@ class BaseModelAdapter(abc.ABC):
         pass
 
     @abc.abstractmethod
-    def partial_fit(self, X: np.ndarray, y: np.ndarray) -> None:
+    def partial_fit(self, X: np.ndarray, y: np.ndarray, classes=None) -> None:
         """Incrementally fit the model if supported."""
         pass
 

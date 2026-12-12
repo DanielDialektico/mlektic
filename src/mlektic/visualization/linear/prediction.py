@@ -316,7 +316,7 @@ def _explain_lr_1d(X_train, y_train, x_disp, w_disp, b_disp, yhat, title, dec, g
         updatemenus=_custom_updatemenus(buttons, btn_bg, btn_border, btn_font_color),
     )
     fig.update_xaxes(title="x₁", range=x_range, row=1, col=2)
-    fig.update_yaxes(title="ŷ", range=y_range, row=1, col=2)
+    fig.update_yaxes(title="y", range=y_range, row=1, col=2)
     return fig
 
 def _explain_lr_2d(X_train, y_train, x_disp, w_disp, b_disp, yhat, title, dec, grid_2d_points, theme, p, text_color, ann_color, btn_bg, btn_border, btn_font_color, *, predict=None, texts=None):
@@ -469,7 +469,7 @@ def _explain_lr_2d(X_train, y_train, x_disp, w_disp, b_disp, yhat, title, dec, g
         scene=dict(
             xaxis=dict(title="x₁", range=x1_range),
             yaxis=dict(title="x₂", range=x2_range),
-            zaxis=dict(title="ŷ", range=z_range),
+            zaxis=dict(title="y", range=z_range),
             aspectmode="cube",
             camera=CAMERA,
             annotations=scene_ann(0),

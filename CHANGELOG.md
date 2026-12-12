@@ -93,6 +93,26 @@ All notable changes to this project will be documented in this file.
   colours travel with each figure (see Fixed).
 
 ### Fixed
+- Incremental replay now follows the fitted estimator's real training length:
+  it covers exactly ``n_iter_`` epochs, spreading checkpoints over the
+  per-sample update sequence (contiguous ``partial_fit`` slices) instead of
+  running one extra epoch per requested state. Previously ``steps=10`` on a
+  23-epoch ``SGDRegressor`` jumped at the fitted endpoint and ``steps=100``
+  over-trained so the loss rose at the endpoint. State 0 is now the
+  documented zero initialization rather than a state already trained for one
+  epoch. ``source_detail`` records the schedule.
+- With ``smooth="ema"``, the displayed loss ends at the exact fitted-endpoint
+  value instead of a lagged average (the card showed ``EMA MSE = 0.1855`` next
+  to ``MSE = 0.1463``); ``loss_raw`` is unchanged.
+- Neural sliders print their current value at the rail's right end and start
+  a fixed pixel distance after Play/Pause, which no longer overlap it
+  (``visualize_nn_decision``, ``visualize_nn_representation``,
+  ``visualize_nn_training_step``, Hinton weights).
+  ``visualize_nn_loss_landscape`` moves Play/Pause from the title band, where
+  they covered the slice disclosure, to the slider row, and shortens its 3D
+  axis titles so they are no longer clipped.
+- Linear 1D/2D figures and linear prediction explanations label the response
+  axis ``y`` (observed data) instead of ``ŷ``.
 - The class legend of one-input multiclass ``visualize_logistic`` figures sat
   inside the probability panel, where the curves sweep every position across
   the frames, so it covered them. It now sits outside, to the right of the
