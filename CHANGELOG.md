@@ -93,6 +93,51 @@ All notable changes to this project will be documented in this file.
   colours travel with each figure (see Fixed).
 
 ### Fixed
+- Incremental replay now follows the fitted estimator's real training length:
+  it covers exactly ``n_iter_`` epochs, spreading checkpoints over the
+  per-sample update sequence (contiguous ``partial_fit`` slices) instead of
+  running one extra epoch per requested state. Previously ``steps=10`` on a
+  23-epoch ``SGDRegressor`` jumped at the fitted endpoint and ``steps=100``
+  over-trained so the loss rose at the endpoint. State 0 is now the
+  documented zero initialization rather than a state already trained for one
+  epoch. ``source_detail`` records the schedule.
+- With ``smooth="ema"``, the displayed loss ends at the exact fitted-endpoint
+  value instead of a lagged average (the card showed ``EMA MSE = 0.1855`` next
+  to ``MSE = 0.1463``); ``loss_raw`` is unchanged.
+- Neural sliders print their current value at the rail's right end and start
+  a fixed pixel distance after Play/Pause, which no longer overlap it
+  (``visualize_nn_decision``, ``visualize_nn_representation``,
+  ``visualize_nn_training_step``, Hinton weights).
+  ``visualize_nn_loss_landscape`` moves Play/Pause from the title band, where
+  they covered the slice disclosure, to the slider row, and shortens its 3D
+  axis titles so they are no longer clipped.
+- Linear 1D/2D figures and linear prediction explanations label the response
+  axis ``y`` (observed data) instead of ``ŷ``.
+- ``visualize_nn_decision`` places the field colorbar in the gap between the
+  two columns, where its labels no longer cover the hidden-unit titles, and
+  wraps its explanation; ``visualize_nn_representation`` wraps its stage and
+  view text. Both used to clip mid-word at the right edge.
+- Logistic prediction explanations evaluate the score before the link:
+  ``z = θ0 + … = value`` and then ``σ(z) = 1/(1+e^{-(value)}) = p̂``. The 2D
+  substitution card is taller, so the sigmoid line no longer leaves it.
+- Polynomial pipelines show one intercept: the constant ``1`` column of
+  ``PolynomialFeatures`` joins ``θ0`` in every equation and explanation
+  (an exact rewrite of the same score), and titles count only the non-constant
+  features ("1 variable → 2 features", not "→ 3"). Histories, metadata, and the
+  mathematical contract keep the full transformed space.
+- Numeric equations follow the symbolic order: ``(θ0) + (θ1)x_1`` in simple
+  and plane linear figures (previously ``(θ1)x_1 + (θ0)``). Substituted values
+  keep the parenthesised convention without an explicit ``+`` inside the
+  parentheses (multiclass printed ``(+10.5586)``) and never print ``-0.0000``.
+- With scikit-learn 1.10, ``LogisticRegression`` no longer exposes ``penalty``
+  and deprecates ``C`` in favour of ``alpha = 1/C``; the regularization panel
+  reported "none" for the default L2 model. It now reads the penalty family
+  from ``l1_ratio`` and the strength from ``alpha`` (or from ``C`` when it is
+  set explicitly, which scikit-learn still honours).
+- Four-input multiclass ``visualize_logistic`` figures without the loss panel
+  show two terms per score before the omission mark, so the score row stays
+  inside the canvas, and lift the formula rows so the probability stack clears
+  the slider label.
 - The class legend of one-input multiclass ``visualize_logistic`` figures sat
   inside the probability panel, where the curves sweep every position across
   the frames, so it covered them. It now sits outside, to the right of the

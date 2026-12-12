@@ -25,6 +25,20 @@ Sources
    state for the exact supplied estimator and labels that origin ``fitted``.
    The preceding states remain explicitly reconstructed, not recorded.
 
+   The replay covers exactly the estimator-reported number of epochs
+   (``n_iter_``). State 0 is the documented initial parameter vector (zero
+   coefficients and intercept for scikit-learn's stochastic linear
+   estimators), so the first frame shows the model before any update.
+   Intermediate checkpoints are spread evenly over the ``n_iter_ * n``
+   per-sample updates: asking for more checkpoints than epochs splits epochs
+   into contiguous ``partial_fit`` slices, which with ``shuffle=False`` apply
+   the same ordered updates as whole epochs, instead of training for extra
+   epochs. ``source_detail`` records ``initial_state``, ``replayed_epochs``,
+   ``epoch_source``, ``updates_per_epoch``, and the fractional epoch of every
+   replay checkpoint in ``replay_checkpoint_epochs``. When the original fit
+   also used ``shuffle=False``, the last replay state reproduces the fitted
+   parameters.
+
 ``interpolated``
    Synthetic states between a documented baseline and the fitted model. The
    coordinate is alpha in ``[0, 1]``. Intermediate states are not optimizer
@@ -116,6 +130,9 @@ sequences when requested. Synthetic interpolation is already a smooth
 mathematical path, so ``loss_display`` remains the raw empirical evaluation and
 reaches the exact fitted endpoint. The smoothing metadata records the requested
 method, applied method, beta, and the reason EMA was unnecessary when relevant.
+The fitted endpoint is the supplied estimator, not another noisy update, so the
+displayed series ends at its exact raw value
+(``smoothing["fitted_endpoint"] == "exact"``) instead of a lagged average.
 
 With ``show_loss=True``, both replay and interpolation figures display this
 quantity by default where the layout supports a curve. Labels distinguish

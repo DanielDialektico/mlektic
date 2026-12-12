@@ -13,7 +13,7 @@ from ..mathematics import (
 )
 from ..services.logistic_history import fit_history_logistic
 from ..visualization.design import apply_visual_system, default_theme, resolve_visual_spec
-from ..visualization.feature_terms import transformed_feature_space
+from ..visualization.feature_terms import fold_constant_features, transformed_feature_space
 from ..visualization.logistic.prediction import explain_logistic_prediction
 from ..visualization.logistic.router import build_logistic_figure
 from ..visualization.theme import (
@@ -215,10 +215,18 @@ def visualize_logistic(
         dec=dec,
     )
 
+    transformed = transformed_feature_space(trained_estimator, X, math_contract)
+    display_hist = hist
+    if transformed:
+        # Equations show one intercept: a constant "1" feature joins θ0 for display.
+        display_hist, names, transformed_X = fold_constant_features(
+            hist, transformed["feature_names"], transformed_X=transformed["transformed_X"]
+        )
+        transformed = {"feature_names": names, "transformed_X": transformed_X}
     fig = build_logistic_figure(
         X,
         y,
-        history=hist,
+        history=display_hist,
         show_loss=show_loss,
         show_class_labels=show_class_labels,
         title=title if title is not None else logistic_title(trained_estimator, X),
@@ -228,7 +236,7 @@ def visualize_logistic(
         max_theta_cols=max_theta_cols,
         size=visual_spec.size,
         theme=theme,
-        **transformed_feature_space(trained_estimator, X, math_contract),
+        **transformed,
     )
 
     X_array = np.asarray(X)

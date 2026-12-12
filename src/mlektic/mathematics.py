@@ -813,9 +813,24 @@ def _regularization_contract(estimator: Any, *, family: str) -> dict[str, Any]:
     if implied is not None and "penalty" not in parameters:
         penalty = implied
         parameter_source = f"estimator class ({estimator.__class__.__name__})"
-    if estimator.__class__.__name__ == "LogisticRegression" and penalty == "deprecated":
-        ratio = float(parameters.get("l1_ratio", 0.0))
-        if np.isinf(float(parameters.get("C", 1.0))):
+    strength = None
+    if estimator.__class__.__name__ == "LogisticRegression" and (
+        penalty == "deprecated" or ("penalty" not in parameters and "l1_ratio" in parameters)
+    ):
+        # Scikit-learn 1.8 deprecated ``penalty`` in favour of ``l1_ratio``;
+        # 1.10 removed it and deprecated ``C`` in favour of ``alpha = 1/C``.
+        # An explicitly set ``C`` still takes precedence over ``alpha`` there.
+        ratio = float(parameters.get("l1_ratio") or 0.0)
+        inverse = parameters.get("C", 1.0)
+        if isinstance(inverse, str) and "alpha" in parameters:
+            strength = {"name": "alpha", "value": _python_scalar(parameters["alpha"])}
+            unpenalized = float(parameters["alpha"]) == 0.0
+            parameter_source = "l1_ratio and alpha (Scikit-learn 1.10+ effective convention)"
+        else:
+            strength = {"name": "C", "value": _python_scalar(inverse), "meaning": "inverse strength"}
+            unpenalized = bool(np.isinf(float(inverse)))
+            parameter_source = "l1_ratio (Scikit-learn 1.8+ effective convention)"
+        if unpenalized:
             penalty = None
         elif np.isclose(ratio, 0.0):
             penalty = "l2"
@@ -823,7 +838,6 @@ def _regularization_contract(estimator: Any, *, family: str) -> dict[str, Any]:
             penalty = "l1"
         else:
             penalty = "elasticnet"
-        parameter_source = "l1_ratio (Scikit-learn 1.8+ effective convention)"
     if penalty in {None, "none"} or (family == "linear" and implied is None and "penalty" not in parameters):
         return {
             "active": False,
@@ -839,7 +853,9 @@ def _regularization_contract(estimator: Any, *, family: str) -> dict[str, Any]:
         "l1": "R(theta) = lambda ||theta||_1",
         "elasticnet": "R(theta) = lambda [rho ||theta||_1 + (1-rho)/2 ||theta||_2^2]",
     }
-    if "alpha" in parameters:
+    if strength is not None:
+        pass
+    elif "alpha" in parameters:
         strength = {"name": "alpha", "value": _python_scalar(parameters["alpha"])}
     elif "C" in parameters:
         strength = {"name": "C", "value": _python_scalar(parameters["C"]), "meaning": "inverse strength"}

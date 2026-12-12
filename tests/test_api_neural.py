@@ -1356,3 +1356,20 @@ def test_graph_controls_keep_a_reserved_gap_above_training_step(trained_small_ne
     figure = visualize_nn_graph(model, X[1], history, show_loss_panel=False, show_update_panel=False)
 
     assert figure.layout.updatemenus[0].y == pytest.approx(-0.02)
+
+
+def test_loss_landscape_controls_stay_below_the_disclosure_line(trained_small_network):
+    model, X, history = trained_small_network
+    y = torch.tensor([[0.0], [1.0], [1.0], [0.0]])
+    figure = visualize_nn_loss_landscape(model, X, y, torch.nn.BCELoss(), history, grid_size=9, max_frames=3)
+
+    disclosure_y = max(annotation.y for annotation in figure.layout.annotations if annotation.yref == "paper")
+    play_menu = next(
+        menu for menu in figure.layout.updatemenus if any(button.label == "Play" for button in menu.buttons)
+    )
+    # Transport controls sit with the slider under the plots, not in the
+    # title band where the slice disclosure is printed.
+    assert play_menu.y < 0 < disclosure_y
+    assert figure.layout.sliders[0].currentvalue.prefix == "Recorded checkpoint: "
+    assert figure.layout.sliders[0].currentvalue.xanchor == "right"
+    assert [list(step.args[0]) for step in figure.layout.sliders[0].steps] == [[frame.name] for frame in figure.frames]

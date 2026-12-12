@@ -8,7 +8,8 @@ import numpy as np
 import plotly.graph_objects as go
 
 from ...neural.introspection import _require_torch, run_torch_forward
-from ._style import NEURAL_COLORS, animation_button_style, neural_layout
+from ._style import NEURAL_COLORS, neural_layout
+from .geometry import playback_controls
 from .math_format import parameter_snapshot
 
 CHECKPOINT_TEXT_SIZE = 15
@@ -357,12 +358,24 @@ def build_nn_loss_landscape_figure(
     if title is None:
         title = "Neural loss surface: exact two-direction slice"
     layout = neural_layout(title, height=760)
+    # Play/Pause live with the slider below the plots, as in the other neural
+    # figures; in the top margin they covered the slice disclosure line.
+    layout.update(
+        playback_controls(
+            [f"step_{index}" for index in selected],
+            [str(int(steps[index])) for index in selected],
+            frame_duration=frame_duration,
+            prefix="Recorded checkpoint: ",
+            y=-0.02,
+            easing="linear",
+        )
+    )
     layout.update(
         {
-            "margin": {"t": 110, "r": 110, "b": 80, "l": 40},
+            "margin": {"t": 110, "r": 110, "b": 110, "l": 40},
             "scene": {
-                "xaxis_title": "coordinate u · direction 1",
-                "yaxis_title": "coordinate v · direction 2",
+                "xaxis_title": "u (direction 1)",
+                "yaxis_title": "v (direction 2)",
                 "zaxis_title": loss_name,
                 "camera": {"eye": {"x": 1.45, "y": 1.45, "z": 0.95}},
             },
@@ -372,48 +385,6 @@ def build_nn_loss_landscape_figure(
                 loss=float(projected_loss[selected[0]]),
                 final_step=int(steps[-1]),
             ),
-            "updatemenus": [
-                {
-                    "type": "buttons",
-                    "direction": "left",
-                    "x": 0.0,
-                    "y": 1.03,
-                    **animation_button_style(),
-                    "buttons": [
-                        {
-                            "label": "Play",
-                            "method": "animate",
-                            "args": [
-                                None,
-                                {"frame": {"duration": frame_duration, "redraw": True}, "fromcurrent": True},
-                            ],
-                        },
-                        {
-                            "label": "Pause",
-                            "method": "animate",
-                            "args": [[None], {"mode": "immediate", "frame": {"duration": 0, "redraw": False}}],
-                        },
-                    ],
-                }
-            ],
-            "sliders": [
-                {
-                    "active": 0,
-                    "currentvalue": {"prefix": "Recorded checkpoint: "},
-                    "pad": {"t": 35},
-                    "steps": [
-                        {
-                            "label": str(int(steps[index])),
-                            "method": "animate",
-                            "args": [
-                                [f"step_{index}"],
-                                {"mode": "immediate", "frame": {"duration": 0, "redraw": True}},
-                            ],
-                        }
-                        for index in selected
-                    ],
-                }
-            ],
             "meta": {
                 "mlektic_neural_loss_slice": {
                     "schema_version": 1,

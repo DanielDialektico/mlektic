@@ -34,6 +34,7 @@ The review covered:
 12. [Permanent visual-QA notebook policy](11_visual_qa_notebook_policy.md)
 13. [Phase 5 implementation record](12_phase_5_implementation_record.md)
 14. [Neural execution-graph foundation](13_neural_graph_foundation.md)
+15. [User-perspective animation audit](14_ux_audit_findings.md)
 
 ## Recommended order
 

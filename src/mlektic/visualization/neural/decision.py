@@ -37,9 +37,15 @@ from .geometry import (
     rounded,
     select_frames,
     snapshots,
+    wrap_html,
 )
 
 _CELLS = ((1, 2), (1, 3), (2, 2), (2, 3))
+# Characters per explanation line: Plotly does not wrap annotations, and the
+# figure is often shown about 800 px wide.
+_TEXT_WIDTH = 100
+_LEFT_COLUMN_END = 0.39
+_FIELD_COLORBAR_X = 0.405
 
 
 def _plane(
@@ -239,7 +245,7 @@ def build_nn_decision_figure(
             z=np.asarray(quantize(fields[0], field_low, field_high), dtype=np.uint8),
             colorscale=field_scale,
             showscale=mode not in {"multiclass"},
-            colorbar={**quantized_colorbar(field_low, field_high, title=""), "x": 0.455, "y": 0.6},
+            colorbar={**quantized_colorbar(field_low, field_high, title=""), "x": _FIELD_COLORBAR_X, "y": 0.6},
             name="neural decision field",
             uid="NN_DECISION_FIELD",
             **raster,
@@ -529,7 +535,10 @@ def build_nn_decision_figure(
         yanchor="top",
         showarrow=False,
         align="left",
-        text=f"{explanation}<br><span style='color:{NEURAL_COLORS['muted']}'>{disclosure}</span>",
+        text=(
+            f"{wrap_html(explanation, _TEXT_WIDTH)}<br>"
+            f"<span style='color:{NEURAL_COLORS['muted']}'>{wrap_html(disclosure, _TEXT_WIDTH)}</span>"
+        ),
         font={"size": 12, "color": NEURAL_COLORS["muted"]},
     )
     for frame in figure.frames:
@@ -572,6 +581,9 @@ def build_nn_decision_figure(
     }
     figure.update_layout(**layout)
     figure.update_xaxes(showgrid=False, zeroline=False, constrain="domain")
+    # The left column ends early so the field colour bar and its tick labels
+    # fit in the gap; at the subplot grid's edge they covered the unit panels.
+    figure.update_xaxes(domain=[0.0, _LEFT_COLUMN_END], col=1)
     figure.update_yaxes(showgrid=False, zeroline=False)
     figure.update_xaxes(
         range=[axis_x[0], axis_x[-1]], title_text=f"${feature_names[0]}$", title_standoff=2, row=1, col=1

@@ -53,6 +53,18 @@ class ModelDescription:
         return f"{self.variables} → {self.transformed_dimension} features"
 
 
+def _constant_feature_count(preprocessing: Any, d: int, width: int) -> int:
+    """Number of constant ``1`` columns a preprocessing chain emits."""
+    try:
+        names = [str(name) for name in preprocessing.get_feature_names_out([f"x{index}" for index in range(d)])]
+    except Exception:
+        return 0
+    if len(names) != width:
+        return 0
+    constant = sum(name == "1" for name in names)
+    return constant if constant < width else 0
+
+
 def describe_model(estimator: Any, X: Any) -> ModelDescription:
     """Inspect a fitted estimator or pipeline on its training inputs."""
     data = np.asarray(X)
@@ -78,6 +90,9 @@ def describe_model(estimator: Any, X: Any) -> ModelDescription:
             D = int(np.asarray(estimator[:-1].transform(sample)).reshape(1, -1).shape[1])
         except Exception:  # pragma: no cover - exotic preprocessing keeps the input width
             D = d
+        # A constant column of ones (PolynomialFeatures' bias) joins the
+        # intercept in every equation, so it is not counted as a feature.
+        D -= _constant_feature_count(estimator[:-1], d, D)
         transformed = transformed or D != d
     if degree is not None and degree < 2:
         degree = None

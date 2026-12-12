@@ -7,6 +7,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from ...utils.probability import multiclass_link_latex
+from ..feature_terms import coefficient_text
 from ..theme import (
     get_base_layout,
     get_legend_props,
@@ -76,7 +77,7 @@ def _parameter_latex_math_style_2d(w_hist, b_hist, t, max_elems, dec):
 
 def _z_numeric_expr_bivar(Theta, class_idx, dec):
     def num(v):
-        return f"{v:+.{dec}f}"
+        return coefficient_text(v, dec)
 
     return rf"\left({num(Theta[2, class_idx])}\right)+\left({num(Theta[0, class_idx])}\right)x_1+\left({num(Theta[1, class_idx])}\right)x_2"
 

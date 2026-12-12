@@ -10,6 +10,17 @@ from ..utils.math import _sigmoid
 from ..utils.probability import infer_multiclass_link, multiclass_probabilities
 from .base import BaseModelAdapter
 
+_ZERO_INITIALIZED_ESTIMATORS = frozenset(
+    {
+        "SGDRegressor",
+        "SGDClassifier",
+        "SGDOneClassSVM",
+        "Perceptron",
+        "PassiveAggressiveRegressor",
+        "PassiveAggressiveClassifier",
+    }
+)
+
 
 class SklearnAdapter(BaseModelAdapter):
     """Adapter for Scikit-Learn models and pipelines."""
@@ -137,13 +148,47 @@ class SklearnAdapter(BaseModelAdapter):
         """Fit the wrapped estimator."""
         self.estimator.fit(X, y)
 
-    def partial_fit(self, X: np.ndarray, y: np.ndarray) -> None:
-        """Run one incremental update, bypassing pipeline transforms when needed."""
+    def partial_fit(self, X: np.ndarray, y: np.ndarray, classes=None) -> None:
+        """Run one incremental update, bypassing pipeline transforms when needed.
+
+        ``classes`` is forwarded only when given; classifiers require it on the
+        first call to an unfitted estimator.
+        """
+        kwargs = {} if classes is None else {"classes": classes}
         if self.is_pipeline:
             # Assumes X is already transformed if it's a pipeline
-            self.final_estimator.partial_fit(X, y)
+            self.final_estimator.partial_fit(X, y, **kwargs)
         else:
-            self.estimator.partial_fit(X, y)
+            self.estimator.partial_fit(X, y, **kwargs)
+
+    def zero_initial_parameters(self) -> bool:
+        """Set the fitted final estimator to its documented initial parameters.
+
+        Scikit-learn's stochastic linear estimators (SGD, Perceptron, and
+        Passive-Aggressive) start ``fit`` and the first ``partial_fit`` from
+        zero coefficients and intercepts unless ``coef_init`` or
+        ``intercept_init`` is passed to ``fit``. Returns ``False`` without
+        changing anything for estimators whose initialization is not known.
+        """
+        final = self.final_estimator
+        if final.__class__.__name__ not in _ZERO_INITIALIZED_ESTIMATORS:
+            return False
+        if not str(final.__class__.__module__).startswith("sklearn.linear_model"):
+            return False
+        if not (hasattr(final, "coef_") and hasattr(final, "intercept_")):
+            return False
+        final.coef_ = np.zeros_like(np.asarray(final.coef_, dtype=float))
+        final.intercept_ = np.zeros_like(np.asarray(final.intercept_, dtype=float))
+        return True
+
+    def restart_final_estimator(self) -> None:
+        """Replace the final estimator with an unfitted clone, keeping fitted preprocessing."""
+        fresh = clone(self.final_estimator)
+        if self.is_pipeline:
+            self.estimator.set_params(**{self.estimator.steps[-1][0]: fresh})
+        else:
+            self.estimator = fresh
+        self.final_estimator = self._get_final()
 
     @property
     def is_iterative(self) -> bool:

@@ -7,6 +7,7 @@ from plotly.subplots import make_subplots
 from ...utils.preprocessing import affine_preprocessing
 from ..design import apply_visual_system, default_theme, resolve_visual_spec
 from ..feature_terms import (
+    fold_constant_terms,
     rename_features_in_staged_figure,
     substitution_rows_latex,
     symbolic_sum_latex,
@@ -316,7 +317,7 @@ def _explain_lr_1d(X_train, y_train, x_disp, w_disp, b_disp, yhat, title, dec, g
         updatemenus=_custom_updatemenus(buttons, btn_bg, btn_border, btn_font_color),
     )
     fig.update_xaxes(title="x₁", range=x_range, row=1, col=2)
-    fig.update_yaxes(title="ŷ", range=y_range, row=1, col=2)
+    fig.update_yaxes(title="y", range=y_range, row=1, col=2)
     return fig
 
 def _explain_lr_2d(X_train, y_train, x_disp, w_disp, b_disp, yhat, title, dec, grid_2d_points, theme, p, text_color, ann_color, btn_bg, btn_border, btn_font_color, *, predict=None, texts=None):
@@ -469,7 +470,7 @@ def _explain_lr_2d(X_train, y_train, x_disp, w_disp, b_disp, yhat, title, dec, g
         scene=dict(
             xaxis=dict(title="x₁", range=x1_range),
             yaxis=dict(title="x₂", range=x2_range),
-            zaxis=dict(title="ŷ", range=z_range),
+            zaxis=dict(title="y", range=z_range),
             aspectmode="cube",
             camera=CAMERA,
             annotations=scene_ann(0),
@@ -742,6 +743,8 @@ def _explain_lr_transformed(
             "so the substitution cannot be shown exactly."
         )
 
+    # A constant "1" feature joins θ0, so the substitution has one intercept.
+    names, weights, bias, u_query = fold_constant_terms(names, weights, bias, u_query)
     vars_tex = transformed_input_latex(xq, names, u_query, dec, maximum=3 if d > 1 else 4, fmt=lambda v: _fmt(v, dec))
     lines = substitution_rows_latex(weights, bias, u_query, dec, maximum=3 if len(names) <= 3 else 2, fmt=lambda v: _fmt(v, dec))
     symbolic = symbolic_sum_latex(names, lambda j: rf"\theta_{{{j}}}", r"\theta_0", maximum=3)

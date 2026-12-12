@@ -64,6 +64,20 @@ def symbolic_sum_latex(
     return intercept + "+" + _join(terms, omitted)
 
 
+def coefficient_text(value: float, dec: int) -> str:
+    """A substituted parameter with ``dec`` decimals: its own sign, never ``-0``.
+
+    Numeric equations wrap every substituted value in parentheses, so a value
+    keeps its sign through an animation instead of flipping the operator in
+    front of it. An explicit ``+`` is not printed, and a value that rounds to
+    zero is shown as ``0.0000`` (course convention: no negative zero).
+    """
+    text = f"{float(value):.{dec}f}"
+    if text.startswith("-") and float(text) == 0:
+        text = text[1:]
+    return text
+
+
 def numeric_sum_latex(
     weights: Sequence[float],
     bias: float,
@@ -73,11 +87,14 @@ def numeric_sum_latex(
     maximum: int = 4,
     signed: bool = False,
 ) -> str:
-    """The fitted affine score ``(b)+(w1)x_1+(w2)x_1^2`` with ``dec`` decimals."""
-    fmt = f"{{:+.{dec}f}}" if signed else f"{{:.{dec}f}}"
+    """The fitted affine score ``(b)+(w1)x_1+(w2)x_1^2`` with ``dec`` decimals.
+
+    ``signed`` is accepted for compatibility; values always carry only their
+    own sign (see :func:`coefficient_text`).
+    """
     indices, omitted = visible_indices(len(names), maximum)
-    terms = [rf"\left({fmt.format(float(weights[index]))}\right){term_latex(names[index])}" for index in indices]
-    return rf"\left({fmt.format(float(bias))}\right)+" + _join(terms, omitted)
+    terms = [rf"\left({coefficient_text(weights[index], dec)}\right){term_latex(names[index])}" for index in indices]
+    return rf"\left({coefficient_text(bias, dec)}\right)+" + _join(terms, omitted)
 
 
 def feature_map_latex(names: Sequence[str], *, maximum: int = 4, raw: str = r"\mathbf x") -> str:
@@ -246,6 +263,71 @@ def substitution_rows_latex(
     return rows
 
 
+CONSTANT_FEATURE = "1"
+
+
+def fold_constant_features(history: dict, names, *, transformed_X=None, keys=("w_hist", "b_hist")):
+    """Display copy of a history whose constant ``1`` features join the intercept.
+
+    ``PolynomialFeatures(include_bias=True)`` emits a column of ones, so the
+    fitted score reads ``θ0 + θ1·1 + θ2 x_1 + …``: two parameters for one
+    intercept. Folding ``θ0 + Σ θ_c·1`` into a single displayed intercept is an
+    exact rewrite of the same function. Only the returned display copy
+    changes: the supplied history, its metadata, and the mathematical contract
+    keep the estimator's full transformed space.
+
+    Returns ``(history, names, transformed_X)``, unchanged when there is no
+    constant feature or the coefficient histories do not match ``names``.
+    """
+    names = [str(name) for name in names] if names is not None else None
+    if not names:
+        return history, names, transformed_X
+    constant = [index for index, name in enumerate(names) if name == CONSTANT_FEATURE]
+    if not constant or len(constant) == len(names):
+        return history, names, transformed_X
+    w_key, b_key = keys
+    weights, bias = history.get(w_key), history.get(b_key)
+    if weights is None or bias is None:
+        return history, names, transformed_X
+    weights = np.asarray(weights, dtype=float)
+    bias = np.asarray(bias, dtype=float)
+    if weights.ndim < 2 or weights.shape[1] != len(names):
+        return history, names, transformed_X
+    keep = [index for index in range(len(names)) if index not in constant]
+    folded = dict(history)
+    # (T, D) for one score, (T, D, K) for one score per class; a constant
+    # feature equals one, so its coefficient adds to the intercept.
+    folded[b_key] = bias + weights[:, constant].sum(axis=1)
+    folded[w_key] = weights[:, keep]
+    if transformed_X is not None:
+        transformed_X = np.asarray(transformed_X)[:, keep]
+    return folded, [names[index] for index in keep], transformed_X
+
+
+def fold_constant_terms(names, weights, bias, values):
+    """One substituted state with its constant ``1`` features joined to the intercept.
+
+    ``weights`` is ``(D,)`` for one score or ``(K, D)`` for one score per
+    class; ``bias`` is a scalar or ``(K,)``. The folded intercept adds each
+    constant coefficient times its (unit) value, so the score is unchanged.
+    Returns ``(names, weights, bias, values)``.
+    """
+    names = [str(name) for name in names]
+    constant = [index for index, name in enumerate(names) if name == CONSTANT_FEATURE]
+    if not constant or len(constant) == len(names):
+        return names, weights, bias, values
+    keep = [index for index in range(len(names)) if index not in constant]
+    W = np.asarray(weights, dtype=float)
+    v = np.asarray(values, dtype=float).ravel()
+    if W.ndim == 1:
+        bias = float(bias) + float(W[constant] @ v[constant])
+        W = W[keep]
+    else:
+        bias = np.asarray(bias, dtype=float) + W[:, constant] @ v[constant]
+        W = W[:, keep]
+    return [names[index] for index in keep], W, bias, v[keep]
+
+
 def transformed_feature_space(estimator, X, math_contract) -> dict:
     """Builder keywords for a model whose equations live in ``u = φ(x)``.
 
@@ -272,7 +354,10 @@ def transformed_feature_space(estimator, X, math_contract) -> dict:
 
 
 __all__ = [
+    "CONSTANT_FEATURE",
     "feature_map_latex",
+    "fold_constant_features",
+    "fold_constant_terms",
     "rename_features_in_figure",
     "rename_features_in_staged_figure",
     "substitution_rows_latex",

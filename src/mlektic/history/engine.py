@@ -159,6 +159,18 @@ class HistoryEngine:
         source = data.get("history_source", "interpolated")
         apply_ema = config.smooth == "ema" and source == "replayed"
         display = _ema_smooth(raw, config.smooth_beta) if apply_ema else raw.copy()
+        origins = data.get("state_origins")
+        exact_endpoint = (
+            apply_ema
+            and origins is not None
+            and len(origins) == raw.size
+            and raw.size > 0
+            and str(origins[-1]) == "fitted_estimator"
+        )
+        if exact_endpoint:
+            # The fitted endpoint is the supplied estimator, not another noisy
+            # optimizer update: it is shown exactly instead of as a lagged average.
+            display[-1] = raw[-1]
         data["loss_display"] = display
         data["loss_hist"] = display  # Backward-compatible alias used by figure builders.
 
@@ -168,6 +180,8 @@ class HistoryEngine:
             method="ema" if apply_ema else None,
             beta=float(config.smooth_beta),
         )
+        if apply_ema:
+            smoothing["fitted_endpoint"] = "exact" if exact_endpoint else "smoothed"
         if source == "interpolated" and config.smooth == "ema":
             smoothing["reason"] = (
                 "Synthetic interpolation is already a smooth mathematical path; "

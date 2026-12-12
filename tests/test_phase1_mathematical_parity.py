@@ -537,12 +537,43 @@ def test_logistic_default_regularization_reports_effective_l2_not_deprecation_se
     regularization = figure.layout.meta["mlektic_math"]["regularization"]
 
     assert regularization["type"] == "l2"
-    assert regularization["strength_parameter"]["name"] == "C"
-    assert regularization["strength_parameter"]["meaning"] == "inverse strength"
     line = next(str(item.text) for item in figure.layout.annotations if "Regularization:" in str(item.text))
     assert line.startswith("$") and line.endswith("$") and line.count("$") == 2
     assert r"R(\boldsymbol{\theta})=\lambda\lVert\boldsymbol{\theta}\rVert_2^2" in line
-    assert r"C=1.0" in line
+    if "alpha" in model.get_params():
+        # Scikit-learn 1.10+: C is deprecated and the default strength is alpha = 1/C.
+        assert regularization["strength_parameter"] == {"name": "alpha", "value": 1.0}
+        assert r"\alpha=1.0" in line
+    else:
+        assert regularization["strength_parameter"]["name"] == "C"
+        assert regularization["strength_parameter"]["meaning"] == "inverse strength"
+        assert r"C=1.0" in line
+
+
+@pytest.mark.parametrize(
+    ("parameters", "expected_type", "expected_strength"),
+    [
+        ({"C": 0.5}, "l2", "C"),
+        ({"C": np.inf}, "none", None),
+        ({"l1_ratio": 1.0, "solver": "saga"}, "l1", None),
+        ({"alpha": 0.0}, "none", None),
+        ({"alpha": 2.0, "l1_ratio": 0.5, "solver": "saga"}, "elasticnet", "alpha"),
+    ],
+)
+def test_logistic_regularization_follows_the_effective_scikit_learn_parameters(
+    parameters, expected_type, expected_strength
+):
+    from mlektic.mathematics import _regularization_contract
+
+    available = LogisticRegression().get_params()
+    if available.get("penalty", "deprecated") != "deprecated":
+        pytest.skip("before scikit-learn 1.8 the penalty argument selects the family")
+    if any(name not in available for name in parameters):
+        pytest.skip("parameter not available in this scikit-learn version")
+    regularization = _regularization_contract(LogisticRegression(**parameters), family="logistic")
+    assert regularization["type"] == expected_type
+    if expected_strength is not None:
+        assert regularization["strength_parameter"]["name"] == expected_strength
 
 
 def test_all_detail_levels_share_the_hybrid_latex_math_band_and_smooth_motion():

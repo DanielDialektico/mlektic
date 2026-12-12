@@ -94,7 +94,7 @@ class TestVisualizeLR:
         )
         assert fig_2d.layout.scene.xaxis.title.text == "BMI estandarizado"
         assert fig_2d.layout.scene.yaxis.title.text == "Presión arterial"
-        assert fig_2d.layout.scene.zaxis.title.text == "ŷ"
+        assert fig_2d.layout.scene.zaxis.title.text == "y"
 
     def test_visualize_lr_nd(self, trained_sgd_5d):
         model, X, y = trained_sgd_5d
