@@ -30,6 +30,22 @@ normalized one-vs-rest sigmoid semantics and preserves fitted class order.
 ``class_focus`` reduces visible surface clutter without discarding the complete
 probability vector from metadata.
 
+With two inputs, the classic view draws one 3D probability surface per class.
+``probability_view="regions"`` shows the same probabilities from above, which
+is often easier to read when the surfaces cover one another:
+
+.. code-block:: python
+
+   visualize_logistic(model, X, y, probability_view="regions")
+
+Each class colours the inputs where it is the most probable class. Its colour
+grows stronger with its margin over the runner-up, ``p̂_k − max_{j≠k} p̂_j``,
+so it fades to transparent at the decision boundary, where a line marks margin
+zero. Data points keep their observed class colour, so a misclassified point
+stands out against the region around it. Equations, metrics, the loss panel,
+and ``class_focus`` work as in the surface view, and frames are cheaper to
+redraw.
+
 What is exact?
 ==============
 
@@ -39,4 +55,5 @@ trajectory, so intermediate states retain explicit replay or interpolation
 labels.
 
 Inspect ``LEARN-LOGISTIC-BINARY`` and ``LEARN-LOGISTIC-MULTI`` in
-``notebooks/learn/learn_02_logistic_regression.ipynb``.
+``notebooks/learn/learn_02_logistic_regression.ipynb``, and
+``LOG-MULTI-REGIONS`` in ``notebooks/qa/qa_02_logistic.ipynb``.

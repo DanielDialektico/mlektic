@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- ``visualize_logistic(probability_view="regions")`` shows two-input
+  multiclass probabilities from above instead of as overlapping 3D surfaces:
+  each class colours the inputs where it is the most probable, more strongly as
+  its margin ``p̂_k − max_{j≠k} p̂_j`` grows, a line marks every decision
+  boundary, and data points keep their class colour so misclassified points
+  stand out. Equations, metrics, the loss panel, skins, and ``class_focus``
+  work as in the surface view, which remains the default.
 - A **Step** button on every animated figure: a click stops playback and
   shows the next frame (after the last, the first), with the slider following.
   Where frames carry many equations (at least ``HEAVY_FRAME_TEX_CHARS`` LaTeX
@@ -46,6 +53,11 @@ All notable changes to this project will be documented in this file.
   covering the exact values, routing, payload size, and skins of the new views.
 
 ### Changed
+- Animated 2D surfaces (linear plane, binary and multiclass logistic) send only
+  their ``z`` values in frames, as ``float32``; the constant grids and the data
+  points stay on the base traces. A 60-frame multiclass surface figure fell
+  from about 12 MB to 2 MB of JSON, and binary and linear 2D figures from about
+  4 MB to under 1 MB. Rendered geometry is unchanged.
 - ``dusk`` is now the default theme of every figure: ``visualize_lr``,
   ``visualize_logistic``, ``explain_lr_prediction``,
   ``explain_logistic_prediction``, and every neural figure paint with ``dusk``

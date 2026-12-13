@@ -104,7 +104,12 @@ Builders keep animated payloads small without depending on that decoder:
 * positions that move between stages are tweened by Plotly transitions rather
   than extra frames (the representation view has one frame per stage);
 * edges are grouped into a fixed number of colour/width bins, so the trace
-  count does not grow with the number of edges.
+  count does not grow with the number of edges;
+* 2D model surfaces (linear plane, binary and multiclass logistic) and the
+  multiclass regions send only their ``z`` values in frames, as ``float32``;
+  the constant ``x``/``y`` grids and the data points stay on the base traces,
+  since Plotly merges a frame into its trace. A 60-frame multiclass surface
+  figure fell from about 12 MB of JSON to about 2 MB.
 
 ``export_figure`` and ``show_optimized`` also write Plotly's slash escape in its
 two-character JSON form, which shortens typed-array payloads by about a third.

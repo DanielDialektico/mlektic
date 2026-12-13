@@ -6,6 +6,7 @@ import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
+from ..compact import surface_values
 from ..design import get_theme_tokens
 from ..feature_terms import coefficient_text, numeric_sum_latex, symbolic_sum_latex
 from ..theme import (
@@ -289,9 +290,9 @@ def build_plane_lr_figure(
 
         fig.add_trace(
             go.Surface(
-                x=X1g,
-                y=X2g,
-                z=z_plane(0),
+                x=surface_values(X1g),
+                y=surface_values(X2g),
+                z=surface_values(z_plane(0)),
                 name="Model",
                 **surface_style(theme=theme),
                 legendgroup="fit",
@@ -328,9 +329,7 @@ def build_plane_lr_figure(
                     name=str(t),
                     data=[
                         go.Surface(
-                            x=X1g,
-                            y=X2g,
-                            z=z_plane(t),
+                            z=surface_values(z_plane(t)),
                             **surface_style(theme=theme),
                             showlegend=True,
                             uid="MODEL_PLANE",
@@ -398,9 +397,9 @@ def build_plane_lr_figure(
 
     fig.add_trace(
         go.Surface(
-            x=X1g,
-            y=X2g,
-            z=z_plane(0),
+            x=surface_values(X1g),
+            y=surface_values(X2g),
+            z=surface_values(z_plane(0)),
             name="Model",
             **surface_style(theme=theme),
             showlegend=True,
@@ -415,9 +414,7 @@ def build_plane_lr_figure(
                 name=str(t),
                 data=[
                     go.Surface(
-                        x=X1g,
-                        y=X2g,
-                        z=z_plane(t),
+                        z=surface_values(z_plane(t)),
                         opacity=0.55,
                         showscale=False,
                         showlegend=True,

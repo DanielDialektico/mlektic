@@ -7,6 +7,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from ...utils.math import _sigmoid
+from ..compact import surface_values
 from ..feature_terms import feature_map_latex, numeric_sum_latex
 from ..theme import (
     create_annotation,
@@ -250,9 +251,9 @@ def build_binary_plane_logistic_figure(
 
         fig.add_trace(
             go.Surface(
-                x=X1g,
-                y=X2g,
-                z=p_plane(0),
+                x=surface_values(X1g),
+                y=surface_values(X2g),
+                z=surface_values(p_plane(0)),
                 name="Model",
                 **surface_style(theme=theme),
                 legendgroup="fit",
@@ -288,9 +289,7 @@ def build_binary_plane_logistic_figure(
                     name=str(t),
                     data=[
                         go.Surface(
-                            x=X1g,
-                            y=X2g,
-                            z=p_plane(t),
+                            z=surface_values(p_plane(t)),
                             **surface_style(theme=theme),
                             showlegend=True,
                             uid="MODEL_SURFACE",
@@ -352,9 +351,9 @@ def build_binary_plane_logistic_figure(
 
     fig.add_trace(
         go.Surface(
-            x=X1g,
-            y=X2g,
-            z=p_plane(0),
+            x=surface_values(X1g),
+            y=surface_values(X2g),
+            z=surface_values(p_plane(0)),
             name="Model",
             **surface_style(theme=theme),
             showlegend=True,
@@ -369,9 +368,7 @@ def build_binary_plane_logistic_figure(
                 name=str(t),
                 data=[
                     go.Surface(
-                        x=X1g,
-                        y=X2g,
-                        z=p_plane(t),
+                        z=surface_values(p_plane(t)),
                         opacity=0.55,
                         showscale=False,
                         showlegend=True,

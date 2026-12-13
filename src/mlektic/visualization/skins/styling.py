@@ -90,6 +90,13 @@ def restyle(fig: Any, skin: Skin, *, family: str) -> None:
         role = roles.trace_role(trace)
         _style_colorbar(trace, palette)
         class_color = None
+        if str(getattr(trace, "type", "")) == "contour" and str(trace.name or "").startswith("Class "):
+            # One region per class, transparent at its boundary and strongest
+            # where the class wins by the widest margin.
+            color = palette.classes[surface_index % len(palette.classes)]
+            surface_index += 1
+            trace.colorscale = _region_scale(color)
+            continue
         if role == roles.CLASS_CURVE:
             class_color = palette.classes[class_index % len(palette.classes)]
             class_index += 1
@@ -107,15 +114,23 @@ def restyle(fig: Any, skin: Skin, *, family: str) -> None:
 
 
 def _is_class_coded_scatter(trace: Any) -> bool:
-    """3D data points coloured by class index through a colour scale."""
+    """Data points coloured by class index through a colour scale."""
     marker = getattr(trace, "marker", None)
     return (
-        str(getattr(trace, "type", "")) == "scatter3d"
+        str(getattr(trace, "type", "")) in {"scatter3d", "scatter"}
         and str(getattr(trace, "name", "") or "").lower() == "data"
         and marker is not None
         and roles.is_array(marker.color)
         and marker.colorscale is not None
     )
+
+
+def _region_scale(color: str) -> list:
+    """Colour scale from a transparent boundary to the class colour."""
+    from plotly.colors import hex_to_rgb, unlabel_rgb
+
+    r, g, b = (int(v) for v in (hex_to_rgb(color) if color.startswith("#") else unlabel_rgb(color)))
+    return [[0.0, f"rgba({r},{g},{b},0.0)"], [0.15, f"rgba({r},{g},{b},0.2)"], [1.0, f"rgba({r},{g},{b},0.6)"]]
 
 
 def _recolor_class_codes(trace: Any, palette: SkinPalette) -> None:
