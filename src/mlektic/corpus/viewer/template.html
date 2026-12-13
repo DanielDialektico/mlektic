@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>__MLECTIC_CORPUS_TITLE__</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <style id="corpus-styles">
+__MLECTIC_CORPUS_CSS__
+  </style>
+</head>
+<body class="__MLECTIC_CORPUS_THEME_CLASS__">
+  <div id="app">
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-title-row">
+          <h1 id="doc-title">PyTorch Mathematical Corpus</h1>
+          <span id="provenance-pill" class="pill pill-muted"></span>
+        </div>
+        <p id="doc-subtitle" class="subtitle"></p>
+      </div>
+
+      <div class="toolbar-controls">
+        <div class="segmented" role="tablist" aria-label="Views">
+          <button class="seg-btn active" data-view="graph">Interactive Graph</button>
+          <button class="seg-btn" data-view="corpus">Math Corpus</button>
+          <button class="seg-btn" data-view="table">Diagnostics</button>
+        </div>
+
+        <label class="control-item">
+          <span>Snapshot</span>
+          <select id="snapshot-select"></select>
+        </label>
+
+        <label class="control-item checkbox-item">
+          <input type="checkbox" id="compare-toggle">
+          <span>Compare</span>
+        </label>
+
+        <label class="control-item" id="baseline-wrap" hidden>
+          <span>Baseline</span>
+          <select id="baseline-select"></select>
+        </label>
+
+        <label class="control-item">
+          <span>Depth <strong id="depth-value">1</strong></span>
+          <input type="range" id="depth-slider" min="0" max="4" step="1" value="1">
+        </label>
+        <button id="reset-depth-btn" class="btn btn-ghost" title="Restore initial per-block depth policy">Reset Depth</button>
+
+        <label class="control-item">
+          <span>Color</span>
+          <select id="color-mode-select">
+            <option value="role">Role</option>
+            <option value="activation">Activation L2</option>
+            <option value="gradient">Gradient L2</option>
+            <option value="delta">Param Delta</option>
+          </select>
+        </label>
+
+        <input id="search-input" type="search" placeholder="Filter blocks...">
+
+        <button id="theme-toggle-btn" class="btn btn-ghost" title="Toggle Dark / Light theme">Theme</button>
+
+        <div class="dropdown">
+          <button id="export-menu-btn" class="btn btn-accent">Export</button>
+          <div id="export-menu" class="dropdown-menu" hidden>
+            <button data-export="copy-tex">Copy Visible LaTeX</button>
+            <button data-export="download-tex">Download .tex</button>
+            <button data-export="download-md">Download .md</button>
+            <button data-export="download-json">Download .json</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main id="main-workspace">
+      <section id="view-graph" class="view-pane active">
+        <div class="graph-stage-wrap">
+          <div class="graph-hud">
+            <div id="breadcrumbs" class="breadcrumbs"></div>
+            <div class="zoom-controls">
+              <button id="zoom-out-btn" class="btn btn-icon" title="Zoom out">-</button>
+              <button id="zoom-fit-btn" class="btn btn-ghost" title="Fit graph">Fit</button>
+              <button id="zoom-in-btn" class="btn btn-icon" title="Zoom in">+</button>
+            </div>
+          </div>
+          <div id="graph-canvas" class="graph-canvas">
+            <svg id="graph-svg" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <marker id="arrow-data" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" />
+                </marker>
+              </defs>
+              <g id="graph-viewport"></g>
+            </svg>
+          </div>
+          <div id="graph-legend" class="graph-legend"></div>
+        </div>
+
+        <aside id="inspector-drawer" class="inspector-drawer">
+          <div class="inspector-header">
+            <div>
+              <div class="inspector-badges" id="inspector-badges"></div>
+              <h2 id="inspector-title">Select a block</h2>
+              <div id="inspector-path" class="muted mono small"></div>
+            </div>
+            <button id="inspector-expand-btn" class="btn btn-ghost small" hidden>Expand</button>
+          </div>
+
+          <div class="inspector-tabs" role="tablist">
+            <button class="tab-btn active" data-tab="overview">Overview</button>
+            <button class="tab-btn" data-tab="detailed">Detailed &amp; Backward</button>
+            <button class="tab-btn" data-tab="snapshot">Snapshot State</button>
+            <button class="tab-btn" data-tab="children">Sub-blocks</button>
+          </div>
+
+          <div id="inspector-body" class="inspector-body">
+            <p class="muted">Click any block on the graph to inspect its mathematical definitions, dimensions, hyperparameters, and numerical state.</p>
+          </div>
+        </aside>
+      </section>
+
+      <section id="view-corpus" class="view-pane" hidden>
+        <div class="corpus-container" id="corpus-paper"></div>
+      </section>
+
+      <section id="view-table" class="view-pane" hidden>
+        <div class="table-container">
+          <table id="diagnostics-table" class="data-table">
+            <thead>
+              <tr>
+                <th data-sort="qualified_name">Block Path</th>
+                <th data-sort="label">Type</th>
+                <th data-sort="role">Role</th>
+                <th data-sort="shapes">Tensor Map</th>
+                <th data-sort="params">Params</th>
+                <th data-sort="act_mean">Act Mean</th>
+                <th data-sort="act_l2">Act L2</th>
+                <th data-sort="grad_l2">Grad L2</th>
+                <th data-sort="param_delta">Param Delta L2</th>
+              </tr>
+            </thead>
+            <tbody id="diagnostics-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script id="corpus-data" type="application/json">__MLECTIC_CORPUS_JSON__</script>
+  <script>
+__MLECTIC_CORPUS_JS__
+  </script>
+</body>
+</html>

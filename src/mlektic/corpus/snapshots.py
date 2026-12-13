@@ -1,0 +1,834 @@
+"""Multi-stage snapshot observer and bounded tensor statistics for PyTorch models."""
+
+from __future__ import annotations
+
+import math
+from collections import defaultdict
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Mapping, Sequence, Tuple
+
+import numpy as np
+
+from ..neural.introspection import _require_torch
+from .capture import _prepare_call, _walk_values, capture_math_graph
+from .composer import build_global_math
+from .depth import DepthPolicy, normalize_depth_policy
+from .ir import (
+    BlockSnapshot,
+    MathBlock,
+    MathCorpusDocument,
+    MathGraph,
+    MathSnapshot,
+    SnapshotBook,
+    TensorSnapshot,
+    TensorStats,
+)
+
+
+@dataclass(frozen=True)
+class SnapshotConfig:
+    """Memory and formatting limits for captured tensor snapshots."""
+
+    max_preview_elements: int = 64
+    max_matrix_dim: int = 8
+    histogram_bins: int = 20
+    capture_parameters: bool = True
+    capture_gradients: bool = True
+    capture_activations: bool = True
+    capture_optimizer_state: bool = True
+
+
+def _to_numpy(value: Any) -> Tuple[np.ndarray, str]:
+    """Convert a PyTorch tensor or numpy array to float64 numpy array plus dtype string."""
+    if hasattr(value, "detach"):
+        dtype_str = str(value.dtype).replace("torch.", "")
+        arr = value.detach().float().cpu().numpy()
+        return np.asarray(arr, dtype=float), dtype_str
+    arr = np.asarray(value, dtype=float)
+    return arr, str(np.asarray(value).dtype)
+
+
+def _summarize_tensor(name: str, value: Any, config: SnapshotConfig) -> TensorSnapshot:
+    """Compute exact summary statistics, compact histogram, and bounded numeric preview."""
+    arr, dtype_str = _to_numpy(value)
+    shape = tuple(int(d) for d in arr.shape)
+    numel = int(arr.size)
+    has_nan = bool(np.isnan(arr).any()) if numel else False
+    has_inf = bool(np.isinf(arr).any()) if numel else False
+    finite = arr[np.isfinite(arr)] if numel else np.asarray([], dtype=float)
+
+    if finite.size:
+        min_val: float | None = float(np.min(finite))
+        max_val: float | None = float(np.max(finite))
+        mean_val: float | None = float(np.mean(finite))
+        std_val: float | None = float(np.std(finite))
+        l2_val: float | None = float(np.linalg.norm(finite))
+        zero_frac = float(np.mean(finite == 0.0))
+        if min_val == max_val:
+            counts = (int(finite.size),)
+            edges = (min_val - 0.5, max_val + 0.5)
+        else:
+            hist_c, hist_e = np.histogram(finite, bins=config.histogram_bins)
+            counts = tuple(int(c) for c in hist_c)
+            edges = tuple(round(float(e), 6) for e in hist_e)
+    else:
+        min_val = max_val = mean_val = std_val = l2_val = None
+        zero_frac = 0.0
+        counts = ()
+        edges = ()
+
+    # Bounded preview
+    if numel == 0:
+        preview: Any = []
+        preview_shape: Tuple[int, ...] = shape
+        is_exact = True
+    elif numel <= config.max_preview_elements:
+        preview = np.round(arr, 5).tolist()
+        preview_shape = shape
+        is_exact = True
+    elif arr.ndim >= 2:
+        sliced = arr
+        while sliced.ndim > 2:
+            sliced = sliced[0]
+        r = min(config.max_matrix_dim, sliced.shape[0])
+        c = min(config.max_matrix_dim, sliced.shape[1])
+        sub = sliced[:r, :c]
+        preview = np.round(sub, 5).tolist()
+        preview_shape = tuple(int(d) for d in sub.shape)
+        is_exact = False
+    else:
+        flat = arr.ravel()
+        indices = np.unique(np.linspace(0, flat.size - 1, config.max_preview_elements, dtype=int))
+        sub = flat[indices]
+        preview = np.round(sub, 5).tolist()
+        preview_shape = (int(sub.size),)
+        is_exact = False
+
+    stats = TensorStats(
+        shape=shape,
+        dtype=dtype_str,
+        numel=numel,
+        min=min_val,
+        max=max_val,
+        mean=mean_val,
+        std=std_val,
+        l2_norm=l2_val,
+        zero_fraction=zero_frac,
+        has_nan=has_nan,
+        has_inf=has_inf,
+    )
+    return TensorSnapshot(
+        name=name,
+        stats=stats,
+        histogram_counts=counts,
+        histogram_edges=edges,
+        preview=preview,
+        preview_shape=preview_shape,
+        is_exact_preview=is_exact,
+    )
+
+
+def _tex_matrix(values: Any, *, max_rows: int = 4, max_cols: int = 4, dec: int = 3) -> str:
+    """Format a 1D or 2D numeric preview list as a compact KaTeX bmatrix."""
+    arr = np.asarray(values, dtype=float)
+    if arr.ndim == 0:
+        return f"{float(arr):.{dec}f}"
+    if arr.ndim == 1:
+        arr = arr.reshape(1, -1)
+    rows = min(max_rows, arr.shape[0])
+    cols = min(max_cols, arr.shape[1])
+    body = r" \\ ".join(
+        " & ".join(f"{float(arr[r, c]):.{dec}f}" for c in range(cols))
+        for r in range(rows)
+    )
+    return rf"\begin{{bmatrix}} {body} \end{{bmatrix}}"
+
+
+def _numeric_substitution_tex(block: MathBlock, block_snap: BlockSnapshot) -> str | None:
+    """Produce literal numeric KaTeX substitution for compact leaf blocks."""
+    if not block_snap.inputs or not block_snap.outputs:
+        return None
+    in0 = block_snap.inputs[0]
+    out0 = block_snap.outputs[0]
+    if not (in0.is_exact_preview and out0.is_exact_preview):
+        return None
+
+    if block.module_type == "Linear":
+        w_snap = block_snap.parameters.get("weight")
+        if w_snap is None or not w_snap.is_exact_preview:
+            return None
+        w_shape = w_snap.stats.shape
+        if len(w_shape) != 2 or w_shape[0] > 4 or w_shape[1] > 4 or in0.stats.numel > 16:
+            return None
+        x_tex = _tex_matrix(in0.preview)
+        w_tex = _tex_matrix(w_snap.preview)
+        y_tex = _tex_matrix(out0.preview)
+        b_snap = block_snap.parameters.get("bias")
+        if b_snap is not None and b_snap.is_exact_preview:
+            b_tex = _tex_matrix(b_snap.preview)
+            return rf"{x_tex} {w_tex}^{{\mathsf{{T}}}} + {b_tex} = {y_tex}"
+        return rf"{x_tex} {w_tex}^{{\mathsf{{T}}}} = {y_tex}"
+
+    if block.role == "activation" and in0.stats.numel <= 6 and out0.stats.numel <= 6:
+        label = block.label.replace("_", r"\_")
+        return rf"\operatorname{{{label}}}\!\left({_tex_matrix(in0.preview)}\right) = {_tex_matrix(out0.preview)}"
+
+    if block.role == "merge" and len(block_snap.inputs) >= 2:
+        in1 = block_snap.inputs[1]
+        if in1.is_exact_preview and in0.stats.numel <= 6 and in1.stats.numel <= 6:
+            op_sym = "+" if block.label == "Add" else ("-" if block.label == "Subtract" else r"\circ")
+            return rf"{_tex_matrix(in0.preview)} {op_sym} {_tex_matrix(in1.preview)} = {_tex_matrix(out0.preview)}"
+
+    return None
+
+
+class MathObserver:
+    """Capture non-intrusive point-in-time photographs across train, val, and test stages."""
+
+    def __init__(
+        self,
+        subject: Any,
+        *,
+        loss_fn: Any | None = None,
+        optimizer: Any | None = None,
+        scheduler: Any | None = None,
+        depth: DepthPolicy | int | str | None = None,
+        backend: str = "auto",
+        config: SnapshotConfig | None = None,
+        title: str | None = None,
+    ) -> None:
+        """Initialize an observer around a ``torch.nn.Module`` or PyTorch callable."""
+        _require_torch()
+        self.subject = subject
+        self.loss_fn = loss_fn
+        self.optimizer = optimizer
+        self.scheduler = scheduler
+        self.depth_policy = normalize_depth_policy(depth)
+        self.backend = backend
+        self.config = config or SnapshotConfig()
+        subject_label = subject.__class__.__name__ if hasattr(subject, "__class__") else "PyTorch"
+        self.title = title or f"{subject_label} Mathematical Corpus"
+        self._graph: MathGraph | None = None
+        self._snapshots: List[MathSnapshot] = []
+
+    @property
+    def graph(self) -> MathGraph:
+        """Return the captured hierarchical ``MathGraph``."""
+        if self._graph is None:
+            raise RuntimeError("No graph has been captured yet. Call snapshot() with inputs first.")
+        return self._graph
+
+    def _ensure_graph(self, inputs: Any, input_kwargs: Mapping[str, Any] | None, targets: Any) -> MathGraph:
+        if self._graph is None:
+            if inputs is None:
+                raise ValueError("inputs must be provided for the first snapshot so the graph can be captured.")
+            self._graph = capture_math_graph(
+                self.subject,
+                inputs,
+                input_kwargs=input_kwargs,
+                depth=self.depth_policy,
+                backend=self.backend,
+                loss_fn=self.loss_fn,
+                targets=targets,
+                optimizer=self.optimizer,
+                scheduler=self.scheduler,
+            )
+        return self._graph
+
+    def snapshot(
+        self,
+        tag: str,
+        *,
+        stage: str = "train",
+        step: int | None = None,
+        epoch: int | None = None,
+        inputs: Any = None,
+        input_kwargs: Mapping[str, Any] | None = None,
+        targets: Any = None,
+        loss: Any = None,
+        metrics: Mapping[str, Any] | None = None,
+        capture_grads: bool = False,
+        run_forward: bool = True,
+    ) -> MathSnapshot:
+        """Capture a point-in-time mathematical photograph without mutating model state."""
+        torch = _require_torch()
+        from torch.overrides import TorchFunctionMode
+
+        graph = self._ensure_graph(inputs, input_kwargs, targets)
+        is_module = isinstance(self.subject, torch.nn.Module)
+        block_map = graph.block_map()
+
+        # Index graph blocks by (op_target, call_index) for live activation attachment
+        module_blocks: Dict[Tuple[str, int], MathBlock] = {}
+        op_blocks: Dict[Tuple[str, int], MathBlock] = {}
+        for blk in graph.blocks:
+            if blk.op in {"call_module"} and blk.target:
+                module_blocks[(blk.target, blk.call_index)] = blk
+            elif blk.kind == "tensor_op" and blk.target:
+                op_blocks[(blk.target, blk.call_index)] = blk
+
+        captured_io: Dict[str, Tuple[Tuple[TensorSnapshot, ...], Tuple[TensorSnapshot, ...]]] = {}
+        computed_loss: float | None = None
+        forward_output: Any = None
+
+        if run_forward and inputs is not None and self.config.capture_activations:
+            args, kwargs = _prepare_call(self.subject, inputs, input_kwargs)
+
+            # Capture input node snapshots
+            in_tensors = [
+                v
+                for _p, v in (*_walk_values(args, "args"), *_walk_values(kwargs, "kwargs"))
+                if isinstance(v, torch.Tensor)
+            ]
+            for idx, in_id in enumerate(graph.input_ids):
+                if idx < len(in_tensors):
+                    snap = _summarize_tensor(f"input_{idx}", in_tensors[idx], self.config)
+                    captured_io[in_id] = ((), (snap,))
+
+            hooks = []
+            mod_calls: Dict[str, int] = defaultdict(int)
+            op_calls: Dict[str, int] = defaultdict(int)
+            inside_leaf = [0]
+            in_internal = [False]
+
+            if is_module:
+                submods = dict(self.subject.named_modules())
+                # If root itself is hooked as <root>
+                if any(k[0] == "<root>" for k in module_blocks):
+                    submods["<root>"] = self.subject
+
+                for (q_name, _cidx), blk in module_blocks.items():
+                    mod = submods.get(q_name)
+                    if mod is None:
+                        continue
+
+                    def make_obs_hooks(path_key: str):
+                        def pre_h(_m, _a, _kw):
+                            mod_calls[path_key] += 1
+                            c_idx = mod_calls[path_key]
+                            target_blk = module_blocks.get((path_key, c_idx))
+                            if target_blk is not None and not target_blk.children_ids:
+                                inside_leaf[0] += 1
+
+                        def post_h(_m, m_args, m_kwargs, output):
+                            c_idx = mod_calls[path_key]
+                            target_blk = module_blocks.get((path_key, c_idx))
+                            if target_blk is None:
+                                return
+                            if not target_blk.children_ids:
+                                inside_leaf[0] = max(0, inside_leaf[0] - 1)
+                            in_internal[0] = True
+                            try:
+                                in_ts = [
+                                    v
+                                    for _p, v in (*_walk_values(m_args, "args"), *_walk_values(m_kwargs, "kwargs"))
+                                    if isinstance(v, torch.Tensor) and not isinstance(v, torch.nn.Parameter)
+                                ]
+                                out_ts = [
+                                    v
+                                    for _p, v in _walk_values(output, "output")
+                                    if isinstance(v, torch.Tensor) and not isinstance(v, torch.nn.Parameter)
+                                ]
+                                in_snaps = tuple(
+                                    _summarize_tensor(f"in_{i}", t, self.config) for i, t in enumerate(in_ts)
+                                )
+                                out_snaps = tuple(
+                                    _summarize_tensor(f"out_{i}", t, self.config) for i, t in enumerate(out_ts)
+                                )
+                                captured_io[target_blk.id] = (in_snaps, out_snaps)
+                            finally:
+                                in_internal[0] = False
+
+                        return pre_h, post_h
+
+                    # Register once per unique module path
+                for q_name in sorted({k[0] for k in module_blocks}):
+                    mod = submods.get(q_name)
+                    if mod is None:
+                        continue
+                    pre_h, post_h = make_obs_hooks(q_name)
+                    hooks.append(mod.register_forward_pre_hook(pre_h, with_kwargs=True))
+                    hooks.append(mod.register_forward_hook(post_h, with_kwargs=True))
+
+            snap_config = self.config
+
+            class _SnapshotOpMode(TorchFunctionMode):
+                def __torch_function__(self, func, types, f_args=(), f_kwargs=None):
+                    f_kwargs = f_kwargs or {}
+                    if in_internal[0]:
+                        return func(*f_args, **f_kwargs)
+                    in_internal[0] = True
+                    try:
+                        res = func(*f_args, **f_kwargs)
+                    finally:
+                        in_internal[0] = False
+                    if inside_leaf[0] > 0:
+                        return res
+                    in_internal[0] = True
+                    try:
+                        module_str = getattr(func, "__module__", "")
+                        name_str = getattr(func, "__qualname__", getattr(func, "__name__", str(func)))
+                        target_name = f"{module_str}.{name_str}" if module_str else name_str
+                        op_calls[target_name] += 1
+                        blk = op_blocks.get((target_name, op_calls[target_name]))
+                        if blk is not None:
+                            in_ts = [
+                                v
+                                for _p, v in (*_walk_values(f_args, "args"), *_walk_values(f_kwargs, "kwargs"))
+                                if isinstance(v, torch.Tensor) and not isinstance(v, torch.nn.Parameter)
+                            ]
+                            out_ts = [
+                                v
+                                for _p, v in _walk_values(res, "out")
+                                if isinstance(v, torch.Tensor) and not isinstance(v, torch.nn.Parameter)
+                            ]
+                            captured_io[blk.id] = (
+                                tuple(_summarize_tensor(f"in_{i}", t, snap_config) for i, t in enumerate(in_ts)),
+                                tuple(_summarize_tensor(f"out_{i}", t, snap_config) for i, t in enumerate(out_ts)),
+                            )
+                    finally:
+                        in_internal[0] = False
+                    return res
+
+            was_training = self.subject.training if is_module else False
+            try:
+                if is_module:
+                    self.subject.eval()
+                with torch.no_grad():
+                    if op_blocks:
+                        with _SnapshotOpMode():
+                            forward_output = self.subject(*args, **kwargs)
+                    else:
+                        forward_output = self.subject(*args, **kwargs)
+            finally:
+                for h in hooks:
+                    h.remove()
+                if is_module:
+                    self.subject.train(was_training)
+
+            # Root and output node snapshots
+            out_ts = [v for _p, v in _walk_values(forward_output, "output") if isinstance(v, torch.Tensor)]
+            in_snaps_root = tuple(_summarize_tensor(f"in_{i}", t, self.config) for i, t in enumerate(in_tensors))
+            out_snaps_root = tuple(_summarize_tensor(f"out_{i}", t, self.config) for i, t in enumerate(out_ts))
+            captured_io[graph.root_id] = (in_snaps_root, out_snaps_root)
+            for out_id in graph.output_ids:
+                captured_io[out_id] = (out_snaps_root, out_snaps_root)
+
+            # Loss value if loss_fn and targets are given
+            if loss is None and self.loss_fn is not None and targets is not None:
+                try:
+                    with torch.no_grad():
+                        pred_val = forward_output[0] if isinstance(forward_output, (tuple, list)) else forward_output
+                        t_prepared = (
+                            targets.to(device=pred_val.device)
+                            if hasattr(targets, "to")
+                            else torch.as_tensor(targets, device=pred_val.device)
+                        )
+                        loss_tensor = self.loss_fn(pred_val, t_prepared)
+                        if hasattr(loss_tensor, "item"):
+                            computed_loss = float(loss_tensor.detach().cpu().item())
+                        if "training_loss" in block_map and isinstance(loss_tensor, torch.Tensor):
+                            captured_io["training_loss"] = (
+                                out_snaps_root,
+                                (_summarize_tensor("loss", loss_tensor, self.config),),
+                            )
+                except Exception:
+                    pass
+
+        # Resolve scalar loss
+        loss_scalar = computed_loss
+        if loss is not None:
+            if hasattr(loss, "detach"):
+                loss_scalar = float(loss.detach().cpu().item())
+            else:
+                loss_scalar = float(loss)
+        if loss_scalar is not None and not math.isfinite(loss_scalar):
+            loss_scalar = None
+
+        # Capture parameters & gradients per block without mutating anything
+        mod_lookup = dict(self.subject.named_modules()) if is_module else {}
+        block_snapshots: Dict[str, BlockSnapshot] = {}
+        for blk in graph.blocks:
+            in_snaps, out_snaps = captured_io.get(blk.id, ((), ()))
+            param_snaps: Dict[str, TensorSnapshot] = {}
+            grad_snaps: Dict[str, TensorSnapshot] = {}
+
+            target_mod = None
+            if blk.id == graph.root_id and is_module:
+                target_mod = self.subject
+            elif blk.target == "<root>" and is_module:
+                target_mod = self.subject
+            elif blk.target in mod_lookup:
+                target_mod = mod_lookup[blk.target]
+
+            if target_mod is not None and blk.parameters:
+                recurse_flag = blk.id == graph.root_id
+                for p_name, param in target_mod.named_parameters(recurse=recurse_flag):
+                    if self.config.capture_parameters:
+                        param_snaps[p_name] = _summarize_tensor(p_name, param, self.config)
+                    if self.config.capture_gradients and (capture_grads or param.grad is not None):
+                        if param.grad is not None:
+                            grad_snaps[p_name] = _summarize_tensor(f"grad:{p_name}", param.grad, self.config)
+                for b_name, buf in target_mod.named_buffers(recurse=recurse_flag):
+                    if self.config.capture_parameters:
+                        param_snaps[b_name] = _summarize_tensor(b_name, buf, self.config)
+
+            if not (in_snaps or out_snaps or param_snaps or grad_snaps):
+                continue
+
+            partial_snap = BlockSnapshot(
+                block_id=blk.id,
+                inputs=in_snaps,
+                outputs=out_snaps,
+                parameters=param_snaps,
+                gradients=grad_snaps,
+            )
+            num_tex = _numeric_substitution_tex(blk, partial_snap)
+            block_snapshots[blk.id] = BlockSnapshot(
+                block_id=blk.id,
+                inputs=in_snaps,
+                outputs=out_snaps,
+                parameters=param_snaps,
+                gradients=grad_snaps,
+                numeric_substitution_tex=num_tex,
+            )
+
+        # Optimizer learning rates & state norms
+        lrs: List[float] = []
+        opt_state_norms: Dict[str, Dict[str, float]] = {}
+        if self.optimizer is not None:
+            for grp in getattr(self.optimizer, "param_groups", []):
+                if "lr" in grp:
+                    lrs.append(float(grp["lr"]))
+            if self.config.capture_optimizer_state and is_module:
+                p_names = {id(p): name for name, p in self.subject.named_parameters()}
+                for param, state in getattr(self.optimizer, "state", {}).items():
+                    pname = p_names.get(id(param), f"param_{len(opt_state_norms)}")
+                    entry: Dict[str, float] = {}
+                    for s_key, s_val in state.items():
+                        if hasattr(s_val, "detach"):
+                            entry[str(s_key)] = float(torch.linalg.vector_norm(s_val.detach().float()).cpu().item())
+                        elif isinstance(s_val, (int, float)):
+                            entry[str(s_key)] = float(s_val)
+                    if entry:
+                        opt_state_norms[pname] = entry
+
+        clean_metrics: Dict[str, float] = {}
+        for k, v in (metrics or {}).items():
+            val = float(v.detach().cpu().item()) if hasattr(v, "detach") else float(v)
+            if math.isfinite(val):
+                clean_metrics[str(k)] = val
+
+        snap_id = f"snap_{len(self._snapshots)}_{tag}"
+        snap = MathSnapshot(
+            id=snap_id,
+            tag=tag,
+            stage=stage,
+            step=int(step) if step is not None else None,
+            epoch=int(epoch) if epoch is not None else None,
+            loss=loss_scalar,
+            metrics=clean_metrics,
+            optimizer_lr=lrs,
+            optimizer_state_norms=opt_state_norms,
+            blocks=block_snapshots,
+        )
+        self._snapshots.append(snap)
+        return snap
+
+    def to_document(self, *, title: str | None = None, theme: str = "dusk") -> MathCorpusDocument:
+        """Assemble the immutable ``MathCorpusDocument`` from captured graph and snapshots."""
+        graph = self.graph
+        initial_expanded = self.depth_policy.initial_expanded_ids(graph)
+        global_math = build_global_math(
+            graph,
+            loss_fn=self.loss_fn,
+            optimizer=self.optimizer,
+            scheduler=self.scheduler,
+        )
+        return MathCorpusDocument(
+            title=title or self.title,
+            graph=graph,
+            initial_expanded_ids=initial_expanded,
+            depth_policy=self.depth_policy.to_dict(),
+            snapshots=SnapshotBook(snapshots=tuple(self._snapshots)),
+            global_math=global_math,
+            theme=theme,
+        )
+
+    def export_html(self, path: str | Path, *, title: str | None = None, theme: str = "dusk") -> Path:
+        """Export the interactive HTML mathematical corpus report."""
+        from .exporter import export_corpus_html
+
+        return export_corpus_html(self.to_document(title=title, theme=theme), path, theme=theme)
+
+    def display_html(self, *, title: str | None = None, theme: str = "dusk"):
+        """Return an IPython HTML display widget for notebooks."""
+        from .exporter import display_corpus_html
+
+        return display_corpus_html(self.to_document(title=title, theme=theme), theme=theme)
+
+    def export_latex(
+        self,
+        path: str | Path | None = None,
+        *,
+        expanded_ids: Iterable[str] | None = None,
+        snapshot_id: str | None = None,
+        title: str | None = None,
+    ) -> str | Path:
+        """Export the visible mathematical corpus to LaTeX."""
+        from .exporter import export_corpus_latex
+
+        return export_corpus_latex(
+            self.to_document(title=title),
+            path,
+            expanded_ids=expanded_ids,
+            snapshot_id=snapshot_id,
+        )
+
+    def export_markdown(
+        self,
+        path: str | Path | None = None,
+        *,
+        expanded_ids: Iterable[str] | None = None,
+        snapshot_id: str | None = None,
+        title: str | None = None,
+    ) -> str | Path:
+        """Export the visible mathematical corpus to Markdown."""
+        from .exporter import export_corpus_markdown
+
+        return export_corpus_markdown(
+            self.to_document(title=title),
+            path,
+            expanded_ids=expanded_ids,
+            snapshot_id=snapshot_id,
+        )
+
+    def export_json(self, path: str | Path | None = None, *, title: str | None = None) -> str | Path:
+        """Export the serialized ``MathCorpusDocument`` JSON."""
+        from .exporter import export_corpus_json
+
+        return export_corpus_json(self.to_document(title=title), path)
+
+
+def capture_snapshot(
+    subject: Any,
+    inputs: Any,
+    *,
+    tag: str = "snapshot",
+    stage: str = "eval",
+    step: int | None = None,
+    epoch: int | None = None,
+    input_kwargs: Mapping[str, Any] | None = None,
+    targets: Any = None,
+    loss_fn: Any | None = None,
+    optimizer: Any | None = None,
+    scheduler: Any | None = None,
+    depth: DepthPolicy | int | str | None = None,
+    backend: str = "auto",
+    config: SnapshotConfig | None = None,
+    title: str | None = None,
+    theme: str = "dusk",
+) -> MathCorpusDocument:
+    """Capture a one-shot mathematical corpus document with a single snapshot."""
+    observer = MathObserver(
+        subject,
+        loss_fn=loss_fn,
+        optimizer=optimizer,
+        scheduler=scheduler,
+        depth=depth,
+        backend=backend,
+        config=config,
+        title=title,
+    )
+    observer.snapshot(
+        tag,
+        stage=stage,
+        step=step,
+        epoch=epoch,
+        inputs=inputs,
+        input_kwargs=input_kwargs,
+        targets=targets,
+        capture_grads=True,
+    )
+    return observer.to_document(title=title, theme=theme)
+
+
+def build_math_corpus(
+    subject: Any,
+    inputs: Any,
+    *,
+    input_kwargs: Mapping[str, Any] | None = None,
+    depth: DepthPolicy | int | str | None = None,
+    backend: str = "auto",
+    loss_fn: Any | None = None,
+    targets: Any = None,
+    optimizer: Any | None = None,
+    scheduler: Any | None = None,
+    include_snapshot: bool = True,
+    snapshot_tag: str = "current",
+    snapshot_stage: str = "eval",
+    config: SnapshotConfig | None = None,
+    title: str | None = None,
+    theme: str = "dusk",
+) -> MathCorpusDocument:
+    """Build a complete ``MathCorpusDocument`` for any PyTorch model or function."""
+    if include_snapshot:
+        return capture_snapshot(
+            subject,
+            inputs,
+            tag=snapshot_tag,
+            stage=snapshot_stage,
+            input_kwargs=input_kwargs,
+            targets=targets,
+            loss_fn=loss_fn,
+            optimizer=optimizer,
+            scheduler=scheduler,
+            depth=depth,
+            backend=backend,
+            config=config,
+            title=title,
+            theme=theme,
+        )
+
+    policy = normalize_depth_policy(depth)
+    graph = capture_math_graph(
+        subject,
+        inputs,
+        input_kwargs=input_kwargs,
+        depth=policy,
+        backend=backend,
+        loss_fn=loss_fn,
+        targets=targets,
+        optimizer=optimizer,
+        scheduler=scheduler,
+    )
+    subject_label = subject.__class__.__name__ if hasattr(subject, "__class__") else "PyTorch"
+    return MathCorpusDocument(
+        title=title or f"{subject_label} Mathematical Corpus",
+        graph=graph,
+        initial_expanded_ids=policy.initial_expanded_ids(graph),
+        depth_policy=policy.to_dict(),
+        snapshots=SnapshotBook(),
+        global_math=build_global_math(graph, loss_fn=loss_fn, optimizer=optimizer, scheduler=scheduler),
+        theme=theme,
+    )
+
+
+def snapshots_from_recorder(
+    model: Any,
+    input_sample: Any,
+    history: Mapping[str, Any],
+    *,
+    steps: Sequence[int] | None = None,
+    depth: DepthPolicy | int | str | None = None,
+    config: SnapshotConfig | None = None,
+    title: str | None = None,
+    theme: str = "dusk",
+) -> MathCorpusDocument:
+    """Convert a ``TorchTrainingRecorder`` history payload into a multi-snapshot ``MathCorpusDocument``."""
+    torch = _require_torch()
+    recorded_steps = [int(s) for s in history.get("steps", [])]
+    if not recorded_steps:
+        raise ValueError("history contains no recorded steps.")
+
+    if steps is None:
+        if len(recorded_steps) <= 5:
+            selected_indices = list(range(len(recorded_steps)))
+        else:
+            selected_indices = sorted(
+                {int(idx) for idx in np.linspace(0, len(recorded_steps) - 1, 5, dtype=int)}
+            )
+    else:
+        step_to_idx = {step_val: idx for idx, step_val in enumerate(recorded_steps)}
+        selected_indices = []
+        for s in steps:
+            if s in step_to_idx:
+                selected_indices.append(step_to_idx[s])
+            elif 0 <= s < len(recorded_steps):
+                selected_indices.append(s)
+            elif s < 0 and -len(recorded_steps) <= s:
+                selected_indices.append(len(recorded_steps) + s)
+        if not selected_indices:
+            raise ValueError("None of the requested steps matched history.")
+
+    observer = MathObserver(
+        model,
+        depth=depth,
+        config=config,
+        title=title or f"{model.__class__.__name__} Training Corpus",
+    )
+
+    orig_params = {name: p.detach().clone() for name, p in model.named_parameters()}
+    orig_buffers = {name: b.detach().clone() for name, b in model.named_buffers()}
+    orig_grads = {
+        name: (p.grad.detach().clone() if p.grad is not None else None)
+        for name, p in model.named_parameters()
+    }
+
+    recorded_params = history.get("parameters", {})
+    recorded_buffers = history.get("buffers", {})
+    recorded_grads = history.get("gradients", {})
+    recorded_loss = history.get("loss", [])
+    recorded_metrics = history.get("metrics", {})
+
+    try:
+        for pos, frame_idx in enumerate(selected_indices):
+            with torch.no_grad():
+                for name, param in model.named_parameters():
+                    series = recorded_params.get(name)
+                    if series is not None and frame_idx < len(series):
+                        repl = torch.as_tensor(series[frame_idx], device=param.device, dtype=param.dtype)
+                        if repl.shape == param.shape:
+                            param.copy_(repl)
+                    grad_series = recorded_grads.get(name)
+                    if grad_series is not None and frame_idx < len(grad_series):
+                        g_repl = torch.as_tensor(grad_series[frame_idx], device=param.device, dtype=param.dtype)
+                        if g_repl.shape == param.shape:
+                            param.grad = g_repl
+                for name, buf in model.named_buffers():
+                    series = recorded_buffers.get(name)
+                    if series is not None and frame_idx < len(series):
+                        repl = torch.as_tensor(series[frame_idx], device=buf.device, dtype=buf.dtype)
+                        if repl.shape == buf.shape:
+                            buf.copy_(repl)
+
+            step_val = recorded_steps[frame_idx]
+            stage = "init" if frame_idx == 0 else ("final" if frame_idx == len(recorded_steps) - 1 else "train")
+            tag = f"{stage}_step_{step_val}" if pos not in {0, len(selected_indices) - 1} else f"{stage}"
+            loss_val = float(recorded_loss[frame_idx]) if frame_idx < len(recorded_loss) else None
+            frame_metrics = {
+                m_name: float(m_vals[frame_idx])
+                for m_name, m_vals in recorded_metrics.items()
+                if frame_idx < len(m_vals) and math.isfinite(float(m_vals[frame_idx]))
+            }
+            observer.snapshot(
+                tag,
+                stage=stage,
+                step=step_val,
+                inputs=input_sample,
+                loss=loss_val,
+                metrics=frame_metrics,
+                capture_grads=True,
+                run_forward=True,
+            )
+    finally:
+        with torch.no_grad():
+            for name, param in model.named_parameters():
+                if name in orig_params:
+                    param.copy_(orig_params[name])
+                param.grad = orig_grads.get(name)
+            for name, buf in model.named_buffers():
+                if name in orig_buffers:
+                    buf.copy_(orig_buffers[name])
+
+    return observer.to_document(title=title, theme=theme)
+
+
+__all__ = [
+    "MathObserver",
+    "SnapshotConfig",
+    "build_math_corpus",
+    "capture_snapshot",
+    "snapshots_from_recorder",
+]
