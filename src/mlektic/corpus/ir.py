@@ -495,7 +495,7 @@ class MathCorpusDocument:
     depth_policy: Dict[str, Any]
     snapshots: SnapshotBook
     global_math: GlobalMathSummary
-    theme: str = "dusk"
+    theme: str = "davinci"
     schema_version: int = 1
 
     def to_dict(self) -> Dict[str, Any]:

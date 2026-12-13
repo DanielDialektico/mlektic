@@ -536,7 +536,7 @@ class MathObserver:
         self._snapshots.append(snap)
         return snap
 
-    def to_document(self, *, title: str | None = None, theme: str = "dusk") -> MathCorpusDocument:
+    def to_document(self, *, title: str | None = None, theme: str = "davinci") -> MathCorpusDocument:
         """Assemble the immutable ``MathCorpusDocument`` from captured graph and snapshots."""
         graph = self.graph
         initial_expanded = self.depth_policy.initial_expanded_ids(graph)
@@ -556,13 +556,13 @@ class MathObserver:
             theme=theme,
         )
 
-    def export_html(self, path: str | Path, *, title: str | None = None, theme: str = "dusk") -> Path:
+    def export_html(self, path: str | Path, *, title: str | None = None, theme: str = "davinci") -> Path:
         """Export the interactive HTML mathematical corpus report."""
         from .exporter import export_corpus_html
 
         return export_corpus_html(self.to_document(title=title, theme=theme), path, theme=theme)
 
-    def display_html(self, *, title: str | None = None, theme: str = "dusk"):
+    def display_html(self, *, title: str | None = None, theme: str = "davinci"):
         """Return an IPython HTML display widget for notebooks."""
         from .exporter import display_corpus_html
 
@@ -628,7 +628,7 @@ def capture_snapshot(
     backend: str = "auto",
     config: SnapshotConfig | None = None,
     title: str | None = None,
-    theme: str = "dusk",
+    theme: str = "davinci",
 ) -> MathCorpusDocument:
     """Capture a one-shot mathematical corpus document with a single snapshot."""
     observer = MathObserver(
@@ -670,7 +670,7 @@ def build_math_corpus(
     snapshot_stage: str = "eval",
     config: SnapshotConfig | None = None,
     title: str | None = None,
-    theme: str = "dusk",
+    theme: str = "davinci",
 ) -> MathCorpusDocument:
     """Build a complete ``MathCorpusDocument`` for any PyTorch model or function."""
     if include_snapshot:
@@ -724,7 +724,7 @@ def snapshots_from_recorder(
     depth: DepthPolicy | int | str | None = None,
     config: SnapshotConfig | None = None,
     title: str | None = None,
-    theme: str = "dusk",
+    theme: str = "davinci",
 ) -> MathCorpusDocument:
     """Convert a ``TorchTrainingRecorder`` history payload into a multi-snapshot ``MathCorpusDocument``."""
     torch = _require_torch()

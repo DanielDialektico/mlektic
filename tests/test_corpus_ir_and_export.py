@@ -10,7 +10,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from mlektic.corpus import (
+    DEFAULT_CORPUS_THEME,
     BlockSnapshot,
     CaptureProvenance,
     DepthPolicy,
@@ -26,12 +29,14 @@ from mlektic.corpus import (
     TensorMeta,
     TensorSnapshot,
     TensorStats,
+    available_corpus_themes,
     compute_layout,
     export_corpus_html,
     export_corpus_json,
     export_corpus_latex,
     export_corpus_markdown,
     render_corpus_html,
+    resolve_corpus_theme,
 )
 
 
@@ -347,6 +352,11 @@ def test_snapshot_book_diff_and_html_export_round_trip(tmp_path):
     )
 
     html = render_corpus_html(doc)
+    assert DEFAULT_CORPUS_THEME == "davinci"
+    assert doc.theme == "davinci"
+    assert 'class="skin-davinci"' in html
+    assert "#e9dbb8" in html
+    assert "#9a3a24" in html
     assert "katex" in html.lower()
     assert r"Demo <\/script> Net" in html
     match = re.search(r'<script id="corpus-data" type="application/json">(.*?)</script>', html, re.S)
@@ -355,6 +365,20 @@ def test_snapshot_book_diff_and_html_export_round_trip(tmp_path):
     assert parsed["schema_version"] == 1
     assert parsed["title"] == "Demo </script> Net"
     assert len(parsed["snapshots"]["snapshots"]) == 2
+
+    themes_match = re.search(r'<script id="corpus-themes" type="application/json">(.*?)</script>', html, re.S)
+    assert themes_match is not None
+    themes_payload = json.loads(themes_match.group(1).replace(r"<\/", "</"))
+    expected_skins = ("davinci", "editorial", "blueprint", "chalkboard", "dusk", "aurora", "ember", "lumen")
+    assert tuple(available_corpus_themes()) == expected_skins
+    assert set(expected_skins).issubset(themes_payload.keys())
+    for skin_name in expected_skins:
+        skin_html = render_corpus_html(doc, theme=skin_name)
+        assert f'class="skin-{skin_name}"' in skin_html
+
+    assert resolve_corpus_theme(None) == "davinci"
+    with pytest.raises(ValueError, match="Unknown theme"):
+        render_corpus_html(doc, theme="nonexistent_skin")
 
     html_path = export_corpus_html(doc, tmp_path / "out.html")
     tex_path = export_corpus_latex(doc, tmp_path / "out.tex")

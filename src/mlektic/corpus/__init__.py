@@ -38,11 +38,13 @@ from .snapshots import (
     capture_snapshot,
     snapshots_from_recorder,
 )
+from .themes import DEFAULT_CORPUS_THEME, available_corpus_themes, resolve_corpus_theme
 
 __all__ = [
     "BlockSnapshot",
     "CORPUS_REGISTRY",
     "CaptureProvenance",
+    "DEFAULT_CORPUS_THEME",
     "DepthPolicy",
     "GlobalMathSummary",
     "MathBlock",
@@ -60,6 +62,7 @@ __all__ = [
     "TensorMeta",
     "TensorSnapshot",
     "TensorStats",
+    "available_corpus_themes",
     "build_global_math",
     "build_math_corpus",
     "capture_math_graph",
@@ -74,5 +77,6 @@ __all__ = [
     "math_scope",
     "register_math_block",
     "render_corpus_html",
+    "resolve_corpus_theme",
     "snapshots_from_recorder",
 ]

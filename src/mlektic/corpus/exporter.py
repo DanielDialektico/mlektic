@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import json
 from html import escape
 from importlib import resources
 from pathlib import Path
 from typing import Iterable
 
 from .ir import MathCorpusDocument
+from .themes import (
+    build_font_links_html,
+    build_theme_registry_payload,
+    resolve_corpus_theme,
+)
 
 
 def _load_viewer_asset(filename: str) -> str:
@@ -20,20 +26,30 @@ def render_corpus_html(doc: MathCorpusDocument, *, theme: str | None = None) -> 
 
     Args:
         doc: The :class:`MathCorpusDocument` to embed.
-        theme: Optional visual theme override (``"dusk"``/``"dark"`` or ``"light"``).
+        theme: Optional Mlektic skin override (defaults to ``"davinci"``).
     """
-    resolved_theme = (theme or doc.theme or "dusk").lower()
-    theme_class = "theme-light" if resolved_theme == "light" else "theme-dusk"
+    resolved_theme = resolve_corpus_theme(theme if theme is not None else doc.theme)
+    theme_class = f"skin-{resolved_theme}"
 
     template = _load_viewer_asset("template.html")
     css = _load_viewer_asset("viewer.css")
     js = _load_viewer_asset("viewer.js")
 
     payload_json = doc.to_json().replace("</", r"<\/")
+    themes_json = json.dumps(
+        build_theme_registry_payload(),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).replace("</", r"<\/")
+    fonts_html = build_font_links_html(resolved_theme)
+
     return (
         template.replace("__MLECTIC_CORPUS_TITLE__", escape(doc.title))
+        .replace("__MLECTIC_CORPUS_FONTS__", fonts_html)
         .replace("__MLECTIC_CORPUS_THEME_CLASS__", theme_class)
+        .replace("__MLECTIC_CORPUS_ACTIVE_THEME__", escape(resolved_theme))
         .replace("__MLECTIC_CORPUS_CSS__", css)
+        .replace("__MLECTIC_CORPUS_THEMES_JSON__", themes_json)
         .replace("__MLECTIC_CORPUS_JSON__", payload_json)
         .replace("__MLECTIC_CORPUS_JS__", js)
     )

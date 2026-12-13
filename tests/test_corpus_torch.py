@@ -94,6 +94,7 @@ def test_cnn_and_transformer_blocks_capture_all_levels():
         torch.nn.Linear(3 * 4 * 4, 2),
     )
     doc = build_math_corpus(cnn, torch.randn(1, 1, 8, 8))
+    assert doc.theme == "davinci"
     conv_block = next(b for b in doc.graph.blocks if b.module_type == "Conv2d")
     assert conv_block.math is not None
     assert "Conv2d" in conv_block.math.instantiated
