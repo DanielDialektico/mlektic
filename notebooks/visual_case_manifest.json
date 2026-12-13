@@ -142,77 +142,81 @@
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 8
     },
-    "LOG-THRESHOLD-METRICS": {
+    "LOG-BINARY-DECISION-POINT": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 10
     },
-    "LOG-BINARY-IMBALANCED": {
+    "LOG-THRESHOLD-METRICS": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 12
     },
-    "LOG-BINARY-30D-WRAP": {
+    "LOG-BINARY-IMBALANCED": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 14
     },
-    "LOG-SGD-REPLAY": {
+    "LOG-BINARY-30D-WRAP": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 16
     },
-    "LOG-PIPE-ORIGINAL": {
+    "LOG-SGD-REPLAY": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 18
     },
-    "LOG-PIPE-SCALED": {
+    "LOG-PIPE-ORIGINAL": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 20
     },
-    "LOG-MULTI-FOCUS": {
+    "LOG-PIPE-SCALED": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 22
     },
-    "LOG-MULTI-OVR": {
+    "LOG-MULTI-FOCUS": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 24
     },
-    "LOG-MULTI-MANY-CLASSES": {
+    "LOG-MULTI-OVR": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 26
     },
-    "LOG-MULTI-REGIONS": {
+    "LOG-MULTI-MANY-CLASSES": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 28
     },
-    "LOG-PRED-BINARY": {
+    "LOG-MULTI-REGIONS": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 30
     },
-    "LOG-PRED-LABELS": {
+    "LOG-PRED-BINARY": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 32
     },
-    "LOG-PRED-MULTI": {
+    "LOG-PRED-LABELS": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 34
     },
-    "LOG-ND-SIZE-DEFAULT": {
+    "LOG-PRED-MULTI": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
-      "cell_index": 38
+      "cell_index": 36
     },
-    "LOG-ND-SIZE-COMPACT": {
+    "LOG-ND-SIZE-DEFAULT": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 40
     },
-    "LOG-ND-SIZE-NOTEBOOK": {
+    "LOG-ND-SIZE-COMPACT": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 42
     },
-    "LOG-ND-SIZE-WIDE": {
+    "LOG-ND-SIZE-NOTEBOOK": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 44
     },
-    "LOG-ND-SIZE-CLASSROOM": {
+    "LOG-ND-SIZE-WIDE": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 46
+    },
+    "LOG-ND-SIZE-CLASSROOM": {
+      "notebook": "notebooks/qa/qa_02_logistic.ipynb",
+      "cell_index": 48
     },
     "NN-ARCHITECTURE": {
       "notebook": "notebooks/qa/qa_03_neural.ipynb",
@@ -1132,7 +1136,8 @@
     "codeasdoc/logistic_lesson.rst": [
       "LEARN-LOGISTIC-BINARY",
       "LEARN-LOGISTIC-MULTI",
-      "LOG-MULTI-REGIONS"
+      "LOG-MULTI-REGIONS",
+      "LOG-BINARY-DECISION-POINT"
     ],
     "codeasdoc/neural_lesson.rst": [
       "LEARN-NN-ARCHITECTURE",
@@ -1198,7 +1203,8 @@
       "LOG-BINARY-THRESHOLD",
       "LOG-THRESHOLD-METRICS",
       "LR-PRED-MINMAX",
-      "LOG-MULTI-REGIONS"
+      "LOG-MULTI-REGIONS",
+      "LOG-BINARY-DECISION-POINT"
     ],
     "codeasdoc/mathematical_conventions.rst": [
       "LR-POLYNOMIAL",

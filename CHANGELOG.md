@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- One-input binary ``visualize_logistic`` figures mark the decision point
+  ``x*`` where the probability curve crosses the threshold: a dotted vertical
+  line, a dot at ``(x*, τ)``, and a plain-text ``x* = value`` label that move
+  with the curve, one per crossing (a polynomial model can cross twice). It is
+  drawn with the rest of the decision layer: academic or complete detail, or a
+  threshold other than 0.5; the default essential figure is unchanged. The
+  crossing comes from the logit of the drawn curve, so it is exact for affine
+  models, and ``layout.meta["mlektic_decision_point"]`` records the fitted
+  values.
 - ``visualize_logistic(probability_view="regions")`` shows two-input
   multiclass probabilities from above instead of as overlapping 3D surfaces:
   each class colours the inputs where it is the most probable, more strongly as

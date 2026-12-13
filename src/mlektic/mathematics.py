@@ -483,7 +483,7 @@ def apply_logistic_focus_and_threshold(
 
     if classes != 2:
         return fig
-    if detail == "essential" and np.isclose(threshold, 0.5):
+    if not threshold_layer_visible(detail, threshold):
         return fig
     _replace_threshold_tick(fig, dimensions=dimensions, threshold=threshold)
     if dimensions == 1:
@@ -529,6 +529,15 @@ def apply_logistic_focus_and_threshold(
                     )
         _add_threshold_geometry_label(fig, dimensions=dimensions, threshold=threshold)
     return fig
+
+
+def threshold_layer_visible(detail: str, threshold: float) -> bool:
+    """Whether binary figures draw their decision layer (threshold and ``x*``).
+
+    ``detail="essential"`` with the default threshold 0.5 keeps the classic
+    figure; a higher detail or another threshold shows the decision layer.
+    """
+    return not (detail == "essential" and np.isclose(threshold, 0.5))
 
 
 def _replace_threshold_tick(fig: Any, *, dimensions: int, threshold: float) -> None:

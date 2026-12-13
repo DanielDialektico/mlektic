@@ -16,6 +16,7 @@ from typing import Any
 
 from .legend_layout import place_legends
 from .skins import apply_skin, available_skins, get_skin, is_skin, skin_hover_colors
+from .skins.roles import DECISION_POINT_UID
 from .step_control import add_step_control
 
 
@@ -487,11 +488,20 @@ def _keep_active_button_readable(fig: Any) -> None:
 
 
 def _color_threshold_lines(fig: Any, color: str) -> None:
-    """Draw decision-threshold lines in the theme's text colour, readable on any paper."""
+    """Draw the decision layer (threshold line, ``x*``) in the theme's text colour."""
     for shape in fig.layout.shapes or ():
         if shape.name == "mlektic-threshold" and shape.line is not None:
             shape.line.color = color
             shape.opacity = 0.8
+    for traces in (fig.data, *(frame.data or () for frame in fig.frames or ())):
+        for trace in traces:
+            if getattr(trace, "uid", None) == DECISION_POINT_UID:
+                trace.line.color = color
+                trace.marker.color = color
+    for layout in (fig.layout, *(frame.layout for frame in fig.frames or () if frame.layout is not None)):
+        for annotation in layout.annotations or ():
+            if annotation.name == DECISION_POINT_UID:
+                annotation.font.color = color
 
 
 def _harmonize_hover(fig: Any, background: str, text: str, border: str) -> None:
@@ -810,6 +820,8 @@ def _style_trace(trace: Any, tokens: VisualTokens) -> None:
     name = str(getattr(trace, "name", "") or "").lower()
     uid = str(getattr(trace, "uid", "") or "")
     if uid.startswith(("NN_BLOCK_", "NN_GRAPH_")) or name.startswith("neural graph"):
+        return
+    if uid == DECISION_POINT_UID:
         return
     mode = str(getattr(trace, "mode", "") or "")
     is_loss = uid == "LOSS_LINE" or "loss" in name or "mse" in name

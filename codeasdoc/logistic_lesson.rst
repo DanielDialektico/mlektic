@@ -25,6 +25,22 @@ The class decision uses a documented threshold. Class indices follow
        show_class_labels=False,
    )
 
+With one input, the decision is a point on the axis. Whenever the threshold is
+drawn (``detail="academic"`` or ``"complete"``, or a threshold other than 0.5),
+a dotted line marks where the probability curve crosses it, labelled with its
+value and moving with the curve:
+
+.. math::
+
+   \hat p_1(x^\ast)=\tau
+   \iff
+   x^\ast=\frac{\ln\dfrac{\tau}{1-\tau}-\theta_0}{\theta_1}.
+
+A model with transformed features, such as ``PolynomialFeatures``, can cross
+the threshold more than once; every crossing in the plotted range is marked.
+The fitted values are stored in ``fig.layout.meta["mlektic_decision_point"]``.
+The default ``detail="essential"`` figure with threshold 0.5 is unchanged.
+
 For multiclass estimators, Mlektic resolves supported multinomial Softmax or
 normalized one-vs-rest sigmoid semantics and preserves fitted class order.
 ``class_focus`` reduces visible surface clutter without discarding the complete

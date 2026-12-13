@@ -8,6 +8,10 @@ Unreleased — neural execution-graph foundation
 Added
 -----
 
+- one-input binary logistic figures mark the decision point ``x*`` where the
+  probability curve crosses the threshold, moving with the curve, whenever the
+  threshold is drawn (academic or complete detail, or a threshold other than
+  0.5); it is exact for affine models (see :doc:`logistic_lesson`);
 - ``visualize_logistic(probability_view="regions")``, a top view of two-input
   multiclass probabilities: each class colours the inputs where it is the most
   probable, more strongly as its margin grows, a line marks every decision
