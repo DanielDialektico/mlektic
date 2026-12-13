@@ -53,6 +53,7 @@ def visualize_logistic(
     detail="essential",
     threshold=0.5,
     class_focus=None,
+    probability_view="surfaces",
     show_objective="auto",
     show_regularization="auto",
     feature_names=None,
@@ -125,6 +126,12 @@ def visualize_logistic(
         class_focus: Optional fitted label or zero-based class index. In 1D/2D
             multiclass figures only that probability curve or surface remains
             visible; the fitted class order remains in metadata.
+        probability_view: Two-input multiclass geometry. ``"surfaces"`` (the
+            classic view) draws one 3D probability surface per class;
+            ``"regions"`` shows the same probabilities from above: each class
+            colours the inputs where it is the most probable, more strongly as
+            its margin over the runner-up grows, and lines mark the decision
+            boundaries. The regions view also plays faster.
         show_objective: ``"auto"`` or bool controlling the empirical log-loss
             or cross-entropy line in the mathematical panel.
         show_regularization: ``"auto"`` or bool controlling the estimator-backed
@@ -236,6 +243,7 @@ def visualize_logistic(
         max_theta_cols=max_theta_cols,
         size=visual_spec.size,
         theme=theme,
+        probability_view=probability_view,
         **transformed,
     )
 

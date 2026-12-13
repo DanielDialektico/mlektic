@@ -127,6 +127,14 @@ winning class uses ``argmax`` in fitted ``classes_`` order.
 ``class focus c_k (1/K)`` to the title. This avoids competing translucent
 surfaces while preserving all class columns and fitted labels in metadata.
 
+With two inputs, ``probability_view="regions"`` replaces the probability
+surfaces with a top view: class :math:`k` colours the inputs where its margin
+:math:`\hat p_k-\max_{j\ne k}\hat p_j` is positive, more strongly as the
+margin grows, and the zero level of each margin is drawn as the decision
+boundary. The margins are computed from the same reconstructed probabilities,
+so the coloured class at every grid point is the ``argmax`` of
+``predict_proba`` (see :doc:`logistic_lesson`).
+
 Preprocessing and feature spaces
 ================================
 

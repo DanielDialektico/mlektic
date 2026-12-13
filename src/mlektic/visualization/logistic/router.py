@@ -54,6 +54,7 @@ def build_logistic_figure(
     theme=None,
     feature_names=None,
     transformed_X=None,
+    probability_view="surfaces",
 ):
     """Build logistic figure based on data dimensionality.
 
@@ -103,6 +104,10 @@ def build_logistic_figure(
 
     classes = np.unique(y) if classes is None else np.asarray(classes)
     K = len(classes)
+    if probability_view not in {"surfaces", "regions"}:
+        raise ValueError("probability_view must be 'surfaces' or 'regions'.")
+    if probability_view == "regions" and not (K > 2 and d == 2):
+        raise ValueError("probability_view='regions' applies to multiclass models with two inputs.")
     is_multiclass = K > 2
 
     if history is None:
@@ -243,6 +248,7 @@ def build_logistic_figure(
             theme=theme,
             feature_names=feature_names,
             size=size,
+            probability_view=probability_view,
         )
         return _attach_class_display_metadata(fig, classes, show_class_labels)
 

@@ -8,6 +8,12 @@ Unreleased — neural execution-graph foundation
 Added
 -----
 
+- ``visualize_logistic(probability_view="regions")``, a top view of two-input
+  multiclass probabilities: each class colours the inputs where it is the most
+  probable, more strongly as its margin grows, a line marks every decision
+  boundary, and data points keep their class colour; equations, metrics, the
+  loss panel, skins, and ``class_focus`` work as in the surface view, which
+  remains the default (see :doc:`logistic_lesson`);
 - a **Step** button on every animated figure that shows one frame at a
   time; where frames carry many equations (multiclass models) it leads and
   Play/Pause sit below it; elsewhere a **Step** button in Play's own style and
@@ -77,6 +83,30 @@ Added
 Fixed
 -----
 
+- incremental replay covers exactly the fitted estimator's ``n_iter_`` epochs,
+  spreading checkpoints over the per-sample update sequence, and state 0 is the
+  documented zero initialization; it used to jump or over-train at the fitted
+  endpoint (see :doc:`history_semantics`);
+- with ``smooth="ema"`` the displayed loss ends at the exact fitted-endpoint
+  value instead of a lagged average; ``loss_raw`` is unchanged;
+- neural sliders no longer overlap Play/Pause, and
+  ``visualize_nn_loss_landscape`` moves its controls off the slice disclosure
+  and shortens its 3D axis titles;
+- linear figures and explanations label the response axis ``y`` (observed
+  data) instead of ``ŷ``;
+- ``visualize_nn_decision`` places its colorbar between the two columns, and
+  neural decision and representation text wraps instead of clipping mid-word;
+- logistic prediction explanations evaluate the score before the sigmoid, and
+  the 2D substitution card keeps the sigmoid line inside it;
+- polynomial pipelines show one intercept (the constant ``1`` column joins
+  :math:`\theta_0`), and titles count only non-constant features;
+- numeric equations follow the symbolic order ``(θ0) + (θ1)x_1`` and never
+  print ``(+value)`` or ``-0.0000``;
+- with scikit-learn 1.10, ``LogisticRegression`` regularization is read from
+  ``l1_ratio`` and ``alpha`` (or an explicitly set ``C``) instead of being
+  reported as "none";
+- four-input multiclass figures without the loss panel keep the score row
+  inside the canvas and clear the slider label;
 - the class legend of one-input multiclass figures sits outside the
   probability panel, to its right and level with its top, instead of covering
   the curves;
@@ -167,6 +197,10 @@ Fixed
 Changed
 -------
 
+- animated 2D surfaces (linear plane, binary and multiclass logistic) send
+  only their ``z`` values in frames, as ``float32``; a 60-frame multiclass
+  surface figure fell from about 12 MB to 2 MB of JSON, with unchanged
+  geometry (see :doc:`animation_performance`);
 - ``dusk`` is the default theme of every figure: linear, logistic, prediction,
   and neural figures paint with ``dusk`` when ``theme`` is omitted, exactly as
   with ``theme="dusk"``; geometry is unchanged, and ``theme="classic"`` keeps

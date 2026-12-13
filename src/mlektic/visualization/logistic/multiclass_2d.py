@@ -7,6 +7,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from ...utils.probability import multiclass_link_latex
+from ..compact import surface_values
 from ..feature_terms import coefficient_text
 from ..theme import (
     get_base_layout,
@@ -133,6 +134,39 @@ def _vertical_dots_latex_2d():
     return r"$$\vdots$$"
 
 
+# Region colours follow the hues of the classic surface colour scales
+# (Blues, Reds, Greens, Oranges, Purples, Greys, YlGnBu, YlOrRd).
+REGION_COLORS = (
+    (66, 133, 244), (229, 57, 53), (67, 160, 71), (251, 140, 0),
+    (142, 68, 173), (144, 148, 151), (38, 166, 154), (253, 216, 53),
+)
+
+
+def _class_margin(probabilities, k):
+    """``p̂_k − max_{j≠k} p̂_j`` on a grid of shape ``(h, w, K)``; positive where class k wins."""
+    probabilities = np.asarray(probabilities, dtype=float)
+    others = np.delete(probabilities, k, axis=-1)
+    return probabilities[..., k] - others.max(axis=-1)
+
+
+def _region_colorscale(rgb):
+    """Transparent at a zero margin (the boundary), strongest at margin one."""
+    r, g, b = rgb
+    return [[0.0, f"rgba({r},{g},{b},0.0)"], [0.15, f"rgba({r},{g},{b},0.2)"], [1.0, f"rgba({r},{g},{b},0.6)"]]
+
+
+def _class_step_colorscale(K):
+    """Discrete class colours for points coloured by class index 0..K-1."""
+    if K == 1:
+        r, g, b = REGION_COLORS[0]
+        return [[0.0, f"rgb({r},{g},{b})"], [1.0, f"rgb({r},{g},{b})"]]
+    scale = []
+    for k in range(K):
+        r, g, b = REGION_COLORS[k % len(REGION_COLORS)]
+        scale += [[k / K, f"rgb({r},{g},{b})"], [(k + 1) / K, f"rgb({r},{g},{b})"]]
+    return scale
+
+
 def build_multiclass_2d_logistic_figure(
     x1,
     x2,
@@ -159,13 +193,23 @@ def build_multiclass_2d_logistic_figure(
     theme=None,
     size="default",
     feature_names=None,
+    probability_view="surfaces",
 ):
     """Build the 2D multiclass logistic-regression probability surfaces.
 
     ``feature_names`` are the canonical transformed features when the model is
     linear in ``u = φ(x)``; surfaces stay in raw ``(x_1, x_2)`` and every score,
     matrix, and probability is written in ``u`` with ``Θ ∈ ℝ^{D×K}``.
+
+    ``probability_view="surfaces"`` (the classic view) draws one 3D probability
+    surface per class. ``"regions"`` draws the same probabilities from above:
+    each class colours the inputs where it wins the argmax, with opacity
+    growing with its margin ``p̂_k − max_{j≠k} p̂_j``, and a line marks every
+    decision boundary (margin zero).
     """
+    if probability_view not in {"surfaces", "regions"}:
+        raise ValueError("probability_view must be 'surfaces' or 'regions'.")
+    regions = probability_view == "regions"
     transformed_names = (
         list(feature_names)
         if feature_names is not None and [str(n) for n in feature_names] != ["x_1", "x_2"]
@@ -212,13 +256,13 @@ def build_multiclass_2d_logistic_figure(
         cols = 2
         rows = 2
         column_widths = [0.68, 0.32]
-        specs = [[{"type": "xy"}, {"type": "scene"}], [{"type": "xy"}, {"type": "xy"}]]
+        specs = [[{"type": "xy"}, {"type": "xy" if regions else "scene"}], [{"type": "xy"}, {"type": "xy"}]]
         X_TEXT = 0.28
     else:
         cols = 2
         rows = 1
         column_widths = [0.68, 0.32]
-        specs = [[{"type": "xy"}, {"type": "scene"}]]
+        specs = [[{"type": "xy"}, {"type": "xy" if regions else "scene"}]]
         X_TEXT = 0.28
 
     x1_min, x1_max = float(np.min(X1g)), float(np.max(X1g))
@@ -317,12 +361,15 @@ def build_multiclass_2d_logistic_figure(
         ]
 
         base_ann.append(
-            dict(x=0.835, y=1.00, xref="paper", yref="paper", text="<b>Probability</b>", showarrow=False, xanchor="center", yanchor="top", font=dict(size=14, color="white"))
+            dict(x=0.835, y=1.00, xref="paper", yref="paper", text="<b>Most probable class</b>" if regions else "<b>Probability</b>", showarrow=False, xanchor="center", yanchor="top", font=dict(size=14, color="white"))
         )
 
         if show_loss:
+            # The hidden lower-left panel: x2 beside a 3D scene, x3 when the
+            # regions panel is itself a cartesian subplot.
+            lower_left = "3" if regions else "2"
             base_ann.append(
-                dict(x=-0.05, y=0.0, xref="x2 domain", yref="y2 domain", text="<b>Log-loss</b>", showarrow=False, xanchor="right", yanchor="bottom", font=dict(size=12, color="white"))
+                dict(x=-0.05, y=0.0, xref=f"x{lower_left} domain", yref=f"y{lower_left} domain", text="<b>Log-loss</b>", showarrow=False, xanchor="right", yanchor="bottom", font=dict(size=12, color="white"))
             )
 
         return base_ann + metrics_annotations(t)
@@ -346,17 +393,56 @@ def build_multiclass_2d_logistic_figure(
         ),
         showlegend=False,
     )
-    if show_loss:
-        fig.add_trace(scatter, row=1, col=2)
-    else:
-        fig.add_trace(scatter, row=1, col=2)
+    if regions:
+        scatter = go.Scatter(
+            x=x1,
+            y=x2,
+            mode="markers",
+            name="Data",
+            marker=dict(
+                size=7,
+                color=y_indices,
+                colorscale=_class_step_colorscale(K),
+                cmin=-0.5,
+                cmax=K - 0.5,
+                # A dark rim keeps every point visible on its own class colour;
+                # a misclassified point shows a different colour from its region.
+                line=dict(color="rgba(15,18,30,0.9)", width=1.2),
+                showscale=False,
+            ),
+            customdata=np.asarray(y, dtype=str),
+            hovertemplate=scatter.hovertemplate,
+            showlegend=False,
+        )
+    fig.add_trace(scatter, row=1, col=2)
 
     for k in range(K):
+        if regions:
+            fig.add_trace(
+                go.Contour(
+                    x=X1g[0, :],
+                    y=X2g[:, 0],
+                    z=surface_values(_class_margin(p_surfaces_hist[0], k)),
+                    name=(f"Class {k} - {classes[k]}" if show_class_labels else f"Class {k}"),
+                    zmin=0.0,
+                    zmax=1.0,
+                    colorscale=_region_colorscale(REGION_COLORS[k % len(REGION_COLORS)]),
+                    contours=dict(start=0.0, end=0.0, size=1.0, coloring="heatmap", showlines=True),
+                    line=dict(color="rgba(255,255,255,0.9)", width=2),
+                    showscale=False,
+                    showlegend=True,
+                    legendgroup=f"class_{k}",
+                    hoverinfo="skip",
+                ),
+                row=1,
+                col=2,
+            )
+            continue
         cs = colorscales[k % len(colorscales)]
         surf = go.Surface(
-            x=X1g,
-            y=X2g,
-            z=p_surfaces_hist[0, :, :, k],
+            x=surface_values(X1g),
+            y=surface_values(X2g),
+            z=surface_values(p_surfaces_hist[0, :, :, k]),
             name=(f"Class {k} - {classes[k]}" if show_class_labels else f"Class {k}"),
             colorscale=cs,
             opacity=0.65,
@@ -386,18 +472,12 @@ def build_multiclass_2d_logistic_figure(
 
     frames = []
     for t in range(steps_n):
-        frame_data = [
-            go.Scatter3d(x=x1, y=x2, z=np.zeros_like(x1) - 0.02)
-        ]
-
-        for k in range(K):
-            frame_data.append(
-                go.Surface(
-                    x=X1g,
-                    y=X2g,
-                    z=p_surfaces_hist[t, :, :, k],
-                )
-            )
+        # The data points never move: frames update only the probability
+        # surfaces (and the loss line), and only their z values.
+        if regions:
+            frame_data = [go.Contour(z=surface_values(_class_margin(p_surfaces_hist[t], k))) for k in range(K)]
+        else:
+            frame_data = [go.Surface(z=surface_values(p_surfaces_hist[t, :, :, k])) for k in range(K)]
 
         if show_loss:
             frame_data.append(
@@ -406,9 +486,9 @@ def build_multiclass_2d_logistic_figure(
                     y=[val if i <= t else None for i, val in enumerate(loss_hist_list)],
                 )
             )
-            traces = list(range(K + 2))
+            traces = list(range(1, K + 2))
         else:
-            traces = list(range(K + 1))
+            traces = list(range(1, K + 1))
 
         frames.append(
             go.Frame(
@@ -428,16 +508,30 @@ def build_multiclass_2d_logistic_figure(
         annotations=make_annotations(0),
         legend=dict(orientation="v", **get_legend_props(x=1.05, y=0.85, yanchor="top", xanchor="right", theme=theme)),
         legend2=dict(orientation="v", **get_legend_props(x=1.05, y=0.30, yanchor="top", xanchor="right", theme=theme)),
-        scene=dict(
-            xaxis=dict(title=dict(text="x₁", font=dict(size=11)), tickfont=dict(size=10), range=x1_range),
-            yaxis=dict(title=dict(text="x₂", font=dict(size=11)), tickfont=dict(size=10), range=x2_range),
-            zaxis=dict(title=dict(text="p(y|x)", font=dict(size=11)), tickfont=dict(size=10), range=y_range),
-            aspectmode="cube",
-            camera=CAMERA,
-        ),
         sliders=get_sliders(steps_n, theme=theme),
         updatemenus=get_updatemenus(frame_duration, y=MULTICLASS_MENU_Y, theme=theme),
     )
+
+    if regions:
+        # Below the panel title and left of the class legend.
+        fig.update_xaxes(
+            title=dict(text="x₁", font=dict(size=11)), tickfont=dict(size=10),
+            range=[x1_min, x1_max], showgrid=False, zeroline=False, domain=[0.66, 0.88], row=1, col=2,
+        )
+        fig.update_yaxes(
+            title=dict(text="x₂", font=dict(size=11)), tickfont=dict(size=10),
+            range=[x2_min, x2_max], showgrid=False, zeroline=False, domain=[0.06, 0.93], row=1, col=2,
+        )
+    else:
+        fig.update_layout(
+            scene=dict(
+                xaxis=dict(title=dict(text="x₁", font=dict(size=11)), tickfont=dict(size=10), range=x1_range),
+                yaxis=dict(title=dict(text="x₂", font=dict(size=11)), tickfont=dict(size=10), range=x2_range),
+                zaxis=dict(title=dict(text="p(y|x)", font=dict(size=11)), tickfont=dict(size=10), range=y_range),
+                aspectmode="cube",
+                camera=CAMERA,
+            )
+        )
 
     # Hide the first subplot axes so the mathematical panel uses the full area.
     fig.update_xaxes(visible=False, row=1, col=1, range=[0, 1])
@@ -450,6 +544,13 @@ def build_multiclass_2d_logistic_figure(
         fig.data[-1].update(legend="legend2")
         fig.update_xaxes(title="Step", range=[0, steps_n - 1], domain=[0.70, 1.0], row=2, col=2)
         fig.update_yaxes(range=[lmin - lpad, lmax + lpad], domain=[0.0, 0.30], row=2, col=2)
+    if show_loss and regions:
+        # The same column the short 3D scene uses, leaving the right edge to
+        # the class legend.
+        fig.update_xaxes(domain=[0.66, 0.86], row=1, col=2)
+        fig.update_yaxes(domain=[0.42, 0.93], row=1, col=2)
+        fig.update_layout(legend=dict(font=dict(size=10)))
+    elif show_loss:
         # The short scene is limited by its height, so narrowing it costs little
         # and frees the right edge for the class legend, which otherwise
         # covered the surfaces. Smaller axis type keeps long feature names apart.

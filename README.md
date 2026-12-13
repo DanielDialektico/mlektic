@@ -148,6 +148,12 @@ focused = visualize_logistic(
 )
 ```
 
+With two inputs, `probability_view="regions"` draws the multiclass probabilities from above instead of as overlapping 3D surfaces: each class colours the inputs where it is the most probable, a line marks every decision boundary, and the data points keep their class colour. The surface view stays the default:
+
+```python
+regions = visualize_logistic(model_2d, X_2d, y_2d, probability_view="regions", show_loss=True)
+```
+
 `show_objective="auto"` enables the empirical objective in academic/complete detail. `show_regularization="auto"` enables its summary in complete detail. Mlektic reports only public penalty settings (`penalty`, `alpha` or inverse-strength `C`, and `l1_ratio`) and labels unknown private normalization or intercept-penalty behavior as not introspected.
 
 ## Prediction explanations

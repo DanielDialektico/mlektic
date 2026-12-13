@@ -178,37 +178,41 @@
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 26
     },
-    "LOG-PRED-BINARY": {
+    "LOG-MULTI-REGIONS": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 28
     },
-    "LOG-PRED-LABELS": {
+    "LOG-PRED-BINARY": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 30
     },
-    "LOG-PRED-MULTI": {
+    "LOG-PRED-LABELS": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 32
     },
-    "LOG-ND-SIZE-DEFAULT": {
+    "LOG-PRED-MULTI": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
-      "cell_index": 36
+      "cell_index": 34
     },
-    "LOG-ND-SIZE-COMPACT": {
+    "LOG-ND-SIZE-DEFAULT": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 38
     },
-    "LOG-ND-SIZE-NOTEBOOK": {
+    "LOG-ND-SIZE-COMPACT": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 40
     },
-    "LOG-ND-SIZE-WIDE": {
+    "LOG-ND-SIZE-NOTEBOOK": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 42
     },
-    "LOG-ND-SIZE-CLASSROOM": {
+    "LOG-ND-SIZE-WIDE": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 44
+    },
+    "LOG-ND-SIZE-CLASSROOM": {
+      "notebook": "notebooks/qa/qa_02_logistic.ipynb",
+      "cell_index": 46
     },
     "NN-ARCHITECTURE": {
       "notebook": "notebooks/qa/qa_03_neural.ipynb",
@@ -294,53 +298,61 @@
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 17
     },
-    "MOTION-FLUID-LINEAR-HYBRID": {
+    "MOTION-REPLAY-SCHEDULE-EMA": {
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
-      "cell_index": 21
+      "cell_index": 19
     },
-    "MOTION-FLUID-LOGISTIC-MULTICLASS": {
+    "MOTION-FLUID-LINEAR-HYBRID": {
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 23
     },
-    "MOTION-FLUID-LOGISTIC-MULTICLASS-PLOTLY": {
+    "MOTION-FLUID-LOGISTIC-MULTICLASS": {
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 25
     },
-    "MOTION-FLUID-LOGISTIC-5D": {
+    "MOTION-FLUID-LOGISTIC-MULTICLASS-PLOTLY": {
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 27
     },
-    "MOTION-FLUID-LOGISTIC-3D": {
+    "MOTION-FLUID-LOGISTIC-5D": {
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 29
     },
-    "MOTION-FLUID-NN-ACTIVATIONS": {
+    "MOTION-FLUID-LOGISTIC-3D": {
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 31
     },
-    "MOTION-FLUID-EXPORT": {
+    "MOTION-COMPACT-SURFACE-FRAMES": {
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 33
     },
+    "MOTION-FLUID-NN-ACTIVATIONS": {
+      "notebook": "notebooks/qa/qa_04_motion.ipynb",
+      "cell_index": 35
+    },
+    "MOTION-FLUID-EXPORT": {
+      "notebook": "notebooks/qa/qa_04_motion.ipynb",
+      "cell_index": 37
+    },
     "MOTION-SIZE-DEFAULT": {
-      "notebook": "notebooks/qa/qa_04_motion.ipynb",
-      "cell_index": 36
-    },
-    "MOTION-SIZE-COMPACT": {
-      "notebook": "notebooks/qa/qa_04_motion.ipynb",
-      "cell_index": 38
-    },
-    "MOTION-SIZE-NOTEBOOK": {
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 40
     },
-    "MOTION-SIZE-WIDE": {
+    "MOTION-SIZE-COMPACT": {
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 42
     },
-    "MOTION-SIZE-CLASSROOM": {
+    "MOTION-SIZE-NOTEBOOK": {
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 44
+    },
+    "MOTION-SIZE-WIDE": {
+      "notebook": "notebooks/qa/qa_04_motion.ipynb",
+      "cell_index": 46
+    },
+    "MOTION-SIZE-CLASSROOM": {
+      "notebook": "notebooks/qa/qa_04_motion.ipynb",
+      "cell_index": 48
     },
     "STYLE-THEME-CLASSIC": {
       "notebook": "notebooks/qa/qa_05_visual_system.ipynb",
@@ -1119,7 +1131,8 @@
     ],
     "codeasdoc/logistic_lesson.rst": [
       "LEARN-LOGISTIC-BINARY",
-      "LEARN-LOGISTIC-MULTI"
+      "LEARN-LOGISTIC-MULTI",
+      "LOG-MULTI-REGIONS"
     ],
     "codeasdoc/neural_lesson.rst": [
       "LEARN-NN-ARCHITECTURE",
@@ -1177,13 +1190,15 @@
     ],
     "codeasdoc/history_semantics.rst": [
       "MOTION-NATIVE-SLOW",
-      "MOTION-HYBRID-FLUID"
+      "MOTION-HYBRID-FLUID",
+      "MOTION-REPLAY-SCHEDULE-EMA"
     ],
     "codeasdoc/mathematical_parity.rst": [
       "LR-PIPE-ORIGINAL",
       "LOG-BINARY-THRESHOLD",
       "LOG-THRESHOLD-METRICS",
-      "LR-PRED-MINMAX"
+      "LR-PRED-MINMAX",
+      "LOG-MULTI-REGIONS"
     ],
     "codeasdoc/mathematical_conventions.rst": [
       "LR-POLYNOMIAL",
@@ -1194,7 +1209,8 @@
       "MOTION-NATIVE-SLOW",
       "MOTION-FLUID-LOGISTIC-MULTICLASS",
       "MOTION-FLUID-LOGISTIC-MULTICLASS-PLOTLY",
-      "MOTION-FLUID-LOGISTIC-3D"
+      "MOTION-FLUID-LOGISTIC-3D",
+      "MOTION-COMPACT-SURFACE-FRAMES"
     ],
     "codeasdoc/visual_design.rst": [
       "STYLE-THEME-ACADEMIC",

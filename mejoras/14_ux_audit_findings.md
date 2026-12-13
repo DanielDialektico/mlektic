@@ -47,7 +47,7 @@ the proposed action. Status is tracked in the last column of each table.
 | ID | Finding | Action |
 |----|---------|--------|
 | B1 | Default figures are 1100 px wide with `responsive=False`; in an 800 px pane the metric cards and slider handle are scrolled out of view. | Consider a versioned default change to container-aware sizing (the classic contract currently forbids silent changes). |
-| B2 | Multiclass 2D uses three opaque probability surfaces that hide each other and the data. | Default to a 2D top view: argmax regions colored by class, opacity proportional to `max p̂`, decision boundaries, and class-colored points; keep 3D as an option. |
+| B2 | Multiclass 2D uses three opaque probability surfaces that hide each other and the data. | Default to a 2D top view: argmax regions colored by class, opacity proportional to `max p̂`, decision boundaries, and class-colored points; keep 3D as an option. **Done as opt-in** `probability_view="regions"` (opacity follows the margin over the runner-up); making it the default needs an approved versioned change, since the classic default is preserved. |
 | B3 | Binary logistic 1D has no loss curve or metric cards, unlike linear 1D, and does not mark the decision point `x*` where `p = 0.5`. | Add the log-loss panel, metric cards, and an animated `x*` marker with the threshold line. |
 | B4 | Linear ND shows only the equation and the loss curve; half the canvas is empty. | Add animated coefficient bars, predicted-vs-observed, and residual panels. |
 | B5 | Prediction explanations open with three empty cards until a stage button is pressed. | Start populated (Output stage) or show all stages initially. |
@@ -62,7 +62,7 @@ the proposed action. Status is tracked in the last column of each table.
 
 | ID | Finding | Action |
 |----|---------|--------|
-| C1 | Multiclass 2D exports are about 10 MB and play at ~145 ms per frame when 80 ms is requested (8.6 s instead of 4.8 s for 60 frames). | Every frame repeats the constant `x` and `y` grids of every surface, serialized as JSON lists instead of binary arrays. Send only `z` in frames, use NumPy arrays so Plotly encodes them in binary, and store float32. Expected reduction: more than two thirds. The same applies to binary 2D and linear 2D (~3.4 MB each). |
+| C1 | Multiclass 2D exports are about 10 MB and play at ~145 ms per frame when 80 ms is requested (8.6 s instead of 4.8 s for 60 frames). | Every frame repeats the constant `x` and `y` grids of every surface, serialized as JSON lists instead of binary arrays. Send only `z` in frames, use NumPy arrays so Plotly encodes them in binary, and store float32. Expected reduction: more than two thirds. The same applies to binary 2D and linear 2D (~3.4 MB each). **Done:** 12.2 → 2.1 MB (multiclass), 3.9 → 0.7 MB (binary), 4.0 → 0.9 MB (plane). Frame time improved less (about 139 → 127 ms; 112 ms in the regions view): each frame also re-typesets its equations, which now dominates. |
 
 ## D. Proposed additions
 

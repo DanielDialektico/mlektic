@@ -500,6 +500,15 @@ from notebooks._support import case_heading, binary_case, multiclass_case, scale
             "c=multiclass_case(6,classes=6,string_labels=True)\ndisplay(visualize_logistic(c.model,c.X,c.y,steps=8,max_frames=5,max_theta_cols=3,detail='complete',size='wide'))",
         ),
         (
+            "LOG-MULTI-REGIONS",
+            "two-input multiclass regions view: each class colours where it wins, fading to transparent at "
+            "the white decision boundaries; points keep their class colour, so misclassified points stand out; "
+            "equations, loss panel, and legend match the surface view and nothing overlaps",
+            "c=multiclass_case(2,string_labels=True)\n"
+            "display(visualize_logistic(c.model,c.X,c.y,steps=12,max_frames=8,show_loss=True,probability_view='regions'))\n"
+            "display(visualize_logistic(c.model,c.X,c.y,steps=12,max_frames=8,probability_view='regions',class_focus=1))",
+        ),
+        (
             "LOG-PRED-BINARY",
             "winning class index, both probabilities, curve, and boxed result",
             "c=binary_case(1,string_labels=True)\ndisplay(explain_logistic_prediction(c.model,c.X,c.y,x_query=[[0.4]],show_class_labels=False))",
@@ -1320,7 +1329,7 @@ values, captions, cards, curves, and colour bars must stay readable.
 def build_motion() -> None:
     imports = """\
 from IPython.display import HTML, display
-from mlektic import export_figure, show_optimized, visualize_logistic, visualize_lr, visualize_nn
+from mlektic import export_figure, fit_history, show_optimized, visualize_logistic, visualize_lr, visualize_nn
 from notebooks._support import case_heading, binary_case, linear_case, multiclass_case, torch_xor_case
 linear = linear_case(1,estimator='sgd')
 logistic = binary_case(1,estimator='sgd')
@@ -1370,6 +1379,14 @@ complete composition and its temporal controls.
             "MOTION-REPORT",
             "static report composition as an explicit non-animated format",
             "display(visualize_logistic(logistic.model,logistic.X,logistic.y,steps=18,max_frames=7,format='report',show_loss=True))",
+        ),
+        (
+            "MOTION-REPLAY-SCHEDULE-EMA",
+            "incremental replay starts at the zero initialization, spans exactly the fitted epochs without a jump "
+            "at the fitted endpoint, and the EMA loss card ends at the exact fitted loss",
+            "h=fit_history(linear.model,linear.X,linear.y,steps=30,smooth='ema',max_frames=None,frame_step=1)\n"
+            "print({k:h['metadata']['source_detail'][k] for k in ('initial_state','replayed_epochs','epoch_source')})\n"
+            "display(visualize_lr(linear.model,linear.X,linear.y,steps=30,smooth='ema',detail='complete'))",
         ),
     ]
     for item in cases:
@@ -1428,6 +1445,13 @@ fluid_multiclass_3d = visualize_logistic(multiclass_3d.model,multiclass_3d.X,mul
         (
             "MOTION-FLUID-LOGISTIC-3D",
             "3D surface steps: equations are instant, the WebGL surface still rebuilds",
+            "display(show_optimized(fluid_multiclass_3d))",
+        ),
+        (
+            "MOTION-COMPACT-SURFACE-FRAMES",
+            "60 multiclass surface frames that carry only float32 z values: the surfaces still reach the fitted "
+            "probabilities, the data points stay in place, and the printed JSON size is about 2 MB",
+            "print(f\"{len(fluid_multiclass_3d.to_json()) / 1e6:.1f} MB of figure JSON\")\n"
             "display(show_optimized(fluid_multiclass_3d))",
         ),
         (
@@ -2837,7 +2861,7 @@ def build_manifest() -> None:
         "codeasdoc/installation.rst": ["LEARN-GETTING-STARTED"],
         "codeasdoc/getting_started.rst": ["LEARN-GETTING-PREDICTION"],
         "codeasdoc/linear_lesson.rst": ["LEARN-LINEAR-PLANE", "LEARN-LINEAR-POLY"],
-        "codeasdoc/logistic_lesson.rst": ["LEARN-LOGISTIC-BINARY", "LEARN-LOGISTIC-MULTI"],
+        "codeasdoc/logistic_lesson.rst": ["LEARN-LOGISTIC-BINARY", "LEARN-LOGISTIC-MULTI", "LOG-MULTI-REGIONS"],
         "codeasdoc/neural_lesson.rst": [
             "LEARN-NN-ARCHITECTURE",
             "LEARN-NN-TRAINING",
@@ -2892,12 +2916,13 @@ def build_manifest() -> None:
             "NN-LARGE-BACKPROPAGATION",
             "NN-LARGE-LOSS-LANDSCAPE",
         ],
-        "codeasdoc/history_semantics.rst": ["MOTION-NATIVE-SLOW", "MOTION-HYBRID-FLUID"],
+        "codeasdoc/history_semantics.rst": ["MOTION-NATIVE-SLOW", "MOTION-HYBRID-FLUID", "MOTION-REPLAY-SCHEDULE-EMA"],
         "codeasdoc/mathematical_parity.rst": [
             "LR-PIPE-ORIGINAL",
             "LOG-BINARY-THRESHOLD",
             "LOG-THRESHOLD-METRICS",
             "LR-PRED-MINMAX",
+            "LOG-MULTI-REGIONS",
         ],
         "codeasdoc/mathematical_conventions.rst": ["LR-POLYNOMIAL", "LOG-MULTI-FOCUS"],
         "codeasdoc/animation_performance.rst": [
@@ -2906,6 +2931,7 @@ def build_manifest() -> None:
             "MOTION-FLUID-LOGISTIC-MULTICLASS",
             "MOTION-FLUID-LOGISTIC-MULTICLASS-PLOTLY",
             "MOTION-FLUID-LOGISTIC-3D",
+            "MOTION-COMPACT-SURFACE-FRAMES",
         ],
         "codeasdoc/visual_design.rst": ["STYLE-THEME-ACADEMIC", "STYLE-FORMAT-DASHBOARD"],
         "codeasdoc/themes_formats_sizes.rst": [
