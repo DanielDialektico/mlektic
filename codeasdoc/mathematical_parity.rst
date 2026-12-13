@@ -101,7 +101,13 @@ custom threshold updates the numeric probability tick, the academic threshold
 geometry, and the Accuracy and F1 cards, which always describe the displayed
 decision. Its short :math:`\tau` label is placed inside the plot or
 scene rather than appended to an axis tick, so it cannot collide with the
-probability-axis title. Semantic class labels remain hidden unless
+probability-axis title. With one input the same decision layer marks the
+decision point: every input where the drawn probability curve crosses
+:math:`\tau`, found by linear interpolation of the logit between grid points.
+The logit of an affine model, including a model behind an affine scaler, is
+affine in the input, so the marked :math:`x^\ast` is exact; for transformed
+features it is the crossing of the plotted curve. The default essential figure
+with :math:`\tau=0.5` draws no decision layer. Semantic class labels remain hidden unless
 ``show_class_labels=True``; fitted label order is always stored in metadata.
 
 The binary log-loss maps targets through

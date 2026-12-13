@@ -455,6 +455,21 @@ from notebooks._support import case_heading, binary_case, multiclass_case, scale
             "c=binary_case(2)\ndisplay(visualize_logistic(c.model,c.X,c.y,steps=10,max_frames=6,threshold=0.7,detail='academic'))",
         ),
         (
+            "LOG-BINARY-DECISION-POINT",
+            "one-input decision point: a dotted line and a dot where the curve crosses the threshold, labelled "
+            "x* = value, move with the curve; none while the starting curve stays flat; the label sits below "
+            "the crossing on the side the curve leaves free; with a polynomial model both crossings are marked",
+            "c=binary_case(1)\n"
+            "display(visualize_logistic(c.model,c.X,c.y,steps=12,max_frames=8,threshold=0.7,show_loss=True))\n"
+            "import numpy as np\nfrom sklearn.linear_model import LogisticRegression\n"
+            "from sklearn.pipeline import make_pipeline\n"
+            "from sklearn.preprocessing import PolynomialFeatures\n"
+            "Xq=np.linspace(-3,3,150).reshape(-1,1); yq=(np.abs(Xq[:,0])<1.2).astype(int)\n"
+            "mq=make_pipeline(PolynomialFeatures(2),LogisticRegression(C=10)).fit(Xq,yq)\n"
+            "fig=visualize_logistic(mq,Xq,yq,steps=12,max_frames=8,detail='academic')\n"
+            "print(fig.layout.meta['mlektic_decision_point'])\ndisplay(fig)",
+        ),
+        (
             "LOG-THRESHOLD-METRICS",
             "Accuracy and F1 cards use the drawn threshold tau=0.8, not 0.5",
             "c=binary_case(1)\ndisplay(visualize_logistic(c.model,c.X,c.y,steps=10,max_frames=6,threshold=0.8,show_loss=True))",
@@ -2861,7 +2876,12 @@ def build_manifest() -> None:
         "codeasdoc/installation.rst": ["LEARN-GETTING-STARTED"],
         "codeasdoc/getting_started.rst": ["LEARN-GETTING-PREDICTION"],
         "codeasdoc/linear_lesson.rst": ["LEARN-LINEAR-PLANE", "LEARN-LINEAR-POLY"],
-        "codeasdoc/logistic_lesson.rst": ["LEARN-LOGISTIC-BINARY", "LEARN-LOGISTIC-MULTI", "LOG-MULTI-REGIONS"],
+        "codeasdoc/logistic_lesson.rst": [
+            "LEARN-LOGISTIC-BINARY",
+            "LEARN-LOGISTIC-MULTI",
+            "LOG-MULTI-REGIONS",
+            "LOG-BINARY-DECISION-POINT",
+        ],
         "codeasdoc/neural_lesson.rst": [
             "LEARN-NN-ARCHITECTURE",
             "LEARN-NN-TRAINING",
@@ -2923,6 +2943,7 @@ def build_manifest() -> None:
             "LOG-THRESHOLD-METRICS",
             "LR-PRED-MINMAX",
             "LOG-MULTI-REGIONS",
+            "LOG-BINARY-DECISION-POINT",
         ],
         "codeasdoc/mathematical_conventions.rst": ["LR-POLYNOMIAL", "LOG-MULTI-FOCUS"],
         "codeasdoc/animation_performance.rst": [

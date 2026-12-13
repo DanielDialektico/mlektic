@@ -10,6 +10,7 @@ from ..mathematics import (
     apply_logistic_focus_and_threshold,
     attach_math_contract,
     build_logistic_math_contract,
+    threshold_layer_visible,
 )
 from ..services.logistic_history import fit_history_logistic
 from ..visualization.design import apply_visual_system, default_theme, resolve_visual_spec
@@ -122,7 +123,10 @@ def visualize_logistic(
             objective, preprocessing, regularization, and optimizer caveats.
         threshold: Binary decision threshold, strictly between zero and one.
             Non-default thresholds are reflected in the academic decision and
-            probability geometry. Multiclass decisions continue to use argmax.
+            probability geometry. With one input, academic or complete detail,
+            or a threshold other than 0.5, also marks the decision point
+            ``x*`` where the probability curve crosses the threshold.
+            Multiclass decisions continue to use argmax.
         class_focus: Optional fitted label or zero-based class index. In 1D/2D
             multiclass figures only that probability curve or surface remains
             visible; the fitted class order remains in metadata.
@@ -244,6 +248,7 @@ def visualize_logistic(
         size=visual_spec.size,
         theme=theme,
         probability_view=probability_view,
+        decision_threshold=float(threshold) if threshold_layer_visible(detail, float(threshold)) else None,
         **transformed,
     )
 

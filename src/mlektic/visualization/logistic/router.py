@@ -55,8 +55,12 @@ def build_logistic_figure(
     feature_names=None,
     transformed_X=None,
     probability_view="surfaces",
+    decision_threshold=None,
 ):
     """Build logistic figure based on data dimensionality.
+
+    ``decision_threshold`` adds the animated decision point ``x*`` to binary
+    one-input figures; other views ignore it.
 
     ``feature_names`` (canonical transformed names) and ``transformed_X``
     (``u = φ(X)``) describe a model linear in transformed features. One- and
@@ -138,6 +142,7 @@ def build_logistic_figure(
                 frame_duration=frame_duration,
                 theme=theme,
                 feature_names=feature_names,
+                decision_threshold=decision_threshold,
             )
             return _attach_class_display_metadata(fig, classes, show_class_labels)
 
