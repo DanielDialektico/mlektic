@@ -92,10 +92,10 @@ def _make_expansion_annotations(t, d, w_hist, b_hist, dec, terms_per_line, show_
             for i, (name, hist) in enumerate(metrics_hist.items()):
                 val = hist[t]
                 y_pos = 0.94 - (i * 0.13)
-                fmt = ".6f" if name.lower() == "log-loss" or name.lower() == "loss" else ".4f"
+                fmt = f".{dec}f"
                 ann.append(_metric_box(name, val, y_pos, fmt))
         else:
-            ann.append(_metric_box("Log-loss", loss_hist[t], 0.94, ".6f"))
+            ann.append(_metric_box("Log-loss", loss_hist[t], 0.94, f".{dec}f"))
     return ann
 
 def _make_matrix_annotations(t, d, w_hist, b_hist, dec, force_theta_one_col, show_loss, metrics_hist, loss_hist):
@@ -221,10 +221,10 @@ def _make_matrix_annotations(t, d, w_hist, b_hist, dec, force_theta_one_col, sho
         if metrics_hist is not None:
             for i, (name, hist) in enumerate(metrics_hist.items()):
                 y_p = y_loss - (i * 0.13)
-                fmt = ".6f" if name.lower() == "log-loss" or name.lower() == "loss" else ".4f"
+                fmt = f".{dec}f"
                 ann.append(_metric_box_matrix(name, hist[t], y_p, fmt))
         else:
-            ann.append(_metric_box_matrix("Log-loss", loss_hist[t], y_loss, ".6f"))
+            ann.append(_metric_box_matrix("Log-loss", loss_hist[t], y_loss, f".{dec}f"))
     return ann
 
 def build_binary_multivar_logistic_figure(

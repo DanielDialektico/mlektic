@@ -536,8 +536,10 @@ def test_graph_hybrid_mode_makes_recorded_updates_visually_explicit(
     assert 0.0 < figure.layout.shapes[0].y0 < figure.layout.shapes[0].y1 < 0.26
     assert tuple(figure.layout.yaxis.domain) == pytest.approx((0.40, 1.0))
     assert metadata["section_layout"]["network_content_domain"] == pytest.approx([0.40, 0.92])
-    assert figure.layout.sliders[0].x == pytest.approx(0.08)
+    # The controls share the slider's row, left of it, below the layer labels.
+    assert figure.layout.sliders[0].x == pytest.approx(0.27)
     assert figure.layout.sliders[0].y == pytest.approx(0.375)
+    assert figure.layout.updatemenus[0].y == pytest.approx(0.375)
     assert figure.layout.margin.b == 75
     activity_legend = next(
         annotation for annotation in figure.layout.annotations if "Activity glow" in str(annotation.text)
@@ -801,8 +803,10 @@ def test_activations_and_forward_math_evolve_over_time(trained_small_network):
         if str(annotation["text"]).startswith(r"$\underbrace{\text{2: Linear}")
     )
     assert r"\hat{\mathbf{y}}=f_\theta" in substitution_text
-    assert "Input" not in _annotation_text(explanation)
-    assert not explanation.layout.shapes
+    # It opens on the Output stage: the Output button's cards, every one filled.
+    output_stage = explanation.layout.updatemenus[0].buttons[2].args[0]
+    assert len(explanation.layout.shapes) == len(output_stage["shapes"]) > 0
+    assert "Input" in _annotation_text(explanation)
     assert "Substitution" in substitution_text
     assert "Output" in output_text
     assert r"\hat{k}&=\mathbb{1}" in output_text
@@ -816,7 +820,7 @@ def test_activations_and_forward_math_evolve_over_time(trained_small_network):
     assert explanation.layout.updatemenus[0].xanchor == "left"
     assert explanation.layout.title.x == 0.5
     assert explanation.layout.meta["mlektic_neural_prediction"]["parameter_state"] == "final"
-    assert explanation.layout.meta["mlektic_neural_prediction"]["section_layout"]["initial_stage"] == "Reset"
+    assert explanation.layout.meta["mlektic_neural_prediction"]["section_layout"]["initial_stage"] == "Output"
     assert replay.layout.meta["mlektic_neural_prediction"]["training_replay"] is True
     assert replay.layout.meta["mlektic_neural_prediction"]["stages"] == []
     assert replay.layout.meta["mlektic_neural_prediction"]["prediction_cards_visible"] is False
@@ -926,8 +930,8 @@ def test_prediction_section_contract_is_invariant_across_public_visual_variants(
     metadata = figure.layout.meta["mlektic_neural_prediction"]["section_layout"]
     expected_bounds = metadata["summary_cards"]
 
-    assert metadata["initial_stage"] == "Reset"
-    assert not figure.layout.shapes
+    assert metadata["initial_stage"] == "Output"
+    assert len(figure.layout.shapes) == len(figure.layout.updatemenus[0].buttons[2].args[0]["shapes"]) > 0
     assert figure.layout.updatemenus[0].y == pytest.approx(1.02)
     reset = figure.layout.updatemenus[0].buttons[3].args[0]
     assert not reset["shapes"]

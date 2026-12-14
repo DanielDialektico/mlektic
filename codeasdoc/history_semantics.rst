@@ -83,6 +83,12 @@ Timeline quantities
 Only H and N describe semantic model states. Perceptual frames improve visual
 continuity but are not additional training events.
 
+The loss panel's horizontal axis counts the same N states as the slider and
+ticks states the slider labels, plus the final state, so the two scales read
+the same numbers
+(see :doc:`animation_performance`). Inspect ``MOTION-CONTROL-ORDER-TICKS`` in
+``qa_04_motion.ipynb``.
+
 Payload contract
 ================
 

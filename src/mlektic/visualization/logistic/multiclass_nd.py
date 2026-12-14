@@ -395,7 +395,7 @@ def build_multiclass_multivar_logistic_figure(
                 for i, (name, hist) in enumerate(metrics_hist.items()):
                     val = hist[t]
                     y_pos = 0.83 - (i * 0.14)
-                    fmt = ".6f" if name.lower() in ("log-loss", "cross-entropy", "loss") else ".4f"
+                    fmt = f".{dec}f"
                     ann.append(
                         dict(
                             x=0.98,
@@ -420,7 +420,7 @@ def build_multiclass_multivar_logistic_figure(
                         y=0.95,
                         xref="paper",
                         yref="paper",
-                        text=f"<b>Log-loss</b><br>{loss_hist[t]:.6f}",
+                        text=f"<b>Log-loss</b><br>{loss_hist[t]:.{dec}f}",
                         showarrow=False,
                         xanchor="right",
                         yanchor="top",

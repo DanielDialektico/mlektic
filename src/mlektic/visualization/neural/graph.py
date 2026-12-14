@@ -116,6 +116,33 @@ def _signed_colorscale(
     return [[0.0, low_color], [1.0, middle_color]]
 
 
+# Edge colours follow sign(θ)·√(|θ|/M) on a symmetric ±M scale (M = max |θ| over
+# every displayed checkpoint): a weight at a tenth of M still shows about a third
+# of its colour, so early, small weights are not all the same neutral grey. The
+# colourbar keeps the true values; only its gradient is stretched near zero.
+EDGE_COLOR_GAMMA = 0.5
+_EDGE_COLORSCALE_STOPS = 21
+
+
+def _symmetric_limit(minimum: float, maximum: float) -> float:
+    return max(abs(float(minimum)), abs(float(maximum)), 1e-12)
+
+
+def _readable_ratio(value: float, limit: float) -> float:
+    ratio = float(np.clip(float(value) / max(limit, 1e-12), -1.0, 1.0))
+    return float(np.sign(ratio) * abs(ratio) ** EDGE_COLOR_GAMMA)
+
+
+def _readable_weight_color(value: float, limit: float) -> str:
+    return _weight_color(_readable_ratio(value, limit), -1.0, 1.0)
+
+
+def _readable_weight_colorscale(limit: float) -> List[List[Any]]:
+    """The colourscale of :func:`_readable_weight_color` on ``[-limit, limit]``."""
+    positions = np.linspace(0.0, 1.0, _EDGE_COLORSCALE_STOPS)
+    return [[float(p), _readable_weight_color((2.0 * p - 1.0) * limit, limit)] for p in positions]
+
+
 def _weight_color(value: float, minimum: float, maximum: float) -> str:
     return _signed_color(
         value,
@@ -915,7 +942,7 @@ def _edge_traces(
         base_color = (
             NEURAL_COLORS["grid"]
             if evolution_mode == "updates"
-            else _weight_color(encoded_value, edge_minimum, edge_maximum)
+            else _readable_weight_color(encoded_value, _symmetric_limit(edge_minimum, edge_maximum))
         )
         traces.append(
             go.Scatter(
@@ -1239,8 +1266,10 @@ def build_nn_graph_figure(
         y_minimum=(0.14 if reserves_update_space else 0.18) * graph_content_scale,
         y_maximum=network_y_maximum,
     )
-    base_figure_height = 1000 if has_bottom_panel else 760
-    base_top_margin = 165
+    # The header holds the title and the model formula just above the plot: a
+    # 115 px top margin leaves no empty band between them (it used to be 165 px).
+    base_top_margin = 115
+    base_figure_height = (1000 if has_bottom_panel else 760) - (165 - base_top_margin)
     base_bottom_margin = 75 if has_bottom_panel else 115
     graph_pixel_height = (
         base_figure_height - base_top_margin - base_bottom_margin
@@ -1318,6 +1347,10 @@ def build_nn_graph_figure(
         edge_color_mode,
         (weight_minimum, weight_maximum),
     )
+    # A symmetric scale: zero is the neutral colour, and equal magnitudes of
+    # either sign read equally strong.
+    edge_limit = _symmetric_limit(edge_minimum, edge_maximum)
+    edge_minimum, edge_maximum = -edge_limit, edge_limit
     signal_minimum, signal_maximum = _edge_limits(
         edges,
         frame_states,
@@ -1495,13 +1528,7 @@ def build_nn_graph_figure(
             _colorbar_trace(
                 edge_minimum,
                 edge_maximum,
-                colorscale=_signed_colorscale(
-                    edge_minimum,
-                    edge_maximum,
-                    NEURAL_COLORS["weight_min"],
-                    NEURAL_COLORS["weight_mid"],
-                    NEURAL_COLORS["weight_max"],
-                ),
+                colorscale=_readable_weight_colorscale(edge_limit),
                 y=0.86 if show_update_panel else (0.80 if shows_updates else 0.70),
                 length=0.20 if show_update_panel else (0.24 if shows_updates else 0.34),
             )
@@ -1574,7 +1601,7 @@ def build_nn_graph_figure(
     layout["title"]["y"] = 0.985
     layout["title"]["yanchor"] = "top"
     layout["margin"] = {
-        "t": 165,
+        "t": base_top_margin,
         "r": 165 if shows_updates else 145,
         "b": 75 if has_bottom_panel else 115,
         "l": 65,
@@ -1584,6 +1611,12 @@ def build_nn_graph_figure(
             "schema_version": 1,
             "evolution_mode": evolution_mode,
             "edge_color_mode": edge_color_mode,
+            "edge_scale": {
+                "minimum": edge_minimum,
+                "maximum": edge_maximum,
+                "symmetric": True,
+                "color_gamma": EDGE_COLOR_GAMMA,
+            },
             "node_color_mode": node_color_mode,
             "update_reference": update_reference,
             "update_scale": update_scale,
@@ -1710,7 +1743,10 @@ def build_nn_graph_figure(
         "type": "buttons",
         "direction": "left",
         "x": 0.0,
-        "y": 0.445 if has_bottom_panel else -0.02,
+        # With a bottom panel the controls share the slider's row, left of it,
+        # below the layer-dimension labels (at 0.445 they covered a^(0)'s).
+        "y": 0.375 if has_bottom_panel else -0.02,
+        "yanchor": "top",
         **animation_button_style(),
         "buttons": [
             {
@@ -1744,8 +1780,8 @@ def build_nn_graph_figure(
     if has_bottom_panel:
         slider.update(
             {
-                "x": 0.08,
-                "len": 0.92,
+                "x": 0.27,
+                "len": 0.73,
                 "y": 0.375,
                 "yanchor": "top",
                 "pad": {"t": 22},

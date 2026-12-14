@@ -222,8 +222,7 @@ def build_plane_lr_figure(
         for name, hist in metric_items:
             value = float(hist[t])
             label = str(name).upper().replace("R2", "R²")
-            precision = 6 if str(name).lower() == "loss" else 4
-            texts.append(f"<b>{label}</b><br>= {value:.{precision}f}")
+            texts.append(f"<b>{label}</b><br>= {value:.{dec}f}")
         return go.Scatter(
             x=np.full(len(texts), 0.5),
             y=metric_y,
