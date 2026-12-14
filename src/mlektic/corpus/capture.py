@@ -123,6 +123,18 @@ def math_scope(
             _STATE.active_scopes.pop()
 
 
+def _escape_tex_text(text: str) -> str:
+    r"""Escape characters that break KaTeX inside ``\text{...}``."""
+    return (
+        str(text)
+        .replace("\\", r"\textbackslash ")
+        .replace("_", r"\_")
+        .replace("%", r"\%")
+        .replace("#", r"\#")
+        .replace("&", r"\&")
+    )
+
+
 def _is_compound_primitive(module: Any) -> bool:
     return (
         module.__class__.__module__.startswith("torch.nn")
@@ -637,6 +649,9 @@ def _capture_hierarchical_fx(
     container_by_path: Dict[str, str] = {}
     scope_by_key: Dict[Tuple[str, ...], str] = {}
     fx_to_block_id: Dict[str, str] = {}
+    leaf_call_module_targets: set[str] = {
+        str(node.target) for node in traced.graph.nodes if node.op == "call_module"
+    }
 
     def ensure_container(module_path: str, parent_id: str, depth: int) -> str:
         if module_path in container_by_path:
@@ -733,7 +748,7 @@ def _capture_hierarchical_fx(
                 math=MathSpec(
                     domain_map=build_domain_map((), out_specs),
                     symbolic=r"\mathbf{x}",
-                    instantiated=rf"\mathbf{{x}} = \text{{{fx_node.target}}}",
+                    instantiated=rf"\mathbf{{x}} = \text{{{_escape_tex_text(str(fx_node.target))}}}",
                     backward=r"\text{Model input boundary}",
                     math_status="exact",
                 ),
@@ -791,12 +806,9 @@ def _capture_hierarchical_fx(
 
         if fx_node.op == "call_module":
             mod_target = str(fx_node.target)
-            if stack_paths and stack_paths[-1] == mod_target:
-                parent_paths = stack_paths[:-1]
-            else:
-                parent_paths = [p for p in stack_paths if p != mod_target]
+            parent_paths = [p for p in stack_paths if p != mod_target and p not in leaf_call_module_targets]
         else:
-            parent_paths = stack_paths
+            parent_paths = [p for p in stack_paths if p not in leaf_call_module_targets]
 
         parent_id = root_id
         depth = 1
@@ -863,7 +875,7 @@ def _capture_hierarchical_fx(
                 math=MathSpec(
                     domain_map=build_domain_map((), out_specs),
                     symbolic=r"\theta \in \operatorname{state}(f_\Theta)",
-                    instantiated=rf"\text{{{fx_node.target}}}",
+                    instantiated=rf"\text{{{_escape_tex_text(str(fx_node.target))}}}",
                     backward=r"\text{Parameter or buffer tensor reference}",
                     math_status="exact",
                 ),
@@ -878,7 +890,7 @@ def _capture_hierarchical_fx(
             )
             bid = fx_node.name
             fx_to_block_id[fx_node.name] = bid
-            prefix = ".".join(parent_paths)
+            prefix = parent_paths[-1] if parent_paths else ""
             q_name = f"{prefix}.{fx_node.name}" if prefix else fx_node.name
             blocks_by_id[bid] = MathBlock(
                 id=bid,

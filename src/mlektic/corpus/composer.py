@@ -9,9 +9,21 @@ from .corpus import CORPUS_REGISTRY, build_domain_map
 from .ir import GlobalMathSummary, MathBlock, MathGraph, MathSpec
 
 
+def _escape_tex_text(text: str) -> str:
+    r"""Escape characters that break KaTeX inside ``\text{...}``."""
+    return (
+        str(text)
+        .replace("\\", r"\textbackslash ")
+        .replace("_", r"\_")
+        .replace("%", r"\%")
+        .replace("#", r"\#")
+        .replace("&", r"\&")
+    )
+
+
 def _short_symbol(block: MathBlock, index: int) -> str:
     """Return a clean LaTeX function token for a block in composed equations."""
-    label = (block.label or block.name or f"B_{index}").replace("_", r"\_")
+    label = _escape_tex_text(block.label or block.name or f"B_{index}")
     if block.module_type == "ReLU" or block.label == "ReLU":
         return r"\operatorname{ReLU}"
     if block.module_type == "Sigmoid" or block.label == "Sigmoid":
@@ -87,7 +99,7 @@ def compose_block_math(block: MathBlock, graph: MathGraph) -> MathSpec:
         return MathSpec(
             domain_map=build_domain_map(block.inputs, block.outputs),
             symbolic=rf"\mathbf{{y}} = \mathcal{{B}}_{{{block.call_index}}}(\mathbf{{x}})",
-            instantiated=rf"\mathbf{{y}} = \mathrm{{{block.label}}}(\mathbf{{x}})",
+            instantiated=rf"\mathbf{{y}} = \text{{{_escape_tex_text(block.label)}}}(\mathbf{{x}})",
             backward=(
                 r"\nabla_{\mathbf{x}}\mathcal{L} = "
                 r"\left(\frac{\partial \mathbf{y}}{\partial \mathbf{x}}\right)^{\!\mathsf{T}}"
@@ -150,7 +162,7 @@ def compose_block_math(block: MathBlock, graph: MathGraph) -> MathSpec:
     stage_defs = []
     for idx, child in enumerate(children, start=1):
         child_sym = child.math.symbolic if child.math else _short_symbol(child, idx)
-        stage_defs.append(rf"\text{{{idx}. {child.label}: }}\; {child_sym}")
+        stage_defs.append(rf"\text{{{idx}. {_escape_tex_text(child.label)}: }}\; {child_sym}")
     instantiated = (
         r"\begin{aligned} "
         + r" \\ ".join(stage_defs[:8])

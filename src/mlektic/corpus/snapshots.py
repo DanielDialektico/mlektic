@@ -134,6 +134,8 @@ def _tex_matrix(values: Any, *, max_rows: int = 4, max_cols: int = 4, dec: int =
     arr = np.asarray(values, dtype=float)
     if arr.ndim == 0:
         return f"{float(arr):.{dec}f}"
+    while arr.ndim > 2:
+        arr = arr[0]
     if arr.ndim == 1:
         arr = arr.reshape(1, -1)
     rows = min(max_rows, arr.shape[0])
@@ -160,6 +162,8 @@ def _numeric_substitution_tex(block: MathBlock, block_snap: BlockSnapshot) -> st
             return None
         w_shape = w_snap.stats.shape
         if len(w_shape) != 2 or w_shape[0] > 4 or w_shape[1] > 4 or in0.stats.numel > 16:
+            return None
+        if len(in0.stats.shape) > 2 or len(out0.stats.shape) > 2:
             return None
         x_tex = _tex_matrix(in0.preview)
         w_tex = _tex_matrix(w_snap.preview)
@@ -263,7 +267,7 @@ class MathObserver:
         module_blocks: Dict[Tuple[str, int], MathBlock] = {}
         op_blocks: Dict[Tuple[str, int], MathBlock] = {}
         for blk in graph.blocks:
-            if blk.op in {"call_module"} and blk.target:
+            if blk.op in {"call_module", "module"} and blk.target:
                 module_blocks[(blk.target, blk.call_index)] = blk
             elif blk.kind == "tensor_op" and blk.target:
                 op_blocks[(blk.target, blk.call_index)] = blk
@@ -445,6 +449,18 @@ class MathObserver:
                 loss_scalar = float(loss)
         if loss_scalar is not None and not math.isfinite(loss_scalar):
             loss_scalar = None
+
+        if (
+            loss_scalar is not None
+            and "training_loss" in block_map
+            and "training_loss" not in captured_io
+            and self.config.capture_activations
+        ):
+            out_snaps_fallback = captured_io.get(graph.root_id, ((), ()))[1]
+            captured_io["training_loss"] = (
+                out_snaps_fallback,
+                (_summarize_tensor("loss", np.asarray([loss_scalar], dtype=float), self.config),),
+            )
 
         # Capture parameters & gradients per block without mutating anything
         mod_lookup = dict(self.subject.named_modules()) if is_module else {}

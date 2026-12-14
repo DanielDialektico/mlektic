@@ -357,6 +357,8 @@ def test_snapshot_book_diff_and_html_export_round_trip(tmp_path):
     assert 'class="skin-davinci"' in html
     assert "#e9dbb8" in html
     assert "#9a3a24" in html
+    assert "MLECTIC" not in html
+    assert "MLEKTIC CORPUS" in html
     assert "katex" in html.lower()
     assert r"Demo <\/script> Net" in html
     match = re.search(r'<script id="corpus-data" type="application/json">(.*?)</script>', html, re.S)

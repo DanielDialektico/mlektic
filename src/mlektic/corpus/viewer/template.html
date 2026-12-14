@@ -15,12 +15,14 @@ __MLECTIC_CORPUS_CSS__
   <div id="app">
     <header class="masthead">
       <div class="masthead-brand">
-        <div class="folio-kicker">CODEX MATHEMATICUS &middot; TABULA I</div>
-        <div class="brand-title-row">
-          <h1 id="doc-title">PyTorch Mathematical Corpus</h1>
+        <div class="brand-meta-row">
+          <span class="folio-kicker">CODEX MATHEMATICUS</span>
           <span id="provenance-stamp" class="stamp"></span>
         </div>
-        <p id="doc-subtitle" class="subtitle"></p>
+        <div class="brand-title-row">
+          <h1 id="doc-title">PyTorch Mathematical Corpus</h1>
+          <span id="doc-subtitle" class="subtitle"></span>
+        </div>
       </div>
 
       <nav class="masthead-tabs" role="tablist" aria-label="Views">
@@ -51,10 +53,10 @@ __MLECTIC_CORPUS_CSS__
         </label>
 
         <label class="control-item depth-control">
-          <span>Depth <strong id="depth-value">1</strong></span>
+          <span id="depth-label">Depth <strong id="depth-value">1</strong></span>
           <input type="range" id="depth-slider" min="0" max="4" step="1" value="1">
         </label>
-        <button id="reset-depth-btn" class="btn btn-ghost" title="Restore initial per-block depth policy">Reset</button>
+        <button id="reset-depth-btn" class="btn btn-ghost" title="Restore initial view, depth, and filters">Reset</button>
 
         <div class="dropdown">
           <button id="export-menu-btn" class="btn btn-accent">Export</button>
@@ -70,14 +72,30 @@ __MLECTIC_CORPUS_CSS__
 
     <main id="main-workspace">
       <section id="view-graph" class="view-pane active">
+        <aside id="outline-panel" class="outline-panel" aria-label="Architecture outline">
+          <div class="outline-header">
+            <span class="outline-title">Architecture Outline</span>
+            <button id="outline-close-btn" class="btn btn-icon small" title="Hide outline">&lsaquo;</button>
+          </div>
+          <div id="outline-tree" class="outline-tree"></div>
+        </aside>
+
         <div class="graph-stage-wrap">
           <div class="medium-backdrop" aria-hidden="true"></div>
           <div class="plate-frame" aria-hidden="true"></div>
 
           <div class="graph-hud">
-            <div id="breadcrumbs" class="breadcrumbs"></div>
+            <div class="hud-left">
+              <button id="outline-toggle-btn" class="btn btn-ghost small" title="Toggle Architecture Outline">Outline</button>
+              <div id="breadcrumbs" class="breadcrumbs"></div>
+            </div>
             <div class="hud-right">
-              <input id="search-input" type="search" placeholder="Filter blocks...">
+              <div class="search-stepper">
+                <input id="search-input" type="search" placeholder="Search all blocks..." aria-label="Search blocks">
+                <span id="search-count" class="mono small muted" hidden></span>
+                <button id="search-prev-btn" class="btn btn-icon small" hidden title="Previous match">&lsaquo;</button>
+                <button id="search-next-btn" class="btn btn-icon small" hidden title="Next match">&rsaquo;</button>
+              </div>
             </div>
           </div>
 
@@ -106,7 +124,8 @@ __MLECTIC_CORPUS_CSS__
               </label>
               <div class="zoom-controls">
                 <button id="zoom-out-btn" class="btn btn-icon" title="Zoom out">&minus;</button>
-                <button id="zoom-fit-btn" class="btn btn-ghost" title="Fit diagram">Fit</button>
+                <button id="zoom-readable-btn" class="btn btn-ghost small" title="Readable 100% width view from top">100%</button>
+                <button id="zoom-fit-btn" class="btn btn-ghost small" title="Fit entire diagram">Fit All</button>
                 <button id="zoom-in-btn" class="btn btn-icon" title="Zoom in">+</button>
               </div>
             </div>
@@ -134,29 +153,48 @@ __MLECTIC_CORPUS_CSS__
           </div>
 
           <div id="inspector-body" class="inspector-body">
-            <p class="annotation-note">Click any block on the drafting plate to inspect its mathematical map, Jacobians, dimensions, and numerical state.</p>
+            <p class="annotation-note">Click any block on the drafting plate or Architecture Outline to inspect its mathematical map, Jacobians, dimensions, and numerical state.</p>
           </div>
         </aside>
       </section>
 
       <section id="view-corpus" class="view-pane" hidden>
-        <div class="corpus-container" id="corpus-paper"></div>
+        <div class="corpus-container">
+          <div class="subview-toolbar">
+            <span class="annotation-note" id="corpus-scope-note"></span>
+            <div class="scope-switch" role="group" aria-label="Corpus scope">
+              <button class="btn small scope-btn active" data-scope="visible">Visible Depth</button>
+              <button class="btn small scope-btn" data-scope="all">All Blocks</button>
+            </div>
+          </div>
+          <div id="corpus-paper"></div>
+        </div>
       </section>
 
       <section id="view-table" class="view-pane" hidden>
+        <div class="table-toolbar">
+          <div class="table-toolbar-left">
+            <input id="table-search-input" type="search" placeholder="Filter ledger by path, type, or role...">
+            <span id="table-count-note" class="mono small muted"></span>
+          </div>
+          <div class="scope-switch" role="group" aria-label="Ledger scope">
+            <button class="btn small scope-btn active" data-scope="visible">Visible Depth</button>
+            <button class="btn small scope-btn" data-scope="all">All Blocks</button>
+          </div>
+        </div>
         <div class="table-container">
           <table id="diagnostics-table" class="data-table">
             <thead>
               <tr>
-                <th data-sort="qualified_name">Block Path</th>
-                <th data-sort="label">Construct</th>
-                <th data-sort="role">Role</th>
-                <th data-sort="shapes">Tensor Map</th>
-                <th data-sort="params">Params</th>
-                <th data-sort="act_mean">Act Mean</th>
-                <th data-sort="act_l2">Act L2</th>
-                <th data-sort="grad_l2">Grad L2</th>
-                <th data-sort="param_delta">Param &Delta; L2</th>
+                <th data-sort="qualified_name">Block Path <span class="sort-ind"></span></th>
+                <th data-sort="label">Construct <span class="sort-ind"></span></th>
+                <th data-sort="role">Role <span class="sort-ind"></span></th>
+                <th data-sort="shapes">Tensor Map <span class="sort-ind"></span></th>
+                <th data-sort="params">Params <span class="sort-ind"></span></th>
+                <th data-sort="act_mean">Act Mean <span class="sort-ind"></span></th>
+                <th data-sort="act_l2">Act L2 <span class="sort-ind"></span></th>
+                <th data-sort="grad_l2">Grad L2 <span class="sort-ind"></span></th>
+                <th data-sort="param_delta">Param &Delta; L2 <span class="sort-ind"></span></th>
               </tr>
             </thead>
             <tbody id="diagnostics-tbody"></tbody>

@@ -150,6 +150,9 @@ def _skin_to_payload(skin: Skin) -> Dict[str, Any]:
         ink_faint = _rgba(pal.text, 0.05)
         accent_soft = _rgba(pal.accent, 0.13)
 
+    accent_text = "#111827" if not _is_dark_hex(pal.accent) else "#fffaf2"
+    control_bg = "rgba(255, 255, 255, 0.08)" if skin.name == "blueprint" else pal.control_background
+
     backdrop_colors = (
         list(skin.backdrop.colors)
         if skin.backdrop is not None
@@ -171,6 +174,7 @@ def _skin_to_payload(skin: Skin) -> Dict[str, Any]:
         "--text": pal.text,
         "--muted": pal.muted,
         "--accent": pal.accent,
+        "--accent-text": accent_text,
         "--accent-soft": accent_soft,
         "--positive": pal.increase,
         "--negative": pal.decrease,
@@ -178,7 +182,7 @@ def _skin_to_payload(skin: Skin) -> Dict[str, Any]:
         "--ink-faint": ink_faint,
         "--grid-color": pal.grid,
         "--axis-color": pal.axis,
-        "--control-bg": pal.control_background,
+        "--control-bg": control_bg,
         "--control-text": pal.control_text,
         "--control-hover": pal.control_hover or surface_2,
         "--role-input": pal.data,

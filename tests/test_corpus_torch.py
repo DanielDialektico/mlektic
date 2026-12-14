@@ -261,3 +261,47 @@ def test_custom_register_math_block():
     _r, _l, spec = CORPUS_REGISTRY.describe_module(SwishGate())
     assert spec.math_status == "specialized"
     assert "1.0" in spec.instantiated
+
+
+def test_fx_paths_embedding_buffer_and_bias_free_linear_accuracy():
+    class Sub(torch.nn.Module):
+        def __init__(self):
+            """Initialize sub-block."""
+            super().__init__()
+            self.proj = torch.nn.Linear(4, 4, bias=False)
+
+        def forward(self, x):
+            return torch.relu(self.proj(x))
+
+    class Net(torch.nn.Module):
+        def __init__(self):
+            """Initialize test model with buffer + embedding + nested block."""
+            super().__init__()
+            self.register_buffer("pos_ids", torch.arange(3, dtype=torch.long).unsqueeze(0))
+            self.pos_emb = torch.nn.Embedding(3, 4)
+            self.blocks = torch.nn.Sequential(Sub())
+
+        def forward(self, x):
+            return self.blocks(x + self.pos_emb(self.pos_ids))
+
+    model = Net()
+    loss_fn = torch.nn.MSELoss()
+    x = torch.randn(1, 3, 4)
+    y = torch.zeros(1, 3, 4)
+    obs = MathObserver(model, loss_fn=loss_fn, depth="all")
+    snap = obs.snapshot("step_0", inputs=x, targets=y, loss=0.42)
+    graph = obs.graph
+
+    pos_blocks = [b for b in graph.blocks if b.qualified_name == "pos_emb"]
+    assert len(pos_blocks) == 1
+    assert not any("blocks.blocks" in b.qualified_name for b in graph.blocks)
+
+    proj = next(b for b in graph.blocks if b.qualified_name == "blocks.0.proj")
+    assert r"+\mathbf{b}" not in proj.math.symbolic.replace(" ", "")
+    assert r"\nabla_{\mathbf{b}}" not in proj.math.backward
+    assert r"\mathbf{b}" not in proj.math.glossary
+
+    sub_container = next(b for b in graph.blocks if b.qualified_name == "blocks.0")
+    assert sub_container.id in snap.blocks
+    assert "training_loss" in snap.blocks
+    assert snap.blocks["training_loss"].outputs[0].stats.mean == pytest.approx(0.42, abs=1e-5)

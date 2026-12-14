@@ -349,6 +349,33 @@ class MathCorpusRegistry:
         )
 
 
+def _linear_symbolic(module: Any, _ctx: Dict[str, Any]) -> str:
+    if getattr(module, "bias", None) is not None:
+        return r"\mathbf{y} = \mathbf{x}W^{\mathsf{T}} + \mathbf{b}"
+    return r"\mathbf{y} = \mathbf{x}W^{\mathsf{T}}"
+
+
+def _linear_backward(module: Any, _ctx: Dict[str, Any]) -> str:
+    has_bias = getattr(module, "bias", None) is not None
+    base = (
+        r"\nabla_{\mathbf{x}}\mathcal{L} = (\nabla_{\mathbf{y}}\mathcal{L}) W,\quad "
+        r"\nabla_W\mathcal{L} = (\nabla_{\mathbf{y}}\mathcal{L})^{\mathsf{T}}\mathbf{x}"
+    )
+    if has_bias:
+        return base + r",\quad \nabla_{\mathbf{b}}\mathcal{L} = \sum_b \nabla_{\mathbf{y}_b}\mathcal{L}"
+    return base
+
+
+def _linear_glossary(module: Any, _ctx: Dict[str, Any]) -> Dict[str, str]:
+    glossary = {
+        r"\mathbf{x}": "Input activation vector/batch",
+        r"W": "Learnable weight matrix",
+    }
+    if getattr(module, "bias", None) is not None:
+        glossary[r"\mathbf{b}"] = "Learnable bias vector"
+    return glossary
+
+
 def _linear_instantiated(module: Any, _ctx: Dict[str, Any]) -> str:
     in_f = getattr(module, "in_features", "d_{in}")
     out_f = getattr(module, "out_features", "d_{out}")
@@ -514,18 +541,10 @@ def _register_core_modules(reg: MathCorpusRegistry) -> None:
         MathBlockDefinition(
             role="learnable",
             label="Linear",
-            symbolic=r"\mathbf{y} = \mathbf{x}W^{\mathsf{T}} + \mathbf{b}",
+            symbolic=_linear_symbolic,
             instantiated=_linear_instantiated,
-            backward=(
-                r"\nabla_{\mathbf{x}}\mathcal{L} = (\nabla_{\mathbf{y}}\mathcal{L}) W,\quad "
-                r"\nabla_W\mathcal{L} = (\nabla_{\mathbf{y}}\mathcal{L})^{\mathsf{T}}\mathbf{x},\quad "
-                r"\nabla_{\mathbf{b}}\mathcal{L} = \sum_b \nabla_{\mathbf{y}_b}\mathcal{L}"
-            ),
-            glossary={
-                r"\mathbf{x}": "Input activation vector/batch",
-                r"W": "Learnable weight matrix",
-                r"\mathbf{b}": "Learnable bias vector",
-            },
+            backward=_linear_backward,
+            glossary=_linear_glossary,
         ),
     )
     reg.register_module(
