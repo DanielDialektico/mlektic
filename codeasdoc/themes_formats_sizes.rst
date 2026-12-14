@@ -28,7 +28,14 @@ estimator mathematics:
      - default, compact, notebook, wide, classroom
      - Named canvas dimensions
 
-Explicit ``width`` and ``height`` override the selected size. ``responsive=True``
+Explicit ``width`` and ``height`` override the selected size. A figure wider
+than its container (a narrow notebook pane, a side panel, a page) scales down
+as a whole, never up, keeping its pixel layout, so the metric cards and the end
+of the slider no longer scroll out of view; hover, the slider and the buttons
+still map to the right places. ``fit_width=False`` keeps the exact width
+(``layout.meta["mlektic_visual"]["fit_width"]`` records the choice), and
+renderers that run no figure scripts (JupyterLab's and VS Code's Plotly
+renderers) show the exact width. ``responsive=True``
 allows the resolved composition to scale with its container; it is not a
 structural reflow engine. ``reduced_motion=True`` and ``format="report"`` show
 the exact final displayed state without playback.

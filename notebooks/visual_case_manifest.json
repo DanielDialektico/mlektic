@@ -522,9 +522,13 @@
       "notebook": "notebooks/qa/qa_05_visual_system.ipynb",
       "cell_index": 79
     },
-    "STYLE-SKIN-DAVINCI-EXPLAINER": {
+    "STYLE-DEFAULTS-FIT-REGIONS": {
       "notebook": "notebooks/qa/qa_05_visual_system.ipynb",
       "cell_index": 81
+    },
+    "STYLE-SKIN-DAVINCI-EXPLAINER": {
+      "notebook": "notebooks/qa/qa_05_visual_system.ipynb",
+      "cell_index": 83
     },
     "DATA-LR-NOISELESS": {
       "notebook": "notebooks/qa/qa_06_data_edges.ipynb",
@@ -1143,18 +1147,21 @@
       "LEARN-GETTING-STARTED"
     ],
     "codeasdoc/getting_started.rst": [
-      "LEARN-GETTING-PREDICTION"
+      "LEARN-GETTING-PREDICTION",
+      "STYLE-DEFAULTS-FIT-REGIONS"
     ],
     "codeasdoc/linear_lesson.rst": [
       "LEARN-LINEAR-PLANE",
       "LEARN-LINEAR-POLY",
-      "LR-ND-DIAGNOSTICS"
+      "LR-ND-DIAGNOSTICS",
+      "STYLE-DEFAULTS-FIT-REGIONS"
     ],
     "codeasdoc/logistic_lesson.rst": [
       "LEARN-LOGISTIC-BINARY",
       "LEARN-LOGISTIC-MULTI",
       "LOG-MULTI-REGIONS",
-      "LOG-BINARY-DECISION-POINT"
+      "LOG-BINARY-DECISION-POINT",
+      "STYLE-DEFAULTS-FIT-REGIONS"
     ],
     "codeasdoc/neural_lesson.rst": [
       "LEARN-NN-ARCHITECTURE",
@@ -1227,7 +1234,8 @@
       "LOG-THRESHOLD-METRICS",
       "LR-PRED-MINMAX",
       "LOG-MULTI-REGIONS",
-      "LOG-BINARY-DECISION-POINT"
+      "LOG-BINARY-DECISION-POINT",
+      "STYLE-DEFAULTS-FIT-REGIONS"
     ],
     "codeasdoc/mathematical_conventions.rst": [
       "LR-POLYNOMIAL",
@@ -1252,6 +1260,7 @@
     "codeasdoc/themes_formats_sizes.rst": [
       "STYLE-THEME-ACCESSIBLE",
       "STYLE-SIZE-CLASSROOM",
+      "STYLE-DEFAULTS-FIT-REGIONS",
       "STYLE-SKIN-AURORA-MOTION",
       "STYLE-SKIN-AURORA-CLASSIC-TWIN",
       "STYLE-SKIN-BLUEPRINT-3D",

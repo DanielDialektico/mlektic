@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from .fit import fit_width_script
 from .skins import get_skin, is_skin
 from .timeline import timeline_script
 
@@ -89,8 +90,9 @@ def figure_style_script(fig: Any) -> str | None:
 
     It keeps the buttons' colours, including on hover, draws the skin's frame
     (for example the chalkboard's wooden border) over the figure's edge, loads
-    the skin's typeface, and re-ticks the loss axis with the slider's measured
-    label stride (see :mod:`mlektic.visualization.timeline`).
+    the skin's typeface, re-ticks the loss axis with the slider's measured
+    label stride (see :mod:`mlektic.visualization.timeline`), and scales a
+    figure wider than its container down to it (see :mod:`mlektic.visualization.fit`).
     """
     css = ""
     style = button_style(fig)
@@ -116,7 +118,9 @@ def figure_style_script(fig: Any) -> str | None:
         css += "[id=\"__ID__\"] text{font-synthesis:none}"
     # The loss axis re-ticks with the label stride Plotly actually measured.
     timeline = timeline_script(fig) or ""
-    if not css and not fonts and not timeline:
+    # A figure wider than its container is scaled down as a whole.
+    fit = fit_width_script(fig)
+    if not css and not fonts and not timeline and not fit:
         return None
     return (
         "(function(){var id='{plot_id}';"
@@ -126,6 +130,7 @@ def figure_style_script(fig: Any) -> str | None:
         "document.head.appendChild(s);"
         + fonts
         + timeline
+        + fit
         + "})();"
     )
 

@@ -122,9 +122,9 @@ academic_logistic = visualize_logistic(
 )
 ```
 
-With three or more inputs, `visualize_lr(..., show_diagnostics=True)` adds animated coefficient bars, predicted-vs-observed, and residual panels below the equation.
+With three or more inputs, `visualize_lr` adds animated coefficient bars, predicted-vs-observed, and residual panels below the equation (`show_diagnostics="auto"`, the default; pass `False` to leave them out).
 
-With one input, academic and complete detail (or a threshold other than 0.5) also mark the decision point `x*`, where the probability curve crosses the threshold, and move it with the curve.
+With one input, every logistic figure marks the decision point `x*`, where the probability curve crosses the threshold, and moves it with the curve. Logistic figures show the log-loss panel and metric cards by default, as linear figures do (`show_loss=False` hides them).
 
 The added panel is explicitly a **fitted-model derivation**. It stays fixed while the existing animation shows its replayed or interpolated states, preserving fluid hybrid motion. In one-dimensional linear regression, every detail level uses the same evolving LaTeX fitted equation in a reserved band above the axes; metric cards remain in their side column and the equation never covers the data. The machine-readable calculation is available in every detail level:
 
@@ -152,10 +152,10 @@ focused = visualize_logistic(
 )
 ```
 
-With two inputs, `probability_view="regions"` draws the multiclass probabilities from above instead of as overlapping 3D surfaces: each class colours the inputs where it is the most probable, a line marks every decision boundary, and the data points keep their class colour. The surface view stays the default:
+With two inputs, multiclass probabilities are drawn from above instead of as overlapping 3D surfaces: each class colours the inputs where it is the most probable, a line marks every decision boundary, and the data points keep their class colour. This regions view is the default (`probability_view="auto"`); the 3D surfaces remain available:
 
 ```python
-regions = visualize_logistic(model_2d, X_2d, y_2d, probability_view="regions", show_loss=True)
+surfaces = visualize_logistic(model_2d, X_2d, y_2d, probability_view="surfaces")
 ```
 
 `show_objective="auto"` enables the empirical objective in academic/complete detail. `show_regularization="auto"` enables its summary in complete detail. Mlektic reports only public penalty settings (`penalty`, `alpha` or inverse-strength `C`, and `l1_ratio`) and labels unknown private normalization or intercept-penalty behavior as not introspected.
@@ -405,8 +405,11 @@ The default inlines Plotly but loads MathJax from a CDN. The Plotly runtime is o
 
 ## Visual themes, formats, and sizes
 
-Current classic width, height, styling, and motion remain the defaults. Phase 3
-adds independent, opt-in visual axes:
+Figures keep their pixel composition (1100 px wide by default). In a narrower
+notebook pane or page, a figure scales itself down as a whole, never up, so
+nothing scrolls out of view; hover, the slider, and the buttons keep working
+(`fit_width=True`, the default; `fit_width=False` keeps the exact width and lets
+the pane scroll). Phase 3 adds independent, opt-in visual axes:
 
 ```python
 academic_dashboard = visualize_lr(

@@ -272,7 +272,7 @@ def test_class_surfaces_and_points_use_the_skin_palette():
     X = rng.normal(size=(90, 2))
     y = np.digitize(X[:, 0], [-0.5, 0.5])
     model = LogisticRegression(max_iter=300).fit(X, y)
-    figure = visualize_logistic(model, X, y, steps=4, max_frames=4, theme="davinci")
+    figure = visualize_logistic(model, X, y, steps=4, max_frames=4, theme="davinci", probability_view="surfaces")
     palette = get_skin("davinci").palette
     surfaces = [t for t in figure.data if t.type == "surface"]
     assert [tuple(map(tuple, s.colorscale))[-1][1] for s in surfaces] == list(palette.classes[:3])

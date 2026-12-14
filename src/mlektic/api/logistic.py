@@ -10,7 +10,6 @@ from ..mathematics import (
     apply_logistic_focus_and_threshold,
     attach_math_contract,
     build_logistic_math_contract,
-    threshold_layer_visible,
 )
 from ..services.logistic_history import fit_history_logistic
 from ..visualization.design import apply_visual_system, default_theme, resolve_visual_spec
@@ -34,7 +33,7 @@ def visualize_logistic(
     *,
     steps=60,
     mode="auto",
-    show_loss=False,
+    show_loss=True,
     title=None,
     show_history_context=True,
     show_class_labels=False,
@@ -54,7 +53,7 @@ def visualize_logistic(
     detail="essential",
     threshold=0.5,
     class_focus=None,
-    probability_view="surfaces",
+    probability_view="auto",
     show_objective="auto",
     show_regularization="auto",
     feature_names=None,
@@ -66,6 +65,7 @@ def visualize_logistic(
     width=None,
     height=None,
     responsive=False,
+    fit_width=True,
     reduced_motion=False,
 ):
     """Visualize a logistic-regression learning or interpolation history.
@@ -91,7 +91,8 @@ def visualize_logistic(
         mode: ``"auto"``, ``"iterative"``, or ``"final_interp"``.
         show_loss: Whether to show empirical path evaluation. Replays and
             synthetic interpolations are labeled distinctly; neither is
-            presented as an introspected private optimizer loss.
+            presented as an introspected private optimizer loss. Defaults to
+            ``True``, as in linear figures.
         title: Optional figure title.
         show_history_context: Whether to add the provenance and N/K subtitle
             below the title. Slider labels and ``layout.meta`` retain the same
@@ -124,18 +125,20 @@ def visualize_logistic(
         threshold: Binary decision threshold, strictly between zero and one.
             Non-default thresholds are reflected in the academic decision and
             probability geometry. With one input, academic or complete detail,
-            or a threshold other than 0.5, also marks the decision point
-            ``x*`` where the probability curve crosses the threshold.
+            or a threshold other than 0.5, also draws the threshold line. With
+            one input the decision point ``x*``, where the probability curve
+            crosses the threshold, is always marked.
             Multiclass decisions continue to use argmax.
         class_focus: Optional fitted label or zero-based class index. In 1D/2D
             multiclass figures only that probability curve or surface remains
             visible; the fitted class order remains in metadata.
-        probability_view: Two-input multiclass geometry. ``"surfaces"`` (the
-            classic view) draws one 3D probability surface per class;
-            ``"regions"`` shows the same probabilities from above: each class
-            colours the inputs where it is the most probable, more strongly as
-            its margin over the runner-up grows, and lines mark the decision
-            boundaries. The regions view also plays faster.
+        probability_view: Two-input multiclass geometry. ``"regions"`` shows
+            the probabilities from above: each class colours the inputs where
+            it is the most probable, more strongly as its margin over the
+            runner-up grows, and lines mark the decision boundaries.
+            ``"surfaces"`` (the classic view) draws one 3D probability surface
+            per class. ``"auto"`` (the default) uses regions wherever they
+            apply, two-input multiclass models, and surfaces elsewhere.
         show_objective: ``"auto"`` or bool controlling the empirical log-loss
             or cross-entropy line in the mathematical panel.
         show_regularization: ``"auto"`` or bool controlling the estimator-backed
@@ -155,6 +158,9 @@ def visualize_logistic(
         width: Optional explicit canvas width in pixels.
         height: Optional explicit canvas height in pixels.
         responsive: Scale the resolved composition with its container.
+        fit_width: Scale the figure down, never up, when its container is
+            narrower than it, so nothing scrolls out of view. ``False`` keeps the
+            exact pixel width. Ignored with ``responsive=True``.
         reduced_motion: Show the exact final state without animation controls.
 
     Returns:
@@ -170,6 +176,7 @@ def visualize_logistic(
         width=width,
         height=height,
         responsive=responsive,
+        fit_width=fit_width,
         reduced_motion=reduced_motion,
     )
     detail = visual_spec.density
@@ -248,7 +255,7 @@ def visualize_logistic(
         size=visual_spec.size,
         theme=theme,
         probability_view=probability_view,
-        decision_threshold=float(threshold) if threshold_layer_visible(detail, float(threshold)) else None,
+        decision_threshold=float(threshold),
         **transformed,
     )
 

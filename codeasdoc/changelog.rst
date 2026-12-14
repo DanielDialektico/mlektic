@@ -5,6 +5,25 @@ Changelog
 Unreleased — neural execution-graph foundation
 ===============================================
 
+Changed defaults
+----------------
+
+These defaults change what an unmodified call draws; each one is turned back
+off with one argument:
+
+- figures fit their container: a figure wider than its container scales down
+  as a whole, never up, keeping its pixel layout, with hover, slider and
+  buttons still aligned (``fit_width=True``, new on every figure function;
+  ``fit_width=False`` keeps the exact width; see :doc:`themes_formats_sizes`);
+- two-input multiclass logistic figures open in the regions view
+  (``probability_view="auto"``; ``"surfaces"`` restores the 3D surfaces);
+- logistic figures show the log-loss panel and metric cards
+  (``show_loss=True``, as in linear figures);
+- one-input logistic figures mark the decision point ``x*`` at every detail
+  level;
+- linear figures with three or more inputs show the diagnostics band
+  (``show_diagnostics="auto"``; ``False`` leaves it out).
+
 Added
 -----
 
@@ -92,6 +111,11 @@ Added
 Fixed
 -----
 
+- under Plotly's own playback (JupyterLab, VS Code), two-input multiclass
+  figures with the loss panel no longer lose their regions and data points
+  while playing: in figures whose frames update contours or heatmaps, the
+  moving parts of the loss panel are layout shapes, and frames step without a
+  transition;
 - compact neural explanations fit their width: the derivation keeps its
   height, rows too wide for the column use the vector form, and card text
   shrinks to stay in its frame (see :doc:`neural_execution_graphs`);

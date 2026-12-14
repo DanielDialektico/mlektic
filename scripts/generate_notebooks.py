@@ -164,7 +164,7 @@ from notebooks._support import case_heading, linear_case, binary_case, multiclas
         (
             "SMOKE-LOG-MULTI-2D",
             "three class-probability surfaces",
-            "c=multiclass_case(2)\ndisplay(visualize_logistic(c.model,c.X,c.y,steps=8,max_frames=6,show_loss=True))",
+            "c=multiclass_case(2)\ndisplay(visualize_logistic(c.model,c.X,c.y,steps=8,max_frames=6,show_loss=True,probability_view='surfaces'))",
         ),
         (
             "SMOKE-LOG-MULTI-ND",
@@ -514,7 +514,7 @@ from notebooks._support import case_heading, binary_case, multiclass_case, scale
         (
             "LOG-MULTI-FOCUS",
             "one selected class surface while preserving fitted order",
-            "c=multiclass_case(2,string_labels=True)\ndisplay(visualize_logistic(c.model,c.X,c.y,steps=10,max_frames=6,class_focus='group-1',show_class_labels=True,show_loss=True,detail='academic'))",
+            "c=multiclass_case(2,string_labels=True)\ndisplay(visualize_logistic(c.model,c.X,c.y,steps=10,max_frames=6,class_focus='group-1',show_class_labels=True,show_loss=True,detail='academic',probability_view='surfaces'))",
         ),
         (
             "LOG-MULTI-OVR",
@@ -1517,7 +1517,7 @@ fluid_multiclass = visualize_logistic(multiclass.model,multiclass.X,multiclass.y
 multiclass_5d = multiclass_case(5)
 fluid_multiclass_5d = visualize_logistic(multiclass_5d.model,multiclass_5d.X,multiclass_5d.y,steps=60,max_frames=60,frame_duration=80)
 multiclass_3d = multiclass_case(2)
-fluid_multiclass_3d = visualize_logistic(multiclass_3d.model,multiclass_3d.X,multiclass_3d.y,steps=60,max_frames=60,frame_duration=80)
+fluid_multiclass_3d = visualize_logistic(multiclass_3d.model,multiclass_3d.X,multiclass_3d.y,steps=60,max_frames=60,frame_duration=80,probability_view='surfaces')
 """)
     )
     fluid_cases = [
@@ -1708,7 +1708,7 @@ over Play/Pause in each: the label must stay readable.
             "STYLE-SKIN-BLUEPRINT-3D",
             "scene walls, grid backdrop, and class surfaces in a 3D probability view",
             "mc2=multiclass_case(2)\n"
-            "display(visualize_logistic(mc2.model,mc2.X,mc2.y,steps=12,max_frames=12,theme='blueprint'))",
+            "display(visualize_logistic(mc2.model,mc2.X,mc2.y,steps=12,max_frames=12,theme='blueprint',probability_view='surfaces'))",
         ),
         (
             "STYLE-SKIN-EDITORIAL-NEURAL",
@@ -1732,7 +1732,7 @@ over Play/Pause in each: the label must stay readable.
             "STYLE-SKIN-DAVINCI-3D",
             "parchment backdrop with sepia text and class surfaces shaded in the skin palette",
             "mc2=multiclass_case(2)\n"
-            "display(visualize_logistic(mc2.model,mc2.X,mc2.y,steps=12,max_frames=12,theme='davinci'))",
+            "display(visualize_logistic(mc2.model,mc2.X,mc2.y,steps=12,max_frames=12,theme='davinci',probability_view='surfaces'))",
         ),
         (
             "STYLE-SKIN-DUSK-BINARY",
@@ -1745,6 +1745,24 @@ over Play/Pause in each: the label must stay readable.
             "classic colours with warm light, glow, trail, and residual segments on a binary sigmoid",
             "from notebooks._support import binary_case\nb1=binary_case(1)\n"
             "display(visualize_logistic(b1.model,b1.X,b1.y,steps=20,max_frames=20,show_loss=True,theme='lumen'))",
+        ),
+        (
+            "STYLE-DEFAULTS-FIT-REGIONS",
+            "the new defaults: a narrow pane scales the figure down whole (hover and slider still aligned); "
+            "two-input multiclass opens on regions with the loss panel and keeps regions and points while playing; "
+            "one-input logistic shows loss, metric cards and x*; three-input linear shows the diagnostics band",
+            "from IPython.display import HTML\n"
+            "from mlektic.visualization.playback import figure_scripts\n"
+            "from notebooks._support import binary_case\n"
+            "mc2=multiclass_case(2)\n"
+            "regions=visualize_logistic(mc2.model,mc2.X,mc2.y,steps=20,max_frames=20)\n"
+            "print(regions.layout.meta['mlektic_visual']['fit_width'], regions.layout.meta['mlektic_raster_frames']['converted_traces'])\n"
+            "display(HTML('<div style=\"width:720px;overflow-x:auto;border:1px dashed #888\">'"
+            "+regions.to_html(full_html=False,include_plotlyjs='cdn',include_mathjax='cdn',post_script=figure_scripts(regions))+'</div>'))\n"
+            "b1=binary_case(1)\n"
+            "display(visualize_logistic(b1.model,b1.X,b1.y,steps=20,max_frames=20))\n"
+            "lin3=linear_case(3)\n"
+            "display(visualize_lr(lin3.model,lin3.X,lin3.y,steps=20,max_frames=20))",
         ),
         (
             "STYLE-SKIN-DAVINCI-EXPLAINER",
@@ -2958,13 +2976,19 @@ def build_manifest() -> None:
     documents = {
         "codeasdoc/introduction.rst": ["SMOKE-LR-1D"],
         "codeasdoc/installation.rst": ["LEARN-GETTING-STARTED"],
-        "codeasdoc/getting_started.rst": ["LEARN-GETTING-PREDICTION"],
-        "codeasdoc/linear_lesson.rst": ["LEARN-LINEAR-PLANE", "LEARN-LINEAR-POLY", "LR-ND-DIAGNOSTICS"],
+        "codeasdoc/getting_started.rst": ["LEARN-GETTING-PREDICTION", "STYLE-DEFAULTS-FIT-REGIONS"],
+        "codeasdoc/linear_lesson.rst": [
+            "LEARN-LINEAR-PLANE",
+            "LEARN-LINEAR-POLY",
+            "LR-ND-DIAGNOSTICS",
+            "STYLE-DEFAULTS-FIT-REGIONS",
+        ],
         "codeasdoc/logistic_lesson.rst": [
             "LEARN-LOGISTIC-BINARY",
             "LEARN-LOGISTIC-MULTI",
             "LOG-MULTI-REGIONS",
             "LOG-BINARY-DECISION-POINT",
+            "STYLE-DEFAULTS-FIT-REGIONS",
         ],
         "codeasdoc/neural_lesson.rst": [
             "LEARN-NN-ARCHITECTURE",
@@ -3038,6 +3062,7 @@ def build_manifest() -> None:
             "LR-PRED-MINMAX",
             "LOG-MULTI-REGIONS",
             "LOG-BINARY-DECISION-POINT",
+            "STYLE-DEFAULTS-FIT-REGIONS",
         ],
         "codeasdoc/mathematical_conventions.rst": ["LR-POLYNOMIAL", "LOG-MULTI-FOCUS", "MOTION-OUTPUT-STAGE-PRECISION"],
         "codeasdoc/animation_performance.rst": [
@@ -3058,6 +3083,7 @@ def build_manifest() -> None:
         "codeasdoc/themes_formats_sizes.rst": [
             "STYLE-THEME-ACCESSIBLE",
             "STYLE-SIZE-CLASSROOM",
+            "STYLE-DEFAULTS-FIT-REGIONS",
             "STYLE-SKIN-AURORA-MOTION",
             "STYLE-SKIN-AURORA-CLASSIC-TWIN",
             "STYLE-SKIN-BLUEPRINT-3D",

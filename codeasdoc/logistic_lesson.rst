@@ -25,10 +25,9 @@ The class decision uses a documented threshold. Class indices follow
        show_class_labels=False,
    )
 
-With one input, the decision is a point on the axis. Whenever the threshold is
-drawn (``detail="academic"`` or ``"complete"``, or a threshold other than 0.5),
-a dotted line marks where the probability curve crosses it, labelled with its
-value and moving with the curve:
+With one input, the decision is a point on the axis. A dotted line marks
+where the probability curve crosses the threshold, labelled with its value and
+moving with the curve, at every detail level:
 
 .. math::
 
@@ -39,20 +38,26 @@ value and moving with the curve:
 A model with transformed features, such as ``PolynomialFeatures``, can cross
 the threshold more than once; every crossing in the plotted range is marked.
 The fitted values are stored in ``fig.layout.meta["mlektic_decision_point"]``.
-The default ``detail="essential"`` figure with threshold 0.5 is unchanged.
+The horizontal threshold line itself is drawn with academic or complete detail,
+or a threshold other than 0.5.
+
+Logistic figures show the log-loss panel and the metric cards by default
+(``show_loss=True``), like linear figures; ``show_loss=False`` hides them.
 
 For multiclass estimators, Mlektic resolves supported multinomial Softmax or
 normalized one-vs-rest sigmoid semantics and preserves fitted class order.
 ``class_focus`` reduces visible surface clutter without discarding the complete
 probability vector from metadata.
 
-With two inputs, the classic view draws one 3D probability surface per class.
-``probability_view="regions"`` shows the same probabilities from above, which
-is often easier to read when the surfaces cover one another:
+With two inputs, multiclass probabilities are shown from above by default
+(``probability_view="auto"``, which selects ``"regions"`` exactly for
+two-input multiclass models). The classic view, one 3D probability surface per
+class, remains available:
 
 .. code-block:: python
 
-   visualize_logistic(model, X, y, probability_view="regions")
+   visualize_logistic(model, X, y)                              # regions
+   visualize_logistic(model, X, y, probability_view="surfaces")  # 3D surfaces
 
 Each class colours the inputs where it is the most probable class. Its colour
 grows stronger with its margin over the runner-up, ``p̂_k − max_{j≠k} p̂_j``,

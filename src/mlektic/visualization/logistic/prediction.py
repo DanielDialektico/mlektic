@@ -1201,6 +1201,7 @@ def explain_logistic_prediction(
     width=None,
     height=None,
     responsive=False,
+    fit_width=True,
     reduced_motion=False,
 ):
     """Create a link-aware step-by-step logistic prediction visualization.
@@ -1231,6 +1232,7 @@ def explain_logistic_prediction(
         width=width,
         height=height,
         responsive=responsive,
+        fit_width=fit_width,
         reduced_motion=reduced_motion,
     )
     _validate_prediction_options(

@@ -28,9 +28,10 @@ one prediction from the exact fitted model and reports empirical MSE, MAE, and
 Three or more inputs
 ====================
 
-With ``d > 2`` there is no surface to draw, so the classic figure shows the
-evolving equation and the loss. ``show_diagnostics=True`` adds a band of three
-panels below them, animated with the same states:
+With ``d > 2`` there is no surface to draw, so the figure shows the evolving
+equation and the loss and, below them, a band of three panels animated with the
+same states (``show_diagnostics="auto"``, the default; ``False`` leaves the band
+out):
 
 - the coefficients :math:`\theta_j` as bars, in the units of the displayed
   coefficients (original, scaled, or transformed features); with more than ten
@@ -41,7 +42,8 @@ panels below them, animated with the same states:
 
 .. code-block:: python
 
-   visualize_lr(model, X, y, show_diagnostics=True)
+   visualize_lr(model, X, y)                          # with the band
+   visualize_lr(model, X, y, show_diagnostics=False)  # equation and loss only
 
 The predictions come from the history's ``prediction_sample`` and match the
 estimator's ``predict`` at the fitted state. Above 400 rows the panels draw 400

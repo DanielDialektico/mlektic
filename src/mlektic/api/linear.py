@@ -30,7 +30,7 @@ def visualize_lr(
     steps=60,
     mode="auto",
     show_loss=True,
-    show_diagnostics=False,
+    show_diagnostics="auto",
     title=None,
     show_history_context=True,
     smooth="ema",
@@ -59,6 +59,7 @@ def visualize_lr(
     width=None,
     height=None,
     responsive=False,
+    fit_width=True,
     reduced_motion=False,
 ):
     """
@@ -85,8 +86,9 @@ def visualize_lr(
         show_diagnostics (bool, optional): With three or more inputs, add a band
             of three animated panels below the equation: the coefficients as
             bars, predicted against observed values, and residuals against
-            predictions (up to 400 evenly spaced points). Defaults to False,
-            which keeps the classic figure.
+            predictions (up to 400 evenly spaced points). ``"auto"`` (the
+            default) adds it exactly when there are three or more inputs;
+            ``False`` keeps the figure without it.
         title (str, optional): The title of the plot. Defaults to None.
         show_history_context (bool, optional): Whether to add the provenance and
             N/K subtitle below the title. Defaults to True. Slider labels and
@@ -156,6 +158,9 @@ def visualize_lr(
             named size when supplied.
         responsive (bool, optional): Make the resolved composition scale with
             its container. Structural reflow is selected with ``format``.
+        fit_width (bool, optional): Scale the figure down, never up, when its
+            container is narrower than it, so nothing scrolls out of view.
+            ``False`` keeps the exact pixel width. Ignored with ``responsive=True``.
         reduced_motion (bool, optional): Render the exact final state without
             animation controls. Defaults to False, preserving fluid motion.
 
@@ -172,15 +177,19 @@ def visualize_lr(
         width=width,
         height=height,
         responsive=responsive,
+        fit_width=fit_width,
         reduced_motion=reduced_motion,
     )
     detail = visual_spec.density
     X_array = np.asarray(X)
     dimensions = 1 if X_array.ndim == 1 else int(X_array.shape[1])
+    if show_diagnostics == "auto":
+        show_diagnostics = dimensions >= 3
     flags = (show_loss, strict_loss, show_history_context, show_diagnostics)
     if not all(isinstance(value, bool) for value in flags):
         raise TypeError(
-            "show_loss, strict_loss, show_history_context, and show_diagnostics must be boolean values."
+            "show_loss, strict_loss, and show_history_context must be boolean values, "
+            "and show_diagnostics a boolean value or 'auto'."
         )
     if show_diagnostics and dimensions <= 2:
         raise ValueError("show_diagnostics applies to linear models with three or more inputs.")

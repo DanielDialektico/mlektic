@@ -4,6 +4,35 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed — new defaults
+These defaults change what an unmodified call draws. Each one can be turned
+back off with one argument.
+- **Figures fit their container** (`fit_width=True`, new on every figure
+  function). A figure keeps its pixel composition (1100 px wide by default)
+  and, where its container is narrower (a notebook pane, a side panel, a
+  page), scales down as a whole, never up, so the metric cards and the end of
+  the slider no longer scroll out of view. Hover, the slider, and the buttons
+  map to the right places (Plotly follows CSS transforms), the figure's box on
+  the page shrinks with it, and it re-measures when the container is resized.
+  `fit_width=False` keeps the exact width; `responsive=True` still hands the
+  size to Plotly instead. Renderers that run no figure scripts (JupyterLab's
+  and VS Code's Plotly renderers) show the exact width
+  (`mlektic.visualization.fit`; `layout.meta["mlektic_visual"]["fit_width"]`).
+- **Two-input multiclass logistic figures open in the regions view**:
+  `probability_view="auto"` (the new default) selects `"regions"` for
+  two-input multiclass models and `"surfaces"` elsewhere;
+  `probability_view="surfaces"` restores the 3D surfaces.
+- **Logistic figures show the log-loss panel and metric cards**
+  (`show_loss=True`), as linear figures always have; `show_loss=False` hides
+  them.
+- **One-input logistic figures mark the decision point `x*`** at every detail
+  level; the horizontal threshold line itself still appears with academic or
+  complete detail or a threshold other than 0.5.
+- **Linear figures with three or more inputs show the diagnostics band**
+  (coefficients, predicted against observed, residuals):
+  `show_diagnostics="auto"` (the new default) adds it exactly when there are
+  three or more inputs; `show_diagnostics=False` leaves it out.
+
 ### Added
 - ``visualize_lr(show_diagnostics=True)`` adds, for three or more inputs, a
   band of three animated panels below the equation and loss: the coefficients
@@ -157,6 +186,16 @@ All notable changes to this project will be documented in this file.
   colours travel with each figure (see Fixed).
 
 ### Fixed
+- Under Plotly's own playback (JupyterLab and VS Code, which run no figure
+  scripts), two-input multiclass figures with the loss panel lost their
+  regions and data points while playing: a frame that also moved scatter
+  traces made Plotly redraw the regions subplot with those traces only. In
+  linear and logistic figures whose frames update contours or heatmaps, the
+  moving parts of the loss panel (progress line, current-state markers) are now
+  layout shapes, so frames update only rasters and the layout, and these
+  figures step without a transition, which a raster cannot use
+  (`mlektic.visualization.raster_frames`;
+  `layout.meta["mlektic_raster_frames"]`).
 - ``explain_nn_prediction(size="compact")`` (or an explicit ``width``) with
   wide values: the derivation was clipped on the right and its rows overlapped,
   and the Input card's vector ran past the card. The explanation keeps its

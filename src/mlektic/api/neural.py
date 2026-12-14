@@ -125,6 +125,7 @@ def _apply_nn_visual_system(
     width: int | None,
     height: int | None,
     responsive: bool,
+    fit_width: bool = True,
     reduced_motion: bool,
     math_font_scale: float = 1.0,
 ) -> Any:
@@ -138,6 +139,7 @@ def _apply_nn_visual_system(
         width=width,
         height=height,
         responsive=responsive,
+        fit_width=fit_width,
         reduced_motion=reduced_motion,
     )
     metadata = dict(figure.layout.meta or {}) if isinstance(figure.layout.meta, dict) else {}
@@ -244,6 +246,7 @@ def visualize_nn(
     width: int | None = None,
     height: int | None = None,
     responsive: bool = False,
+    fit_width: bool = True,
     reduced_motion: bool = False,
     math_font_scale: float = 1.0,
 ):
@@ -300,6 +303,9 @@ def visualize_nn(
         width: Optional explicit canvas width in pixels.
         height: Optional explicit canvas height in pixels.
         responsive: Scale the resolved composition with its container.
+        fit_width: Scale the figure down, never up, when its container is
+            narrower than it, so nothing scrolls out of view. ``False`` keeps the
+            exact pixel width. Ignored with ``responsive=True``.
         reduced_motion: Show the exact final state without animation controls.
         math_font_scale: Scale mathematical annotations from 0.75 to 2.0.
 
@@ -437,6 +443,7 @@ def visualize_nn(
         width=width,
         height=height,
         responsive=responsive,
+        fit_width=fit_width,
         reduced_motion=reduced_motion,
         math_font_scale=math_font_scale,
     )
@@ -461,6 +468,7 @@ def visualize_nn_architecture(
     width: int | None = None,
     height: int | None = None,
     responsive: bool = False,
+    fit_width: bool = True,
     reduced_motion: bool = False,
     math_font_scale: float = 1.0,
 ):
@@ -485,6 +493,9 @@ def visualize_nn_architecture(
         width: Optional explicit canvas width in pixels.
         height: Optional explicit canvas height in pixels.
         responsive: Scale the resolved composition with its container.
+        fit_width: Scale the figure down, never up, when its container is
+            narrower than it, so nothing scrolls out of view. ``False`` keeps the
+            exact pixel width. Ignored with ``responsive=True``.
         reduced_motion: Remove motion controls and show the final state.
         math_font_scale: Scale mathematical annotations from 0.75 to 2.0.
 
@@ -524,6 +535,7 @@ def visualize_nn_architecture(
         width=width,
         height=height,
         responsive=responsive,
+        fit_width=fit_width,
         reduced_motion=reduced_motion,
         math_font_scale=math_font_scale,
     )
@@ -556,6 +568,7 @@ def visualize_nn_blocks(
     width: int | None = None,
     height: int | None = None,
     responsive: bool = False,
+    fit_width: bool = True,
     reduced_motion: bool = False,
     math_font_scale: float = 1.0,
 ):
@@ -575,6 +588,7 @@ def visualize_nn_blocks(
         width=width,
         height=height,
         responsive=responsive,
+        fit_width=fit_width,
         reduced_motion=reduced_motion,
         math_font_scale=math_font_scale,
     )
@@ -610,6 +624,7 @@ def visualize_nn_graph(
     width: int | None = None,
     height: int | None = None,
     responsive: bool = False,
+    fit_width: bool = True,
     reduced_motion: bool = False,
     math_font_scale: float = 1.0,
 ):
@@ -660,6 +675,9 @@ def visualize_nn_graph(
         width: Optional explicit canvas width in pixels.
         height: Optional explicit canvas height in pixels.
         responsive: Scale the resolved composition with its container.
+        fit_width: Scale the figure down, never up, when its container is
+            narrower than it, so nothing scrolls out of view. ``False`` keeps the
+            exact pixel width. Ignored with ``responsive=True``.
         reduced_motion: Remove motion controls and show the final state.
         math_font_scale: Scale mathematical annotations from 0.75 to 2.0.
 
@@ -705,6 +723,7 @@ def visualize_nn_graph(
         width=width,
         height=height,
         responsive=responsive,
+        fit_width=fit_width,
         reduced_motion=reduced_motion,
         math_font_scale=math_font_scale,
     )
@@ -724,6 +743,7 @@ def visualize_nn_training(
     width: int | None = None,
     height: int | None = None,
     responsive: bool = False,
+    fit_width: bool = True,
     reduced_motion: bool = False,
     math_font_scale: float = 1.0,
 ):
@@ -748,6 +768,7 @@ def visualize_nn_training(
         width=width,
         height=height,
         responsive=responsive,
+        fit_width=fit_width,
         reduced_motion=reduced_motion,
         math_font_scale=math_font_scale,
     )
@@ -768,6 +789,7 @@ def visualize_nn_hyperparameters(
     width: int | None = None,
     height: int | None = None,
     responsive: bool = False,
+    fit_width: bool = True,
     reduced_motion: bool = False,
     math_font_scale: float = 1.0,
 ):
@@ -797,6 +819,7 @@ def visualize_nn_hyperparameters(
         width=width,
         height=height,
         responsive=responsive,
+        fit_width=fit_width,
         reduced_motion=reduced_motion,
         math_font_scale=math_font_scale,
     )
@@ -823,6 +846,7 @@ def visualize_nn_loss_landscape(
     width: int | None = None,
     height: int | None = None,
     responsive: bool = False,
+    fit_width: bool = True,
     reduced_motion: bool = False,
     math_font_scale: float = 1.0,
 ):
@@ -863,6 +887,7 @@ def visualize_nn_loss_landscape(
         width=width,
         height=height,
         responsive=responsive,
+        fit_width=fit_width,
         reduced_motion=reduced_motion,
         math_font_scale=math_font_scale,
     )
@@ -884,6 +909,7 @@ def visualize_nn_backpropagation(
     width: int | None = None,
     height: int | None = None,
     responsive: bool = False,
+    fit_width: bool = True,
     reduced_motion: bool = False,
     math_font_scale: float = 1.0,
 ):
@@ -915,6 +941,7 @@ def visualize_nn_backpropagation(
         width=width,
         height=height,
         responsive=responsive,
+        fit_width=fit_width,
         reduced_motion=reduced_motion,
         math_font_scale=math_font_scale,
     )
@@ -938,6 +965,7 @@ def visualize_nn_weights(
     width: int | None = None,
     height: int | None = None,
     responsive: bool = False,
+    fit_width: bool = True,
     reduced_motion: bool = False,
     math_font_scale: float = 1.0,
 ):
@@ -989,6 +1017,7 @@ def visualize_nn_weights(
         width=width,
         height=height,
         responsive=responsive,
+        fit_width=fit_width,
         reduced_motion=reduced_motion,
         math_font_scale=math_font_scale,
     )
@@ -1015,6 +1044,7 @@ def visualize_nn_decision(
     width: int | None = None,
     height: int | None = None,
     responsive: bool = False,
+    fit_width: bool = True,
     reduced_motion: bool = False,
     math_font_scale: float = 1.0,
 ):
@@ -1047,6 +1077,9 @@ def visualize_nn_decision(
         width: Optional explicit canvas width in pixels.
         height: Optional explicit canvas height in pixels.
         responsive: Scale the resolved composition with its container.
+        fit_width: Scale the figure down, never up, when its container is
+            narrower than it, so nothing scrolls out of view. ``False`` keeps the
+            exact pixel width. Ignored with ``responsive=True``.
         reduced_motion: Show the exact final state without animation controls.
         math_font_scale: Scale mathematical annotations from 0.75 to 2.0.
     """
@@ -1073,6 +1106,7 @@ def visualize_nn_decision(
         width=width,
         height=height,
         responsive=responsive,
+        fit_width=fit_width,
         reduced_motion=reduced_motion,
         math_font_scale=math_font_scale,
     )
@@ -1100,6 +1134,7 @@ def visualize_nn_representation(
     width: int | None = None,
     height: int | None = None,
     responsive: bool = False,
+    fit_width: bool = True,
     reduced_motion: bool = False,
     math_font_scale: float = 1.0,
 ):
@@ -1135,6 +1170,9 @@ def visualize_nn_representation(
         width: Optional explicit canvas width in pixels.
         height: Optional explicit canvas height in pixels.
         responsive: Scale the resolved composition with its container.
+        fit_width: Scale the figure down, never up, when its container is
+            narrower than it, so nothing scrolls out of view. ``False`` keeps the
+            exact pixel width. Ignored with ``responsive=True``.
         reduced_motion: Show the exact final state without animation controls.
         math_font_scale: Scale mathematical annotations from 0.75 to 2.0.
     """
@@ -1162,6 +1200,7 @@ def visualize_nn_representation(
         width=width,
         height=height,
         responsive=responsive,
+        fit_width=fit_width,
         reduced_motion=reduced_motion,
         math_font_scale=math_font_scale,
     )
@@ -1188,6 +1227,7 @@ def visualize_nn_training_step(
     width: int | None = None,
     height: int | None = None,
     responsive: bool = False,
+    fit_width: bool = True,
     reduced_motion: bool = False,
     math_font_scale: float = 1.0,
 ):
@@ -1225,6 +1265,7 @@ def visualize_nn_training_step(
         width=width,
         height=height,
         responsive=responsive,
+        fit_width=fit_width,
         reduced_motion=reduced_motion,
         math_font_scale=math_font_scale,
     )
@@ -1243,6 +1284,7 @@ def visualize_nn_gradient_flow(
     width: int | None = None,
     height: int | None = None,
     responsive: bool = False,
+    fit_width: bool = True,
     reduced_motion: bool = False,
     math_font_scale: float = 1.0,
 ):
@@ -1268,6 +1310,7 @@ def visualize_nn_gradient_flow(
         width=width,
         height=height,
         responsive=responsive,
+        fit_width=fit_width,
         reduced_motion=reduced_motion,
         math_font_scale=math_font_scale,
     )
@@ -1292,6 +1335,7 @@ def explain_nn_prediction(
     width: int | None = None,
     height: int | None = None,
     responsive: bool = False,
+    fit_width: bool = True,
     reduced_motion: bool = False,
     math_font_scale: float = 1.0,
 ):
@@ -1328,6 +1372,7 @@ def explain_nn_prediction(
         width=width,
         height=height,
         responsive=responsive,
+        fit_width=fit_width,
         reduced_motion=reduced_motion,
         math_font_scale=math_font_scale,
     )
