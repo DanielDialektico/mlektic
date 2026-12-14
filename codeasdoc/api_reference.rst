@@ -11,6 +11,8 @@ Public tabular visualization
 
 .. autofunction:: mlektic.api.linear.explain_lr_prediction
 
+.. autofunction:: mlektic.api.linear.visualize_lr_descent
+
 .. module:: mlektic.api.logistic
 
 .. autofunction:: mlektic.api.logistic.visualize_logistic

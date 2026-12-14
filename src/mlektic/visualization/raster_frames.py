@@ -1,11 +1,12 @@
 """Keep raster figures intact under Plotly's own playback.
 
-Contours and heatmaps cannot be interpolated, so Plotly redraws them.  When a
-frame also updates ``scatter`` traces (which Plotly can interpolate), Plotly
-first runs a transition that redraws every cartesian subplot with the frame's
-interpolable traces only: the contour subplot loses its contours and its
-static data points, and the redraw that follows is interrupted by the next
-frame.  During playback the regions panel of a multiclass figure was blank.
+Contours and heatmaps cannot be interpolated.  When a frame updates
+``scatter`` traces (which Plotly can interpolate), Plotly first runs a
+transition that redraws every cartesian subplot with the frame's interpolable
+traces only: a subplot's contours or heatmap, animated or static, disappear,
+and the full redraw that follows is interrupted by the next frame.  During
+playback the regions panel of a multiclass figure was blank, and so was the
+level-curve panel of the gradient-descent lesson.
 Mlektic's fluid controller avoids that path, but renderers that run no
 scripts (JupyterLab, VS Code) play frames with Plotly itself.
 
@@ -154,7 +155,7 @@ def _log_axis(fig: Any, ref: str) -> bool:
 
 
 def draw_animated_scatter_as_shapes(fig: Any) -> dict | None:
-    """Draw frame-updated scatter traces as layout shapes in figures that animate rasters.
+    """Draw frame-updated scatter traces as layout shapes in figures that draw rasters.
 
     Returns what was converted (also stored in ``layout.meta``), or ``None``
     when the figure needs no change.
@@ -163,19 +164,16 @@ def draw_animated_scatter_as_shapes(fig: Any) -> dict | None:
     if not frames:
         return None
     data = list(fig.data)
-    animated_raster = False
+    has_raster = any(trace.type in RASTER_TRACES for trace in data)
     animated_scatter: set[int] = set()
     for frame in frames:
         indices = list(frame.traces) if frame.traces is not None else list(range(len(frame.data or ())))
         for index in indices:
             if index >= len(data):
                 continue
-            kind = data[index].type
-            if kind in RASTER_TRACES:
-                animated_raster = True
-            elif kind == "scatter":
+            if data[index].type == "scatter":
                 animated_scatter.add(index)
-    if not animated_raster or not animated_scatter:
+    if not has_raster or not animated_scatter:
         return None
     converted = sorted(
         index
@@ -224,15 +222,15 @@ def draw_animated_scatter_as_shapes(fig: Any) -> dict | None:
 
     fig.layout.shapes = base_shapes + shapes_for(base_traces)
     for index in converted:
-        # Without data the trace draws nothing but keeps its legend entry.
-        fig.data[index].x = []
-        fig.data[index].y = []
+        # One undefined point draws nothing but keeps the legend entry.
+        fig.data[index].x = [None]
+        fig.data[index].y = [None]
         fig.data[index].hoverinfo = "skip"
 
     record = {
         "converted_traces": converted,
         "reason": (
-            "frames update raster traces; Plotly's transition would redraw their subplot "
+            "the figure draws raster traces; Plotly's transition would redraw their subplot "
             "without them, so the moving scatter parts are layout shapes"
         ),
     }

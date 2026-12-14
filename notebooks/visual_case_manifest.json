@@ -998,6 +998,10 @@
       "notebook": "notebooks/learn/learn_01_linear_regression.ipynb",
       "cell_index": 9
     },
+    "LEARN-LINEAR-DESCENT": {
+      "notebook": "notebooks/learn/learn_01_linear_regression.ipynb",
+      "cell_index": 12
+    },
     "LEARN-LOGISTIC-BINARY": {
       "notebook": "notebooks/learn/learn_02_logistic_regression.ipynb",
       "cell_index": 6
@@ -1154,7 +1158,8 @@
       "LEARN-LINEAR-PLANE",
       "LEARN-LINEAR-POLY",
       "LR-ND-DIAGNOSTICS",
-      "STYLE-DEFAULTS-FIT-REGIONS"
+      "STYLE-DEFAULTS-FIT-REGIONS",
+      "LEARN-LINEAR-DESCENT"
     ],
     "codeasdoc/logistic_lesson.rst": [
       "LEARN-LOGISTIC-BINARY",

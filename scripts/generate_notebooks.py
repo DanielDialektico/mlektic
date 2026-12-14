@@ -1962,7 +1962,7 @@ def build_learning() -> None:
         "Connect coefficients, geometry, empirical error metrics, and original/transformed feature spaces.",
         [
             code(
-                "from mlektic import explain_lr_prediction, visualize_lr\nfrom notebooks._support import linear_case, polynomial_linear_case\nc=linear_case(2)"
+                "from mlektic import explain_lr_prediction, visualize_lr, visualize_lr_descent\nfrom notebooks._support import linear_case, polynomial_linear_case\nc=linear_case(2)"
             ),
             markdown("## Linear form\n\nFor two features, $\\hat y=\\theta_0+\\theta_1x_1+\\theta_2x_2$ is a plane."),
             *case(
@@ -1975,6 +1975,24 @@ def build_learning() -> None:
                 "LEARN-LINEAR-POLY",
                 "polynomial features produce a curve but remain linear in theta",
                 "p=polynomial_linear_case()\ndisplay(visualize_lr(p.model,p.X,p.y,steps=12,max_frames=7,detail='complete'))",
+            ),
+            markdown(
+                "## Gradient descent on the same objective\n\n"
+                "`LinearRegression` has no trajectory; `visualize_lr_descent` runs gradient descent on its squared error "
+                "and ends at the estimator's own solution. Compare the raw input, the standardised input, and mini-batches."
+            ),
+            *case(
+                "LEARN-LINEAR-DESCENT",
+                "simulated descent ends at the estimator's solution; scaling makes the level curves circles; "
+                "mini-batches zigzag; a step above 2/L diverges and says so",
+                "d=linear_case(1)\n"
+                "raw=visualize_lr_descent(d.model,d.X,d.y)\n"
+                "m=raw.layout.meta['mlektic_descent']\n"
+                "print(m['estimator_matches_optimum'], round(m['final_distance_to_optimum'],4), m['diverged'])\n"
+                "display(raw)\n"
+                "display(visualize_lr_descent(d.model,d.X,d.y,scale_features=True,steps=10))\n"
+                "display(visualize_lr_descent(d.model,d.X,d.y,batch_size=8,steps=80))\n"
+                "print(visualize_lr_descent(d.model,d.X,d.y,learning_rate=1.5,steps=30).layout.meta['mlektic_descent']['diverged'])",
             ),
             markdown(
                 "## Reflection\n\nExplain why interpolation MSE is not an optimizer loss and why the fitted endpoint is nevertheless exact."
@@ -2982,6 +3000,7 @@ def build_manifest() -> None:
             "LEARN-LINEAR-POLY",
             "LR-ND-DIAGNOSTICS",
             "STYLE-DEFAULTS-FIT-REGIONS",
+            "LEARN-LINEAR-DESCENT",
         ],
         "codeasdoc/logistic_lesson.rst": [
             "LEARN-LOGISTIC-BINARY",

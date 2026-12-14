@@ -51,6 +51,56 @@ evenly spaced rows, and their titles say so; metrics and loss still use every
 row. ``fig.layout.meta["mlektic_diagnostics"]`` records the drawn coefficients
 and the sample size.
 
+Gradient descent on the same objective
+======================================
+
+``LinearRegression`` and ``Ridge`` solve their objective in closed form, so
+they have no learning trajectory to replay. ``visualize_lr_descent`` runs
+gradient descent on the same objective, for one input,
+
+.. math::
+
+   J(\theta)=\frac1n\sum_{i=1}^n\left(y_i-\theta_0-\theta_1x_i\right)^2
+   +\frac{\alpha}{n}\theta_1^2,
+   \qquad
+   \theta^{(t+1)}=\theta^{(t)}-\eta\,\nabla J\bigl(\theta^{(t)}\bigr),
+
+with :math:`\alpha=0` for ``LinearRegression`` (scikit-learn's ``Ridge``
+minimises :math:`n` times this :math:`J`, which has the same minimiser). The
+left panel moves the line through the data; the right panel draws the path of
+:math:`\theta=(\theta_0,\theta_1)` over the level curves of :math:`J`, with the
+exact minimiser :math:`\theta^\ast` from the normal equations as a star: it is
+the estimator's own solution.
+
+.. code-block:: python
+
+   from mlektic import visualize_lr_descent
+
+   visualize_lr_descent(model, X, y)                       # eta = 1/L, every row
+   visualize_lr_descent(model, X, y, scale_features=True)  # z = (x - mean) / std
+   visualize_lr_descent(model, X, y, batch_size=8)         # mini-batches
+   visualize_lr_descent(model, X, y, learning_rate=0.05)   # too large: diverges
+
+- **Step size.** By default :math:`\eta=1/L`, where :math:`L` is the largest
+  eigenvalue of the Hessian of :math:`J`: the largest step that never
+  overshoots along the steepest direction. Steps above :math:`2/L` diverge;
+  the run then stops and the subtitle says so.
+- **Feature scale.** With a raw input far from zero the level curves are long,
+  thin ellipses and descent crawls along the valley. ``scale_features=True``
+  runs on the standardised input :math:`z=(x-\bar x)/s`; the Hessian becomes
+  :math:`2I`, the level curves circles, and :math:`\eta=1/L` reaches
+  :math:`\theta^\ast` in one step. The data panel keeps the original units.
+- **Mini-batches.** ``batch_size`` estimates the gradient from that many rows
+  per step (reshuffled each pass, seeded by ``random_state``), so the path
+  zigzags around the descent direction.
+
+The level curves are equally spaced values of :math:`\sqrt{J-J^\ast}`, so
+equally spaced curves are equally spaced ellipses. When the two parameter
+ranges are comparable the axes share one scale, and the path crosses every
+level curve at a right angle. ``fig.layout.meta["mlektic_descent"]`` records
+the step size, :math:`L`, every displayed iteration, the final distance to
+:math:`\theta^\ast`, and whether the run diverged.
+
 What is exact?
 ==============
 

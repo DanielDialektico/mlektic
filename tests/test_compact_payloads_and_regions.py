@@ -185,6 +185,6 @@ def test_regions_with_the_loss_panel_animate_only_rasters_and_layout(iris_2d):
         assert all(figure.data[index].type == "contour" for index in frame.traces)
         assert len(frame.layout.shapes) == len(figure.layout.shapes)
     for index in record["converted_traces"]:
-        assert len(figure.data[index].x) == 0
+        assert list(figure.data[index].x) == [None]
     play = figure.layout.updatemenus[0].buttons[0].args[1]
     assert play["transition"]["duration"] == 0

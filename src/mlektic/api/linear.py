@@ -10,6 +10,7 @@ from ..mathematics import attach_math_contract, build_linear_math_contract
 from ..services.linear_history import fit_history
 from ..visualization.design import apply_visual_system, default_theme, resolve_visual_spec
 from ..visualization.feature_terms import fold_constant_features, transformed_feature_space
+from ..visualization.linear.descent import build_descent_figure, descent_objective, simulate_descent
 from ..visualization.linear.prediction import explain_lr_prediction
 from ..visualization.linear.router import build_lr_figure
 from ..visualization.theme import (
@@ -20,6 +21,7 @@ from ..visualization.theme import (
     configure_animation,
 )
 from ..visualization.titles import linear_title
+from ._lesson import check_count, finish_lesson
 
 
 def visualize_lr(
@@ -292,4 +294,150 @@ def visualize_lr(
     return attach_highlight(fig, theme=theme)
 
 
-__all__ = ["visualize_lr", "fit_history", "build_lr_figure", "explain_lr_prediction"]
+def visualize_lr_descent(
+    trained_estimator,
+    X,
+    y,
+    *,
+    learning_rate=None,
+    steps=100,
+    batch_size=None,
+    start=(0.0, 0.0),
+    scale_features=False,
+    random_state=0,
+    max_frames=60,
+    dec=4,
+    frame_duration=80,
+    transition_duration=None,
+    title=None,
+    theme=None,
+    format="dashboard",
+    density=None,
+    size="default",
+    width=None,
+    height=None,
+    responsive=False,
+    fit_width=True,
+    reduced_motion=False,
+):
+    """Animate simulated gradient descent on a one-input linear model's objective.
+
+    ``LinearRegression`` and ``Ridge`` solve their objective in closed form,
+    so they have no learning trajectory to replay. This lesson runs gradient
+    descent on the same objective, the mean squared error plus, for ``Ridge``,
+    ``(alpha/n)·θ₁²`` (scikit-learn's ``Ridge`` minimises ``n`` times this,
+    with the same minimiser), and shows the line moving through the data next
+    to the path of ``θ = (θ₀, θ₁)`` over the level curves of ``J``. The run is
+    labelled as simulated; it ends at the estimator's own solution ``θ*``,
+    which is drawn as a star.
+
+    Args:
+        trained_estimator: Fitted ``LinearRegression``, ``Ridge``, or
+            ``RidgeCV`` with one input and ``fit_intercept=True``.
+        X: Input matrix with one column (or a 1D array).
+        y: Targets.
+        learning_rate: Step size ``η``. ``None`` uses ``1/L``, where ``L`` is
+            the largest eigenvalue of the Hessian of ``J``: the largest step
+            that never overshoots along the steepest direction. Steps above
+            ``2/L`` diverge, and the run stops and says so.
+        steps: Number of updates.
+        batch_size: Rows per update; ``None`` uses every row (batch gradient
+            descent). Smaller batches give stochastic, noisy paths.
+        start: Initial ``(θ₀, θ₁)``.
+        scale_features: Run on the standardised input ``z = (x − x̄)/s``; the
+            level curves become closer to circles and descent converges in far
+            fewer steps. The data panel keeps the original units.
+        random_state: Seed for the mini-batch order.
+        max_frames: Most iterations shown (evenly spaced, first and last kept).
+        dec: Decimal places in the state equation.
+        frame_duration: Display time per frame in milliseconds.
+        transition_duration: Visual interpolation between frames, or ``None``.
+        title: Optional figure title.
+        theme: Theme or skin name; ``None`` uses the default theme.
+        format: ``"dashboard"``, ``"compact"``, or ``"report"``.
+        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        size: Canvas preset, as in :func:`visualize_lr`.
+        width: Explicit width in pixels, overriding ``size``.
+        height: Explicit height in pixels, overriding ``size``.
+        responsive: Let Plotly resize the figure with its container.
+        fit_width: Scale the figure down, never up, in a narrower container.
+        reduced_motion: Show the final state without animation controls.
+    """
+    alpha, name = descent_objective(trained_estimator)
+    X_array = np.asarray(X, dtype=float)
+    if X_array.ndim == 2:
+        if X_array.shape[1] != 1:
+            raise ValueError("visualize_lr_descent draws the (θ₀, θ₁) plane, so X must have exactly one column.")
+        x = X_array[:, 0]
+    elif X_array.ndim == 1:
+        x = X_array
+    else:
+        raise ValueError("X must be a 1D array or a matrix with one column.")
+    y_array = np.asarray(y, dtype=float).ravel()
+    if y_array.size != x.size:
+        raise ValueError("X and y must have the same number of rows.")
+    check_count("steps", steps)
+    check_count("max_frames", max_frames, minimum=2, allow_none=True)
+    check_count("batch_size", batch_size, allow_none=True)
+    if not isinstance(dec, int) or isinstance(dec, bool) or dec < 0:
+        raise ValueError("dec must be a non-negative integer.")
+    if learning_rate is not None and (
+        not isinstance(learning_rate, Real) or isinstance(learning_rate, bool) or learning_rate <= 0
+    ):
+        raise ValueError("learning_rate must be a positive number or None.")
+    if not isinstance(scale_features, bool):
+        raise TypeError("scale_features must be a boolean value.")
+    start_array = np.asarray(start, dtype=float).ravel()
+    if start_array.size != 2 or not np.all(np.isfinite(start_array)):
+        raise ValueError("start must be two finite numbers (θ₀, θ₁).")
+
+    run = simulate_descent(
+        x,
+        y_array,
+        alpha=alpha,
+        learning_rate=learning_rate,
+        steps=steps,
+        batch_size=batch_size,
+        start=(float(start_array[0]), float(start_array[1])),
+        random_state=random_state,
+        scale_features=scale_features,
+    )
+    fig = build_descent_figure(
+        run,
+        x,
+        y_array,
+        alpha=alpha,
+        estimator_name=name,
+        title=title if title is not None else "Gradient descent on the squared error",
+        dec=dec,
+        frame_duration=int(frame_duration),
+        max_frames=max_frames,
+        theme=default_theme(theme),
+    )
+    # The estimator's own coefficients, in the coordinates the run used.
+    fitted = np.array([float(np.ravel(trained_estimator.intercept_)[0]), float(np.ravel(trained_estimator.coef_)[0])])
+    if scale_features:
+        mean, std = run.scale
+        fitted = np.array([fitted[0] + fitted[1] * mean, fitted[1] * std])
+    meta = dict(fig.layout.meta)
+    meta["mlektic_descent"]["estimator_solution"] = fitted.tolist()
+    meta["mlektic_descent"]["estimator_matches_optimum"] = bool(np.allclose(fitted, run.optimum, rtol=1e-6, atol=1e-8))
+    fig.update_layout(meta=meta)
+    return finish_lesson(
+        fig,
+        family="linear",
+        theme=theme,
+        format=format,
+        density=density,
+        size=size,
+        width=width,
+        height=height,
+        responsive=responsive,
+        fit_width=fit_width,
+        reduced_motion=reduced_motion,
+        frame_duration=frame_duration,
+        transition_duration=transition_duration,
+    )
+
+
+__all__ = ["visualize_lr", "visualize_lr_descent", "fit_history", "build_lr_figure", "explain_lr_prediction"]

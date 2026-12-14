@@ -3,6 +3,7 @@
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _distribution_version
 
+from .api.linear import visualize_lr_descent
 from .api.neural import (
     TorchTrainingRecorder,
     build_nn_math_report,
@@ -64,6 +65,7 @@ __all__ = [
     "build_plane_lr_figure",
     "build_multivar_lr_figure",
     "visualize_lr",
+    "visualize_lr_descent",
     "explain_lr_prediction",
     "build_logistic_figure",
     "fit_history_logistic",

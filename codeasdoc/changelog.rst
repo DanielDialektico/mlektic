@@ -27,6 +27,10 @@ off with one argument:
 Added
 -----
 
+- ``visualize_lr_descent``: simulated gradient descent on a one-input linear
+  model's objective, with the line in the data and the path of
+  :math:`(\theta_0,\theta_1)` over the level curves of :math:`J`, ending at the
+  estimator's own minimiser (see :doc:`linear_lesson`);
 - ``visualize_lr(show_diagnostics=True)``: for three or more inputs, animated
   coefficient bars, predicted-vs-observed, and residual panels below the
   equation, drawn from a new ``prediction_sample`` in linear histories (see

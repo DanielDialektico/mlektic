@@ -76,6 +76,16 @@ fig = visualize_lr(closed_form_model, X, y, steps=30)
 
 This path is a synthetic interpolation from a documented baseline to the fitted model. The slider uses interpolation progress rather than “training step.”
 
+To see how such a model *could* learn, `visualize_lr_descent` runs real gradient descent on the same objective (one input; `LinearRegression`, `Ridge`, or `RidgeCV`). It shows the line moving through the data next to the path of `θ = (θ₀, θ₁)` over the level curves of `J`. The run is labelled as simulated and ends at the estimator's own solution `θ*`, drawn as a star:
+
+```python
+from mlektic import visualize_lr_descent
+
+visualize_lr_descent(closed_form_model, X, y)                       # η = 1/L, every row per step
+visualize_lr_descent(closed_form_model, X, y, scale_features=True)  # circular level curves
+visualize_lr_descent(closed_form_model, X, y, batch_size=8)         # stochastic mini-batches
+```
+
 ## Logistic regression quickstart
 
 ```python

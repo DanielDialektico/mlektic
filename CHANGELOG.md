@@ -34,6 +34,16 @@ back off with one argument.
   three or more inputs; `show_diagnostics=False` leaves it out.
 
 ### Added
+- `visualize_lr_descent` runs real gradient descent on the objective of a
+  one-input `LinearRegression`, `Ridge`, or `RidgeCV` (the mean squared error,
+  plus `(alpha/n)·θ₁²` for ridge) and animates the line in the data next to the
+  path of `θ = (θ₀, θ₁)` over the level curves of `J`, with the exact minimiser
+  `θ*` (the estimator's own solution) as a star. The step size defaults to
+  `1/L` (largest Hessian eigenvalue); `scale_features=True` runs on the
+  standardised input, where the level curves are circles; `batch_size` gives
+  stochastic mini-batches; a step above `2/L` diverges and the figure says so.
+  It is labelled as a simulation; `layout.meta["mlektic_descent"]` records the
+  run (`mlektic.visualization.linear.descent`).
 - ``visualize_lr(show_diagnostics=True)`` adds, for three or more inputs, a
   band of three animated panels below the equation and loss: the coefficients
   as bars (the ten largest ``|θ_j|`` beyond ten inputs), predicted against
