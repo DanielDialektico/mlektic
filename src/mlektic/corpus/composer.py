@@ -91,7 +91,18 @@ def _topological_children(children: Sequence[MathBlock], graph: MathGraph) -> Li
 
 
 def compose_block_math(block: MathBlock, graph: MathGraph) -> MathSpec:
-    """Synthesize a multi-granularity ``MathSpec`` for a composite block from its children."""
+    """Synthesize a multi-granularity ``MathSpec`` for a composite block from its children.
+
+    Args:
+        block: Target composite :class:`MathBlock` whose child sub-blocks are
+            topologically ordered to assemble composed forward and backward
+            equations.
+        graph: Parent :class:`MathGraph` containing child blocks and edges.
+
+    Returns:
+        Composed :class:`MathSpec` with ``domain_map``, ``symbolic``,
+        ``instantiated``, Jacobian chain ``backward``, and symbol ``glossary``.
+    """
     children = _topological_children(graph.children_of(block.id), graph)
     if not children:
         if block.math is not None:
@@ -208,7 +219,21 @@ def build_global_math(
     optimizer: Any | None = None,
     scheduler: Any | None = None,
 ) -> GlobalMathSummary:
-    """Build top-level mathematical summary and parameter inventory from *graph*."""
+    """Build top-level mathematical summary and parameter inventory from *graph*.
+
+    Args:
+        graph: Captured :class:`MathGraph` of the model or PyTorch callable.
+        loss_fn: Optional PyTorch loss module/callable used if no explicit loss
+            block exists inside *graph*.
+        optimizer: Optional PyTorch optimizer instance used to document parameter
+            update rules.
+        scheduler: Optional PyTorch LR scheduler instance used to document
+            learning-rate schedule equations.
+
+    Returns:
+        Immutable :class:`GlobalMathSummary` aggregating end-to-end formulas,
+        parameter counts, and deduplicated tensor inventory.
+    """
     mapping = graph.block_map()
     root = mapping.get(graph.root_id)
     if root is not None and root.math is not None:

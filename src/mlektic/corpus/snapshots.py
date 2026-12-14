@@ -28,7 +28,13 @@ from .ir import (
 
 @dataclass(frozen=True)
 class SnapshotConfig:
-    """Memory and formatting limits for captured tensor snapshots."""
+    """Memory and formatting limits for captured tensor snapshots.
+
+    Controls bounded preview element thresholds (``max_preview_elements``),
+    2D matrix slice sizes (``max_matrix_dim``), equal-width ``histogram_bins``,
+    and toggle flags ``capture_parameters``, ``capture_gradients``,
+    ``capture_activations``, and ``capture_optimizer_state``.
+    """
 
     max_preview_elements: int = 64
     max_matrix_dim: int = 8
@@ -202,7 +208,21 @@ class MathObserver:
         config: SnapshotConfig | None = None,
         title: str | None = None,
     ) -> None:
-        """Initialize an observer around a ``torch.nn.Module`` or PyTorch callable."""
+        """Initialize an observer around a ``torch.nn.Module`` or PyTorch callable.
+
+        Args:
+            subject: PyTorch ``nn.Module`` or callable function to observe.
+            loss_fn: Optional PyTorch loss module/callable included in the graph
+                and evaluated during :meth:`snapshot` when ``targets`` are passed.
+            optimizer: Optional PyTorch optimizer linked as an optimization block.
+            scheduler: Optional PyTorch LR scheduler linked to the optimizer.
+            depth: Initial hierarchy expansion specification passed to
+                ``normalize_depth_policy``.
+            backend: Graph capture backend (``"auto"``, ``"fx"``, or
+                ``"dispatch"``).
+            config: Optional :class:`SnapshotConfig` bounding previews/histograms.
+            title: Optional document heading shown in HTML/LaTeX/Markdown exports.
+        """
         _require_torch()
         self.subject = subject
         self.loss_fn = loss_fn
@@ -255,7 +275,30 @@ class MathObserver:
         capture_grads: bool = False,
         run_forward: bool = True,
     ) -> MathSnapshot:
-        """Capture a point-in-time mathematical photograph without mutating model state."""
+        """Capture a point-in-time mathematical photograph without mutating model state.
+
+        Args:
+            tag: Human-readable identifier (e.g., ``"init"``, ``"step_100"``,
+                ``"val_best"``).
+            stage: Lifecycle stage label such as ``"init"``, ``"train"``,
+                ``"val"``, or ``"test"``.
+            step: Optional integer optimization step.
+            epoch: Optional integer epoch index.
+            inputs: Example/batch positional input(s) evaluated under ``torch.no_grad``
+                to record live activations on every traced block.
+            input_kwargs: Optional keyword inputs passed alongside ``inputs``.
+            targets: Optional ground-truth targets used to evaluate ``loss_fn``
+                and populate the loss node snapshot.
+            loss: Optional explicit scalar loss override if already computed.
+            metrics: Optional dictionary of scalar evaluation metrics.
+            capture_grads: Whether to record non-``None`` parameter gradients
+                attached at the moment of capture.
+            run_forward: Set ``False`` to record only parameter/gradient/loss
+                state without running an extra forward observation pass.
+
+        Returns:
+            Newly captured :class:`MathSnapshot` appended to the observer.
+        """
         torch = _require_torch()
         from torch.overrides import TorchFunctionMode
 
@@ -553,7 +596,16 @@ class MathObserver:
         return snap
 
     def to_document(self, *, title: str | None = None, theme: str = "davinci") -> MathCorpusDocument:
-        """Assemble the immutable ``MathCorpusDocument`` from captured graph and snapshots."""
+        """Assemble the immutable ``MathCorpusDocument`` from captured graph and snapshots.
+
+        Args:
+            title: Optional title overriding the observer default.
+            theme: Default Mlektic design skin for HTML rendering (defaults to
+                ``"davinci"``).
+
+        Returns:
+            Complete :class:`MathCorpusDocument` ready for export or serialization.
+        """
         graph = self.graph
         initial_expanded = self.depth_policy.initial_expanded_ids(graph)
         global_math = build_global_math(
@@ -646,7 +698,31 @@ def capture_snapshot(
     title: str | None = None,
     theme: str = "davinci",
 ) -> MathCorpusDocument:
-    """Capture a one-shot mathematical corpus document with a single snapshot."""
+    """Capture a one-shot mathematical corpus document with a single snapshot.
+
+    Args:
+        subject: PyTorch ``nn.Module`` or callable to inspect.
+        inputs: Example positional input(s) for graph tracing and live forward
+            observation.
+        tag: Snapshot label stored in the resulting :class:`SnapshotBook`.
+        stage: Lifecycle stage label (e.g., ``"init"``, ``"train"``, ``"eval"``).
+        step: Optional training step index.
+        epoch: Optional training epoch index.
+        input_kwargs: Optional keyword inputs for ``subject``.
+        targets: Optional ground-truth targets for ``loss_fn`` evaluation.
+        loss_fn: Optional PyTorch loss module/callable.
+        optimizer: Optional PyTorch optimizer.
+        scheduler: Optional PyTorch LR scheduler.
+        depth: Initial expansion granularity (:class:`DepthPolicy`, ``int``,
+            ``"all"``, or ``"leaves"``).
+        backend: Tracing backend (``"auto"``, ``"fx"``, or ``"dispatch"``).
+        config: Optional :class:`SnapshotConfig` bounding previews/histograms.
+        title: Optional document heading.
+        theme: Default Mlektic skin name (defaults to ``"davinci"``).
+
+    Returns:
+        :class:`MathCorpusDocument` containing the graph and captured snapshot.
+    """
     observer = MathObserver(
         subject,
         loss_fn=loss_fn,
@@ -688,7 +764,30 @@ def build_math_corpus(
     title: str | None = None,
     theme: str = "davinci",
 ) -> MathCorpusDocument:
-    """Build a complete ``MathCorpusDocument`` for any PyTorch model or function."""
+    """Build a complete ``MathCorpusDocument`` for any PyTorch model or function.
+
+    Args:
+        subject: PyTorch ``nn.Module`` or callable to analyze.
+        inputs: Example positional input(s) for tracing and shape propagation.
+        input_kwargs: Optional keyword inputs for ``subject``.
+        depth: Hierarchy depth policy (:class:`DepthPolicy`, ``int``, ``"all"``,
+            or ``"leaves"``).
+        backend: Tracing backend (``"auto"``, ``"fx"``, or ``"dispatch"``).
+        loss_fn: Optional loss module/callable appended as an objective node.
+        targets: Optional target tensor/batch paired with ``loss_fn``.
+        optimizer: Optional optimizer appended as an optimization rule node.
+        scheduler: Optional LR scheduler attached to the optimizer node.
+        include_snapshot: If ``True``, executes a forward observation pass to
+            attach numerical tensor statistics, histograms, and previews.
+        snapshot_tag: Label for the snapshot when ``include_snapshot=True``.
+        snapshot_stage: Stage string for the snapshot when ``include_snapshot=True``.
+        config: Optional :class:`SnapshotConfig`.
+        title: Optional document title.
+        theme: Default Mlektic skin name (defaults to ``"davinci"``).
+
+    Returns:
+        Complete :class:`MathCorpusDocument`.
+    """
     if include_snapshot:
         return capture_snapshot(
             subject,
@@ -742,7 +841,31 @@ def snapshots_from_recorder(
     title: str | None = None,
     theme: str = "davinci",
 ) -> MathCorpusDocument:
-    """Convert a ``TorchTrainingRecorder`` history payload into a multi-snapshot ``MathCorpusDocument``."""
+    """Convert a ``TorchTrainingRecorder`` history payload into a multi-snapshot ``MathCorpusDocument``.
+
+    Temporarily replays recorded parameter, buffer, and gradient tensors onto
+    *model* under ``torch.no_grad`` to capture live activations at up to 5
+    evenly spaced steps (or custom *steps*), then restores original weights.
+
+    Args:
+        model: ``torch.nn.Module`` matching the parameter names in *history*.
+        input_sample: Representative input batch evaluated at each selected step.
+        history: Dictionary emitted by Mlektic's ``TorchTrainingRecorder`` with
+            ``steps``, ``parameters``, optional ``gradients`` / ``buffers``,
+            ``loss``, and ``metrics``.
+        steps: Optional explicit step values or frame indices to include.
+        depth: Initial expansion granularity for the HTML viewer.
+        config: Optional :class:`SnapshotConfig`.
+        title: Optional corpus report title.
+        theme: Default Mlektic skin name (defaults to ``"davinci"``).
+
+    Returns:
+        Multi-snapshot :class:`MathCorpusDocument` preserving exact parameter
+        and gradient history without altering *model* upon return.
+
+    Raises:
+        ValueError: If *history* has no recorded steps or none of *steps* match.
+    """
     torch = _require_torch()
     recorded_steps = [int(s) for s in history.get("steps", [])]
     if not recorded_steps:

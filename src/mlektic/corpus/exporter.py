@@ -61,7 +61,17 @@ def export_corpus_html(
     *,
     theme: str | None = None,
 ) -> Path:
-    """Write the interactive mathematical corpus HTML report to *path* and return its resolved path."""
+    """Write the interactive mathematical corpus HTML report to *path* and return its resolved path.
+
+    Args:
+        doc: The :class:`MathCorpusDocument` to export.
+        path: Output HTML file path. Parent directories are created automatically.
+        theme: Optional Mlektic skin override (for example ``"davinci"``,
+            ``"blueprint"``, or ``"chalkboard"``).
+
+    Returns:
+        Resolved :class:`pathlib.Path` pointing to the written HTML file.
+    """
     destination = Path(path).expanduser().resolve()
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(render_corpus_html(doc, theme=theme), encoding="utf-8")
@@ -69,7 +79,18 @@ def export_corpus_html(
 
 
 def display_corpus_html(doc: MathCorpusDocument, *, theme: str | None = None):
-    """Return an ``IPython.display.HTML`` wrapper for Jupyter/Colab notebooks."""
+    """Return an ``IPython.display.HTML`` wrapper for Jupyter/Colab notebooks.
+
+    Args:
+        doc: The :class:`MathCorpusDocument` to display inline.
+        theme: Optional Mlektic skin override.
+
+    Returns:
+        ``IPython.display.HTML`` object containing the self-contained viewer.
+
+    Raises:
+        ImportError: If ``IPython`` is not installed in the active environment.
+    """
     try:
         from IPython.display import HTML
     except ImportError as exc:
@@ -90,7 +111,20 @@ def export_corpus_latex(
     expanded_ids: Iterable[str] | None = None,
     snapshot_id: str | None = None,
 ) -> str | Path:
-    """Render the visible mathematical corpus to LaTeX (and optionally write to *path*)."""
+    """Render the visible mathematical corpus to LaTeX (and optionally write to *path*).
+
+    Args:
+        doc: Source :class:`MathCorpusDocument`.
+        path: Optional file path. When ``None``, returns the LaTeX source text.
+        expanded_ids: Optional explicit set of expanded container IDs defining
+            which granularity slice to serialize.
+        snapshot_id: Optional snapshot ID or tag whose literal numeric
+            substitutions are appended after block equations.
+
+    Returns:
+        Rendered LaTeX string if *path* is ``None``, otherwise the resolved
+        output :class:`pathlib.Path`.
+    """
     visible_blocks = _resolve_visible_blocks(doc, expanded_ids)
     snap = (
         doc.snapshots.get(snapshot_id)
@@ -139,7 +173,20 @@ def export_corpus_markdown(
     expanded_ids: Iterable[str] | None = None,
     snapshot_id: str | None = None,
 ) -> str | Path:
-    """Render the visible mathematical corpus to Markdown (and optionally write to *path*)."""
+    """Render the visible mathematical corpus to Markdown (and optionally write to *path*).
+
+    Args:
+        doc: Source :class:`MathCorpusDocument`.
+        path: Optional file path. When ``None``, returns the Markdown text.
+        expanded_ids: Optional explicit set of expanded container IDs defining
+            which granularity slice to include.
+        snapshot_id: Optional snapshot ID or tag whose literal numeric
+            substitutions are appended per block.
+
+    Returns:
+        Rendered Markdown string if *path* is ``None``, otherwise the resolved
+        output :class:`pathlib.Path`.
+    """
     visible_blocks = _resolve_visible_blocks(doc, expanded_ids)
     snap = (
         doc.snapshots.get(snapshot_id)
@@ -192,7 +239,16 @@ def export_corpus_markdown(
 
 
 def export_corpus_json(doc: MathCorpusDocument, path: str | Path | None = None) -> str | Path:
-    """Serialize *doc* to strict JSON (and optionally write to *path*)."""
+    """Serialize *doc* to strict JSON (and optionally write to *path*).
+
+    Args:
+        doc: Source :class:`MathCorpusDocument`.
+        path: Optional file path. When ``None``, returns the JSON string.
+
+    Returns:
+        Pretty-printed JSON string if *path* is ``None``, otherwise the resolved
+        output :class:`pathlib.Path`.
+    """
     content = doc.to_json(indent=2) + "\n"
     if path is None:
         return content

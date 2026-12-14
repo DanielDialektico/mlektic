@@ -366,7 +366,17 @@ class SnapshotBook:
         raise KeyError(f"Snapshot {snapshot_id_or_tag!r} not found.")
 
     def diff(self, id_a: str, id_b: str) -> Dict[str, Any]:
-        """Compare snapshot ``id_a`` (baseline) against ``id_b`` (target)."""
+        """Compare snapshot ``id_a`` (baseline) against ``id_b`` (target).
+
+        Args:
+            id_a: Baseline snapshot ID or tag resolved via :meth:`get`.
+            id_b: Target snapshot ID or tag resolved via :meth:`get`.
+
+        Returns:
+            JSON-safe dictionary containing ``step_delta``, ``loss_delta``, and
+            per-block deltas across parameter L2 norms, output means/L2 norms,
+            and gradient L2 norms.
+        """
         snap_a = self.get(id_a)
         snap_b = self.get(id_b)
 
@@ -503,7 +513,15 @@ class MathCorpusDocument:
         return _json_safe(asdict(self))
 
     def to_json(self, *, indent: int | None = None) -> str:
-        """Serialize the document to strict JSON without NaN/Infinity tokens."""
+        """Serialize the document to strict JSON without NaN/Infinity tokens.
+
+        Args:
+            indent: Optional JSON indentation width for pretty-printed output.
+
+        Returns:
+            UTF-8 strict JSON representation safe for file export or HTML
+            embedding.
+        """
         return json.dumps(self.to_dict(), ensure_ascii=False, allow_nan=False, indent=indent)
 
 

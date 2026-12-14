@@ -17,7 +17,20 @@ def compute_layout(
     x_gap: float = 80.0,
     y_gap: float = 36.0,
 ) -> Dict[str, Dict[str, float]]:
-    """Compute non-overlapping 2D coordinates for a flat or projected block graph."""
+    """Compute non-overlapping 2D coordinates for a flat or projected block graph.
+
+    Args:
+        blocks: Visible sequence of :class:`MathBlock` nodes to arrange.
+        edges: Visible sequence of :class:`MathEdge` connections between blocks.
+        node_width: Fixed pixel width assigned to each laid-out node box.
+        node_height: Fixed pixel height assigned to each laid-out node box.
+        x_gap: Horizontal spacing between topological ranks.
+        y_gap: Vertical spacing between sibling blocks within a rank.
+
+    Returns:
+        Mapping from block ID to coordinate dictionaries containing ``x``,
+        ``y``, ``width``, ``height``, and ``rank``.
+    """
     if not blocks:
         return {}
     block_ids = [block.id for block in blocks]

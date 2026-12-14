@@ -36,7 +36,15 @@ def _format_shape_domain(specs: Sequence[TensorMeta]) -> str:
 
 
 def build_domain_map(inputs: Sequence[TensorMeta], outputs: Sequence[TensorMeta]) -> str:
-    """Construct a domain-to-codomain arrow expression from tensor metadata."""
+    """Construct a domain-to-codomain arrow expression from tensor metadata.
+
+    Args:
+        inputs: Input tensor specifications describing shapes and dtypes.
+        outputs: Output tensor specifications describing shapes and dtypes.
+
+    Returns:
+        LaTeX domain mapping expression suitable for KaTeX rendering.
+    """
     return rf"{_format_shape_domain(inputs)} \longrightarrow {_format_shape_domain(outputs)}"
 
 
@@ -60,7 +68,13 @@ def _clean_hyperparams(values: Mapping[str, Any]) -> Dict[str, Any]:
 
 @dataclass(frozen=True)
 class MathBlockDefinition:
-    """Reusable multi-granularity mathematical definition for a PyTorch construct."""
+    """Reusable multi-granularity mathematical definition for a PyTorch construct.
+
+    Encapsulates semantic ``role``, display ``label``, symbolic template or
+    factory ``symbolic``, optional specialized formula ``instantiated``,
+    gradient propagation rule ``backward``, symbol ``glossary``, truthfulness
+    ``math_status``, and margin ``notes``.
+    """
 
     role: str
     label: str
@@ -1585,7 +1599,29 @@ def register_math_block(
     notes: Tuple[str, ...] = (),
     replace: bool = False,
 ) -> None:
-    """Register a custom multi-granularity mathematical block in ``CORPUS_REGISTRY``."""
+    """Register a custom multi-granularity mathematical block in ``CORPUS_REGISTRY``.
+
+    Args:
+        key: Exact PyTorch class name (for ``kind="module"``, ``"loss"``,
+            ``"optimizer"``, or ``"scheduler"``) or function/method name (for
+            ``kind="operation"``).
+        role: Semantic role assigned in the viewer and layout.
+        label: Human-readable mathematical title shown on the block.
+        symbolic: LaTeX formula string or callable ``(subject, ctx) -> str``.
+        instantiated: Optional concrete LaTeX string/factory substituting
+            hyperparameters or tensor dimensions.
+        backward: Optional backward Jacobian/gradient rule string/factory.
+        glossary: Optional mapping of TeX symbols to explanations.
+        kind: Registry bucket: ``"module"``, ``"operation"``, ``"loss"``,
+            ``"optimizer"``, or ``"scheduler"``.
+        math_status: Truthfulness tag (e.g. ``"specialized"`` or ``"exact"``).
+        notes: Optional tuple of margin annotations rendered in the Inspector.
+        replace: Set ``True`` to overwrite an existing built-in definition.
+
+    Raises:
+        ValueError: If *kind* is invalid or *key* already exists with
+            ``replace=False``.
+    """
     definition = MathBlockDefinition(
         role=role,
         label=label,

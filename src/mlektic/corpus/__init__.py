@@ -1,4 +1,20 @@
-"""Hierarchical PyTorch mathematical corpus capture, snapshots, and HTML viewer."""
+"""Hierarchical PyTorch mathematical corpus capture, snapshots, and HTML viewer.
+
+``mlektic.corpus`` turns any ``torch.nn.Module`` or pure PyTorch function
+(together with optional loss function, optimizer, and LR scheduler) into a
+hierarchical intermediate representation (:class:`MathGraph`), multi-granularity
+LaTeX specifications (:class:`MathSpec`), point-in-time training/validation
+photographs (:class:`MathObserver`, :class:`MathSnapshot`), and a standalone
+interactive HTML/KaTeX codex viewer (:func:`export_corpus_html`).
+
+Importing ``mlektic.corpus`` is PyTorch-free; ``torch`` is only imported lazily
+when tracing graphs or capturing numerical snapshots.
+
+Example:
+    >>> from mlektic.corpus import build_math_corpus, export_corpus_html
+    >>> doc = build_math_corpus(model, x_sample, loss_fn=criterion, optimizer=opt)
+    >>> export_corpus_html(doc, "model_corpus.html")
+"""
 
 from __future__ import annotations
 

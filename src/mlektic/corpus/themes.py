@@ -46,7 +46,20 @@ def available_corpus_themes() -> Tuple[str, ...]:
 
 
 def resolve_corpus_theme(theme: str | None) -> str:
-    """Normalize and validate a requested skin name, defaulting to ``'davinci'``."""
+    """Normalize and validate a requested skin name, defaulting to ``'davinci'``.
+
+    Args:
+        theme: Mlektic skin identifier (for example ``"davinci"``, ``"editorial"``,
+            ``"blueprint"``, or ``"chalkboard"``), an alias (``"dark"``,
+            ``"light"``, ``"da_vinci"``), or ``None`` for the default theme.
+
+    Returns:
+        Canonical validated theme key registered in Mlektic skins.
+
+    Raises:
+        TypeError: If *theme* is neither a ``str`` nor ``None``.
+        ValueError: If *theme* does not resolve to a supported Mlektic skin.
+    """
     if theme is None:
         return DEFAULT_CORPUS_THEME
     if not isinstance(theme, str):
