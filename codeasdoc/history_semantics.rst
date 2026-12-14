@@ -116,6 +116,12 @@ uses retained source coordinates rather than renumbering them ``0..N-1``.
 ``state_origins`` prevents the exact fitted endpoint from being described as a
 replay update; the corresponding slider label is ``fitted``.
 
+A linear history also carries ``prediction_sample``: ``indices`` (at most 400
+evenly spaced rows of ``X``, in order), their ``y_true``, and ``y_pred`` with
+one row per displayed state. The predictions use the displayed coefficients in
+their own feature space, exactly as the metrics do, so the last row equals the
+estimator's ``predict``. ``visualize_lr(show_diagnostics=True)`` draws them.
+
 Loss contract
 =============
 

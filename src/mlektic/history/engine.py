@@ -16,6 +16,28 @@ from .sampling import decimate_history
 from .strategy_interp import InterpolationCapture
 from .strategy_iterative import IterativeCapture
 
+PREDICTION_SAMPLE_POINTS = 400
+
+
+def _prediction_sample(X_eval, y, w_hist, b_hist, limit=PREDICTION_SAMPLE_POINTS) -> dict:
+    """Predictions of every displayed state for an evenly spaced subset of rows.
+
+    The rows keep their order in ``X`` (``indices``), so the subset is
+    deterministic; ``y_pred`` has shape ``(states, len(indices))`` and is
+    evaluated with the displayed coefficients in their own feature space,
+    exactly as the metrics are.
+    """
+    n = int(np.asarray(y).shape[0])
+    indices = np.unique(np.linspace(0, n - 1, min(n, limit)).round().astype(int))
+    w = np.asarray(w_hist, dtype=float)
+    b = np.asarray(b_hist, dtype=float).ravel()
+    y_pred = np.asarray(X_eval, dtype=float)[indices] @ w.T + b
+    return {
+        "indices": indices,
+        "y_true": np.asarray(y, dtype=float).ravel()[indices],
+        "y_pred": y_pred.T,
+    }
+
 
 class HistoryEngine:
     """Engine that orchestrates history capture."""
@@ -37,6 +59,7 @@ class HistoryEngine:
 
         w_hist = data.get("w_hist")
         b_hist = data.get("b_hist")
+        X_eval = None
         if w_hist is not None and b_hist is not None:
             X_eval = self._resolve_eval_X(X, data, config)
             y_pred_hist = X_eval @ w_hist.T + b_hist
@@ -46,7 +69,26 @@ class HistoryEngine:
         data = self._decimate(data, config)
         self._apply_smoothing(data, config)
         self._finalize_metadata(data)
+        sample = self._linear_prediction_sample(X, y, data, X_eval)
+        if sample is not None:
+            data["prediction_sample"] = sample
         return data
+
+    def _linear_prediction_sample(self, X, y, data: dict, X_eval) -> dict | None:
+        """Sampled predictions of the displayed states, in the coefficients' own space.
+
+        A model linear in transformed features (for example polynomial) has no
+        raw-space coefficients; its equation coefficients act on ``u = φ(X)``.
+        """
+        if X_eval is not None and data.get("w_hist") is not None:
+            return _prediction_sample(X_eval, y, data["w_hist"], data["b_hist"])
+        weights, bias = data.get("equation_w_hist"), data.get("equation_b_hist")
+        if weights is None or bias is None:
+            return None
+        U = np.asarray(self.adapter.transform_X(np.asarray(X, dtype=float)), dtype=float)
+        if U.ndim != 2 or U.shape[1] != np.asarray(weights).shape[1]:
+            return None
+        return _prediction_sample(U, y, weights, bias)
 
     def capture_logistic(self, X, y, config) -> dict:
         """Capture logistic regression history."""

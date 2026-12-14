@@ -122,6 +122,8 @@ academic_logistic = visualize_logistic(
 )
 ```
 
+With three or more inputs, `visualize_lr(..., show_diagnostics=True)` adds animated coefficient bars, predicted-vs-observed, and residual panels below the equation.
+
 With one input, academic and complete detail (or a threshold other than 0.5) also mark the decision point `x*`, where the probability curve crosses the threshold, and move it with the curve.
 
 The added panel is explicitly a **fitted-model derivation**. It stays fixed while the existing animation shows its replayed or interpolated states, preserving fluid hybrid motion. In one-dimensional linear regression, every detail level uses the same evolving LaTeX fitted equation in a reserved band above the axes; metric cards remain in their side column and the equation never covers the data. The machine-readable calculation is available in every detail level:

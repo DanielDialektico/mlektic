@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- ``visualize_lr(show_diagnostics=True)`` adds, for three or more inputs, a
+  band of three animated panels below the equation and loss: the coefficients
+  as bars (the ten largest ``|θ_j|`` beyond ten inputs), predicted against
+  observed values with the identity line, and residuals against predictions.
+  The composition above keeps its size. Linear histories carry a
+  ``prediction_sample`` (up to 400 evenly spaced rows, every displayed state)
+  evaluated in the coefficients' own space, so the fitted state equals
+  ``predict``; ``layout.meta["mlektic_diagnostics"]`` records what is drawn.
+  The default figure is unchanged.
 - One-input binary ``visualize_logistic`` figures mark the decision point
   ``x*`` where the probability curve crosses the threshold: a dotted vertical
   line, a dot at ``(x*, τ)``, and a plain-text ``x* = value`` label that move

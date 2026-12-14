@@ -25,6 +25,30 @@ one prediction from the exact fitted model and reports empirical MSE, MAE, and
        sample_index=12,
    )
 
+Three or more inputs
+====================
+
+With ``d > 2`` there is no surface to draw, so the classic figure shows the
+evolving equation and the loss. ``show_diagnostics=True`` adds a band of three
+panels below them, animated with the same states:
+
+- the coefficients :math:`\theta_j` as bars, in the units of the displayed
+  coefficients (original, scaled, or transformed features); with more than ten
+  inputs, the ten largest :math:`|\theta_j|` of the last state;
+- the predicted :math:`\hat y_i` against the observed :math:`y_i`, with the
+  identity line :math:`\hat y=y`;
+- the residuals :math:`y_i-\hat y_i` against :math:`\hat y_i`, around zero.
+
+.. code-block:: python
+
+   visualize_lr(model, X, y, show_diagnostics=True)
+
+The predictions come from the history's ``prediction_sample`` and match the
+estimator's ``predict`` at the fitted state. Above 400 rows the panels draw 400
+evenly spaced rows, and their titles say so; metrics and loss still use every
+row. ``fig.layout.meta["mlektic_diagnostics"]`` records the drawn coefficients
+and the sample size.
+
 What is exact?
 ==============
 
@@ -40,4 +64,5 @@ correctly reported in transformed-feature space; linearity refers to the
 coefficients, not necessarily to a straight raw-space curve.
 
 Inspect ``LEARN-LINEAR-PLANE`` and ``LEARN-LINEAR-POLY`` in
-``notebooks/learn/learn_01_linear_regression.ipynb``.
+``notebooks/learn/learn_01_linear_regression.ipynb``, and ``LR-ND-DIAGNOSTICS``
+in ``notebooks/qa/qa_01_linear.ipynb``.

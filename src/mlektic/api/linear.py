@@ -30,6 +30,7 @@ def visualize_lr(
     steps=60,
     mode="auto",
     show_loss=True,
+    show_diagnostics=False,
     title=None,
     show_history_context=True,
     smooth="ema",
@@ -81,6 +82,11 @@ def visualize_lr(
             reconstructed intermediate states plus an exact fitted endpoint,
             while ``"final_interp"`` requests synthetic interpolation.
         show_loss (bool, optional): Whether to display the loss curve alongside the main plot. Defaults to True.
+        show_diagnostics (bool, optional): With three or more inputs, add a band
+            of three animated panels below the equation: the coefficients as
+            bars, predicted against observed values, and residuals against
+            predictions (up to 400 evenly spaced points). Defaults to False,
+            which keeps the classic figure.
         title (str, optional): The title of the plot. Defaults to None.
         show_history_context (bool, optional): Whether to add the provenance and
             N/K subtitle below the title. Defaults to True. Slider labels and
@@ -171,8 +177,13 @@ def visualize_lr(
     detail = visual_spec.density
     X_array = np.asarray(X)
     dimensions = 1 if X_array.ndim == 1 else int(X_array.shape[1])
-    if not all(isinstance(value, bool) for value in (show_loss, strict_loss, show_history_context)):
-        raise TypeError("show_loss, strict_loss, and show_history_context must be boolean values.")
+    flags = (show_loss, strict_loss, show_history_context, show_diagnostics)
+    if not all(isinstance(value, bool) for value in flags):
+        raise TypeError(
+            "show_loss, strict_loss, show_history_context, and show_diagnostics must be boolean values."
+        )
+    if show_diagnostics and dimensions <= 2:
+        raise ValueError("show_diagnostics applies to linear models with three or more inputs.")
     if not isinstance(dec, int) or isinstance(dec, bool) or dec < 0:
         raise ValueError("dec must be a non-negative integer.")
     if not isinstance(frame_duration, Real) or isinstance(frame_duration, bool) or frame_duration < 0:
@@ -260,6 +271,7 @@ def visualize_lr(
         equation_feature_names=equation_names,
         transformed_X=transformed_X,
         theme=theme,
+        show_diagnostics=show_diagnostics,
     )
 
     configure_animation(fig, visual_frame_duration, transition_duration)
