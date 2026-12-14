@@ -108,6 +108,49 @@ def _boundary_points(field: np.ndarray, axis_x: np.ndarray, axis_y: np.ndarray, 
     return array[:: max(1, len(array) // limit)]
 
 
+# The boundary is drawn where the data are: grid points beyond the data's convex
+# hull, grown by this factor about the data mean, are left out, so the curve has
+# no stray fragments in the corners of the grid that no example reaches.
+BOUNDARY_HULL_GROWTH = 1.1
+
+
+def _convex_hull(points: np.ndarray) -> np.ndarray:
+    """Counter-clockwise hull vertices of 2-D points (Andrew's monotone chain)."""
+    unique = np.unique(points, axis=0)
+    if len(unique) < 3:
+        return unique
+
+    def cross(o: np.ndarray, a: np.ndarray, b: np.ndarray) -> float:
+        return float((a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]))
+
+    lower: List[np.ndarray] = []
+    for point in unique:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], point) <= 0:
+            lower.pop()
+        lower.append(point)
+    upper: List[np.ndarray] = []
+    for point in unique[::-1]:
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], point) <= 0:
+            upper.pop()
+        upper.append(point)
+    return np.asarray(lower[:-1] + upper[:-1])
+
+
+def _inside_data_hull(points: np.ndarray, data: np.ndarray, growth: float = BOUNDARY_HULL_GROWTH) -> np.ndarray:
+    """Whether each point lies inside the data's convex hull, grown about the data mean."""
+    if len(points) == 0:
+        return np.ones(0, dtype=bool)
+    center = data.mean(axis=0)
+    hull = _convex_hull(center + (data - center) * growth)
+    if len(hull) < 3:  # collinear data: no area to restrict to
+        return np.ones(len(points), dtype=bool)
+    edges = np.roll(hull, -1, axis=0) - hull
+    offsets = points[:, None, :] - hull[None, :, :]
+    # Inside a counter-clockwise polygon: on the left of (or on) every edge.
+    sides = edges[None, :, 0] * offsets[:, :, 1] - edges[None, :, 1] * offsets[:, :, 0]
+    return np.all(sides >= -1e-12, axis=1)
+
+
 def build_nn_representation_figure(
     model: Any,
     inputs: Any,
@@ -192,6 +235,7 @@ def build_nn_representation_figure(
         gx, gy = np.meshgrid(fx, fy)
         dense = forward_states(model, chain, lift(np.c_[gx.ravel(), gy.ravel()]), parameters, buffers)
         boundary = _boundary_points(dense["output"][:, 0].reshape(fine, fine), fx, fy, level, 320)
+        boundary = boundary[_inside_data_hull(boundary, data[:, [first, second]])] if boundary.size else boundary
         if boundary.size:
             sets["boundary"] = boundary
 
@@ -237,9 +281,11 @@ def build_nn_representation_figure(
                 basis, note = _orthonormal_readout(weight, cloud)
             elif cloud.shape[1] <= 2:
                 basis, note = np.eye(cloud.shape[1], 2), "exact coordinates"
+                stage["isometric"] = True
             else:
                 basis, share = _principal_axes(cloud)
                 exact_plane = layer_index == 1 and kind == "z"
+                stage["isometric"] = exact_plane
                 note = (
                     "isometric view of the affine image of the plane"
                     if exact_plane
@@ -263,7 +309,10 @@ def build_nn_representation_figure(
         coordinates.append(projected)
         descriptions.append(note)
 
-    # Uniform rescale of each stage into [-1, 1]² (output stage: its own axes).
+    # Each stage is rescaled into [-1, 1]². Planes (the input, exact coordinates,
+    # the isometric image of the plane) keep one factor for both axes; projections
+    # onto a readout direction or principal axes scale each axis on its own, so a
+    # cloud much longer along one axis no longer collapses into a thin strip.
     normalized: List[Dict[str, np.ndarray]] = []
     separators: List[float | None] = []
     readout_norm = float(np.linalg.norm(weight[0])) if readout.out_features == 1 else 0.0
@@ -282,12 +331,17 @@ def build_nn_representation_figure(
             normalized.append({k: np.c_[(v[:, 0] - center_u) / scale_u, to_y(v[:, 1])] for k, v in visible.items()})
         else:
             center = visible["data"].mean(axis=0)
-            scale = max(float(np.max(np.abs(stacked - center))), 1e-9) / 0.98
+            reach = np.max(np.abs(stacked - center), axis=0)
+            if stage["key"] == "input" or stage.get("isometric", False):
+                scale = np.full(2, max(float(np.max(reach)), 1e-9) / 0.98)
+            else:
+                scale = np.maximum(reach, 1e-9) / 0.98
+                stage["note"] = descriptions[position] = f"{descriptions[position]}; axes scaled separately"
             normalized.append({k: (v - center) / scale for k, v in visible.items()})
             if stage["key"] == ("a", last_hidden) or (
                 stage["key"] == ("z", last_hidden) and hidden[-1].activation_type == "Identity"
             ):
-                readout_scale = (center[0], scale)
+                readout_scale = (center[0], float(scale[0]))
         separator = None
         if classification and readout_scale is not None and readout.out_features == 1 and position >= 1:
             is_readout = (

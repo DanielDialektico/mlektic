@@ -178,7 +178,7 @@ def _numeric_equation_latex(w_values, b_values, position, dec, feature_names=Non
     return r"$\hat{y}=" + "+".join(terms) + "$"
 
 
-def _metric_card_texts(metrics_hist, position):
+def _metric_card_texts(metrics_hist, position, dec=4):
     """Return compact, auto-sized metric equations for the side rail."""
     if not metrics_hist:
         return []
@@ -186,8 +186,7 @@ def _metric_card_texts(metrics_hist, position):
     for name, values in metrics_hist.items():
         value = float(_interpolate_at(values, position))
         label = str(name).upper().replace("R2", "R\u00b2")
-        precision = 6 if str(name).lower() == "loss" else 4
-        equations.append(f"<b>{label}</b><br>= {value:.{precision}f}")
+        equations.append(f"<b>{label}</b><br>= {value:.{dec}f}")
     return equations
 
 
@@ -315,7 +314,7 @@ def _build_hybrid_figure(
                 x=np.full(metric_count, 0.5),
                 y=metric_y,
                 mode="text",
-                text=_metric_card_texts(metrics_hist, position),
+                text=_metric_card_texts(metrics_hist, position, dec),
                 textposition="middle center",
                 textfont=dict(
                     family=tokens.font_family,
@@ -691,7 +690,7 @@ def build_simple_lr_figure(
                 for i, (name, hist) in enumerate(metrics_hist.items()):
                     val = hist[t]
                     y_pos = 0.95 - (i * 0.18)
-                    fmt = ".6f" if name.lower() == "loss" else ".4f"
+                    fmt = f".{dec}f"
                     ann.append(dict(
                         x=0.98, y=y_pos, xref="paper", yref="paper",
                         text=f"<b>{name}</b><br>{val:{fmt}}", showarrow=False,

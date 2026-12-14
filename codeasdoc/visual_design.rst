@@ -196,8 +196,8 @@ Every public Phase 3 figure includes
 - the responsive export configuration;
 - accessibility and scaling-versus-reflow declarations;
 - where each legend was placed (``legend_placement``);
-- the step control: whether **Step** leads Play, and where it went
-  (``step_control``).
+- the step control: where Play, Pause, and **Step** went, and whether heavy
+  frames give **Step** Play's full size (``step_control``).
 
 This entry is merged with the existing history, mathematics, and prediction
 contracts. It is intentionally JSON serializable.

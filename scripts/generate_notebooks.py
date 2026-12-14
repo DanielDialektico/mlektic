@@ -668,8 +668,8 @@ from mlektic import (TorchTrainingRecorder, explain_nn_prediction,
                      visualize_nn_architecture, visualize_nn_blocks,
                      visualize_nn_backpropagation, visualize_nn_graph,
                      visualize_nn_hyperparameters,
-                     visualize_nn_loss_landscape, visualize_nn_training,
-                     visualize_nn_weights)
+                     visualize_nn_loss_landscape, visualize_nn_representation,
+                     visualize_nn_training, visualize_nn_weights)
 from notebooks._support import case_heading, torch_xor_case
 
 torch.manual_seed(17)
@@ -989,6 +989,43 @@ rule and scales the backward paths by genuine recorded layer-gradient norms.
             "NN-BACKPROP-XOR",
             "forward equations, backward chain rule, and globally comparable recorded gradient norms",
             "display(visualize_nn_backpropagation(xor_model,xor_history,input_sample=xor_X[:1],max_frames=None,frame_duration=1100,math_font_scale=1.2,size='wide'))",
+        )
+    )
+    cells.extend(
+        case(
+            "NN-READABLE-GRAPH-SLICE-COMPACT",
+            "graph edges on a symmetric square-root scale with a short header and buttons on the slider row; "
+            "projected representation stages that fill both axes with the boundary kept inside the data; an "
+            "automatic 41-point loss slice; and a compact explanation that fits its width",
+            """\
+rng = np.random.default_rng(3)
+torch.manual_seed(3)
+blob_X = torch.tensor(rng.normal(0, 1, (120, 2)), dtype=torch.float32)
+blob_y = ((blob_X[:, 0] * blob_X[:, 1]) > 0).float().unsqueeze(1)
+blob_model = torch.nn.Sequential(torch.nn.Linear(2, 8), torch.nn.Tanh(), torch.nn.Linear(8, 1))
+blob_loss = torch.nn.BCEWithLogitsLoss()
+blob_optimizer = torch.optim.Adam(blob_model.parameters(), lr=0.03)
+recorder = TorchTrainingRecorder(blob_model, optimizer=blob_optimizer, loss_fn=blob_loss, record_every=5)
+for step in range(200):
+    blob_optimizer.zero_grad()
+    logits = blob_model(blob_X)
+    loss = blob_loss(logits, blob_y)
+    loss.backward()
+    blob_optimizer.step()
+    recorder.record(step=step + 1, loss=loss, predictions=logits, targets=blob_y, task='classification')
+recorder.close()
+blob_history = recorder.to_history()
+graph = visualize_nn_graph(blob_model,blob_X[0],blob_history,max_frames=12,show_loss_panel=True)
+print(graph.layout.meta['mlektic_neural_evolution']['edge_scale'], graph.layout.margin.t)
+display(graph)
+representation = visualize_nn_representation(blob_model,blob_X,blob_history,targets=blob_y)
+print(representation.layout.meta['mlektic_neural_representation']['projections'])
+display(representation)
+landscape = visualize_nn_loss_landscape(blob_model,blob_X,blob_y,blob_loss,blob_history,max_frames=8)
+print({k: landscape.layout.meta['mlektic_neural_loss_slice'][k] for k in ('grid_size','grid_mode')})
+display(landscape)
+wide = torch.nn.Sequential(torch.nn.Linear(3, 4), torch.nn.ReLU(), torch.nn.Linear(4, 1))
+display(explain_nn_prediction(wide,torch.tensor([163.8,182.9,163.2]),size='compact'))""",
         )
     )
 
@@ -1356,7 +1393,10 @@ values, captions, cards, curves, and colour bars must stay readable.
 def build_motion() -> None:
     imports = """\
 from IPython.display import HTML, display
-from mlektic import export_figure, fit_history, show_optimized, visualize_logistic, visualize_lr, visualize_nn
+from mlektic import (
+    explain_lr_prediction, explain_nn_prediction, export_figure, fit_history, show_optimized,
+    visualize_logistic, visualize_lr, visualize_nn,
+)
 from notebooks._support import case_heading, binary_case, linear_case, multiclass_case, torch_xor_case
 linear = linear_case(1,estimator='sgd')
 logistic = binary_case(1,estimator='sgd')
@@ -1414,6 +1454,38 @@ complete composition and its temporal controls.
             "h=fit_history(linear.model,linear.X,linear.y,steps=30,smooth='ema',max_frames=None,frame_step=1)\n"
             "print({k:h['metadata']['source_detail'][k] for k in ('initial_state','replayed_epochs','epoch_source')})\n"
             "display(visualize_lr(linear.model,linear.X,linear.y,steps=30,smooth='ema',detail='complete'))",
+        ),
+        (
+            "MOTION-CONTROL-ORDER-TICKS",
+            "Play, Pause, then Step in every figure (a heavy multiclass figure keeps the order with a full-size "
+            "Step), and loss-axis ticks at labels the slider shows plus the final state",
+            """\
+replay = visualize_lr(linear.model,linear.X,linear.y,steps=40,max_frames=None)
+heavy_case = multiclass_case(5)
+heavy = visualize_logistic(heavy_case.model,heavy_case.X,heavy_case.y,steps=12)
+for figure in (replay, heavy):
+    print(figure.layout.meta['mlektic_visual']['step_control'])
+    print([menu.buttons[0].label for menu in figure.layout.updatemenus])
+labels = [step.label for step in replay.layout.sliders[0].steps]
+print('loss-axis ticks:', replay.layout.xaxis2.ticktext)
+print('every tick is a slider step:', all(labels[i] == t for i, t in zip(replay.layout.xaxis2.tickvals, replay.layout.xaxis2.ticktext)))
+display(replay)
+display(heavy)""",
+        ),
+        (
+            "MOTION-OUTPUT-STAGE-PRECISION",
+            "prediction explanations open on the Output stage with every card filled (Reset clears them), and "
+            "every number, the metric cards included, prints `dec` decimals",
+            """\
+plane = linear_case(2)
+explanation = explain_lr_prediction(plane.model,plane.X,plane.y,x_query=[[0.5,-1.0]])
+print('active stage:', explanation.layout.updatemenus[0].buttons[explanation.layout.updatemenus[0].active].label)
+display(explanation)
+xor_model,xor_X,xor_history = torch_xor_case(steps=20)
+neural = explain_nn_prediction(xor_model,xor_X[0],history=xor_history)
+print('initial stage:', neural.layout.meta['mlektic_neural_prediction']['section_layout']['initial_stage'])
+display(neural)
+display(visualize_lr(linear.model,linear.X,linear.y,steps=20,dec=3,detail='complete'))""",
         ),
     ]
     for item in cases:
@@ -2896,6 +2968,7 @@ def build_manifest() -> None:
         ],
         "codeasdoc/neural_lesson.rst": [
             "LEARN-NN-ARCHITECTURE",
+            "NN-READABLE-GRAPH-SLICE-COMPACT",
             "LEARN-NN-TRAINING",
             "LEARN-NN-DECISION",
             "LEARN-NN-REPRESENTATION",
@@ -2906,9 +2979,11 @@ def build_manifest() -> None:
             "NN-GALLERY-FORWARD-SUBSTITUTION",
             "LEARN-NN-BRANCHES",
             "LEARN-NN-ATTENTION",
+            "MOTION-OUTPUT-STAGE-PRECISION",
         ],
         "codeasdoc/neural_execution_graphs.rst": [
             "NN-ROUTER-ARCHITECTURE",
+            "NN-READABLE-GRAPH-SLICE-COMPACT",
             "NN-ROUTER-BLOCKS",
             "NN-ROUTER-HYPERPARAMETERS",
             "NN-ROUTER-GRAPH",
@@ -2947,12 +3022,14 @@ def build_manifest() -> None:
             "NN-LARGE-ACTIVATIONS",
             "NN-LARGE-BACKPROPAGATION",
             "NN-LARGE-LOSS-LANDSCAPE",
+            "MOTION-OUTPUT-STAGE-PRECISION",
         ],
         "codeasdoc/history_semantics.rst": [
             "MOTION-NATIVE-SLOW",
             "MOTION-HYBRID-FLUID",
             "MOTION-REPLAY-SCHEDULE-EMA",
             "LR-ND-DIAGNOSTICS",
+            "MOTION-CONTROL-ORDER-TICKS",
         ],
         "codeasdoc/mathematical_parity.rst": [
             "LR-PIPE-ORIGINAL",
@@ -2962,7 +3039,7 @@ def build_manifest() -> None:
             "LOG-MULTI-REGIONS",
             "LOG-BINARY-DECISION-POINT",
         ],
-        "codeasdoc/mathematical_conventions.rst": ["LR-POLYNOMIAL", "LOG-MULTI-FOCUS"],
+        "codeasdoc/mathematical_conventions.rst": ["LR-POLYNOMIAL", "LOG-MULTI-FOCUS", "MOTION-OUTPUT-STAGE-PRECISION"],
         "codeasdoc/animation_performance.rst": [
             "MOTION-FRAME-STEP",
             "MOTION-NATIVE-SLOW",
@@ -2970,8 +3047,14 @@ def build_manifest() -> None:
             "MOTION-FLUID-LOGISTIC-MULTICLASS-PLOTLY",
             "MOTION-FLUID-LOGISTIC-3D",
             "MOTION-COMPACT-SURFACE-FRAMES",
+            "MOTION-CONTROL-ORDER-TICKS",
+            "MOTION-OUTPUT-STAGE-PRECISION",
         ],
-        "codeasdoc/visual_design.rst": ["STYLE-THEME-ACADEMIC", "STYLE-FORMAT-DASHBOARD"],
+        "codeasdoc/visual_design.rst": [
+            "STYLE-THEME-ACADEMIC",
+            "STYLE-FORMAT-DASHBOARD",
+            "MOTION-CONTROL-ORDER-TICKS",
+        ],
         "codeasdoc/themes_formats_sizes.rst": [
             "STYLE-THEME-ACCESSIBLE",
             "STYLE-SIZE-CLASSROOM",
@@ -2990,6 +3073,7 @@ def build_manifest() -> None:
             "LR-PRED-EXTRAP",
             "LR-PRED-10D-STAGES",
             "LOG-PRED-BINARY",
+            "MOTION-OUTPUT-STAGE-PRECISION",
         ],
         "codeasdoc/export.rst": ["STYLE-RESPONSIVE", "NN-REPORT", "MOTION-FLUID-EXPORT"],
         "codeasdoc/gallery.rst": [

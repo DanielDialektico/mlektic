@@ -14,6 +14,7 @@ from ..feature_terms import (
     transformed_feature_names,
     transformed_input_latex,
 )
+from ..stages import open_at_stage
 from ..theme import (
     _resolve,
     attach_highlight,
@@ -28,16 +29,18 @@ from ..titles import describe_model, linear_prediction_title
 
 
 def _fmt(val, dec=4):
+    """A number with exactly ``dec`` decimals, as in every animated figure.
+
+    Trailing zeros are kept, so a coefficient ``-0.5540`` is not shown as
+    ``-0.554`` beside ``-1.6961``. Magnitudes of a million or more use a
+    mantissa with at most four decimals.
+    """
     number = float(val)
     if number != 0 and abs(number) >= 1_000_000:
         exponent = int(np.floor(np.log10(abs(number))))
         mantissa = number / (10**exponent)
-        mantissa_text = f"{mantissa:.{min(dec, 4)}f}".rstrip('0').rstrip('.')
-        return rf"{mantissa_text}\times 10^{{{exponent}}}"
-    s = f"{number:.{dec}f}"
-    if '.' in s:
-        s = s.rstrip('0').rstrip('.')
-    return s
+        return rf"{mantissa:.{min(dec, 4)}f}\times 10^{{{exponent}}}"
+    return f"{number:.{dec}f}"
 
 
 def _linear_2d_result_layout(x1, x2, yhat, dec):
@@ -800,6 +803,7 @@ def _explain_lr_transformed(
             }
         }
     )
+    open_at_stage(fig)  # every card filled; the buttons still walk the stages
     apply_visual_system(fig, visual_spec, family="linear-prediction")
     # Button colours (including the active stage) travel with the figure.
     return attach_highlight(fig)
@@ -977,6 +981,7 @@ def explain_lr_prediction(
             }
         }
     )
+    open_at_stage(fig)  # every card filled; the buttons still walk the stages
     apply_visual_system(fig, visual_spec, family="linear-prediction")
     # Button colours (including the active stage) travel with the figure.
     return attach_highlight(fig)

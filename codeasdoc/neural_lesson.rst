@@ -150,12 +150,22 @@ the remaining forward computations. There is no training slider in this mode.
 For recorded BCE and cross-entropy tasks the output also identifies the winning
 class, while regression remains numeric.
 
-The prediction figure starts in Reset and reveals fixed, cumulative regions for
-Input, Substitution, and Output. Summary vectors use two representative
-endpoints and at most three decimals; detailed layer values use an explicit
+The prediction figure opens on Output, with every fixed, cumulative region
+filled; the Input and Substitution buttons show the earlier stages and Reset
+clears them. Summary vectors use two representative endpoints with ``dec``
+decimals, like the detailed layer values, which use an explicit
 precision-aware display bound with ellipsis. Symbolic definitions and computed
 vectors share aligned, layer-owned formula blocks. These display limits never
 change model execution or the computed prediction.
+
+The figure keeps its height under every ``size`` preset, because its rows sit
+at fixed heights. When its width is known, from a preset such as
+``size="compact"`` or from ``width=``, an exact substitution row too wide for
+the derivation column gives way to the vector form
+:math:`\mathbf z^{(\ell)}=\Theta^{(\ell)}\mathbf a^{(\ell-1)}+\boldsymbol\theta_0^{(\ell)}=[\ldots]`,
+card text shrinks (to 11 px at most) to stay in its frame, and the model
+formula moves right of the stage buttons when they would meet. The default
+size follows its container and keeps the exact rows.
 
 Detailed forward blocks are positioned from their rendered MathJax row count,
 not from the number of modules alone. Each additional Linear row consumes an
@@ -207,8 +217,13 @@ the exact boundary through :math:`\mathbf x\to\mathbf z^{(1)}\to\mathbf a^{(1)}\
 The affine image of the plane is shown isometrically; the last hidden layer is
 read along the readout direction of :math:`\Theta^{(L)}`, where a one-output
 classifier's boundary is exactly a vertical line; any other stage uses its
-principal axes, with the retained variance disclosed. Motion between stages is
-a Plotly transition between exact stages, not a network state.
+principal axes, with the retained variance disclosed. The input plane and the
+affine image keep one scale for both axes; the readout and principal-axis
+views scale each axis on its own, so a cloud that is long in one direction
+still fills the panel, and the view line says "axes scaled separately". The
+boundary is drawn only where data are, inside their convex hull grown by 10 %.
+Motion between stages is a Plotly transition between exact stages, not a
+network state.
 
 **How it learns.** ``visualize_nn_training_step`` follows one example: pulses
 of :math:`s^{(\ell)}_{ji}=\theta^{(\ell)}_{ji}a^{(\ell-1)}_i`, the per-sample loss,
@@ -238,7 +253,11 @@ matrix.
 ``visualize_nn_loss_landscape`` now adds a synchronized top view
 (``show_contour=True``): the level sets of
 :math:`\log_{10}\mathcal L_{slice}(u,v)` with the projected path and the slice
-centre :math:`\theta_*`.
+centre :math:`\theta_*`. Each grid point is one full-batch loss evaluation, so
+the default ``grid_size=None`` picks the finest odd grid with
+:math:`n_{grid}^2\times n_{samples}\times n_{parameters}\le 10^9`, between 23
+and 41 points per side; pass ``grid_size`` (9 to 61) to fix it. The metadata
+records ``grid_size`` and ``grid_mode``.
 
 Inspect ``LEARN-NN-DECISION``, ``LEARN-NN-REPRESENTATION``,
 ``LEARN-NN-TRAINING-STEP``, and ``LEARN-NN-GRADIENT-FLOW`` in

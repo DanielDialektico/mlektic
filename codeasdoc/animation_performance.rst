@@ -64,21 +64,22 @@ stops playback and shows the next frame, so a student can read each change
 before moving on; after the last frame it returns to the first. The slider
 follows every step.
 
-Where each frame carries many equations (multiclass models with several
-classes and inputs, whose frames hold at least
-``HEAVY_FRAME_TEX_CHARS`` LaTeX characters), continuous playback is slow and
-hard to follow, so **Step** leads: it takes Play's place and Play/Pause
-sit below it (or after it, when the margin holds one row only). In every other
-figure Play leads, and below it a **Step** button mirrors Play: the same label
-style (``⏭  Step`` under ``▶  Play``), font, height, and left edge. Where the
-controls must share Play's row, a slightly smaller **Step** follows
-Pause instead.
+Every figure shows its controls in one order: Play, Pause, then **Step**.
+**Step** sits under Play (a column) or after Pause (one row, when the margin
+holds a single row) and always mirrors Play's label (``⏭  Step`` under
+``▶  Play``, ``Step`` under ``Play``). Under Play it also takes Play's font,
+height, and left edge; after Pause it is slightly smaller. Where each frame
+carries many equations (multiclass models with several classes and inputs,
+whose frames hold at least ``HEAVY_FRAME_TEX_CHARS`` LaTeX characters),
+continuous playback is slow and hard to follow, so **Step** keeps Play's size
+in every layout, inviting step-by-step reading without changing the order.
 
 The controls share one left edge in the top margin, just above the plotting
 area, and never cover an annotation: when an equation sits there they share
 one row, or keep the place the figure gave Play (beside its slider, for
 example). ``layout.meta["mlektic_visual"]["step_control"]`` records whether the
-button leads, where it went, and the frame's LaTeX size.
+frames are heavy (``primary``), where the controls went, and the frame's LaTeX
+size.
 
 Plotly has no command for "the next frame", so the button uses Plotly's
 ``"skip"`` method and the fluid controller acts on the click. Where the
@@ -133,7 +134,19 @@ The dashboard starts with the complete data, model, objective, and metric
 composition. Training figures preserve Play/Pause and the checkpoint slider.
 Prediction explainers retain their distinct Input, Substitution, Output, and
 Reset controls because those change the mathematical explanation rather than
-duplicate the training timeline.
+duplicate the training timeline. They open on the Output stage, with every card
+filled and the Output button marked active; the buttons still walk the stages,
+and Reset clears the cards to start that walk again.
+
+The loss panel's horizontal axis ticks states the slider labels. Plotly
+labels every ``k``-th slider step, with ``k`` set by the widest label; the axis
+ticks multiples of ``k`` and the final state, where both scales end, at most
+nine ticks, so every other number on the axis also appears under the slider. Python estimates ``k`` from the label widths
+when the figure is built, and the figure's own script re-reads the value Plotly
+measured and corrects the ticks if it differs (a skin's typeface can change
+it). ``layout.meta["mlektic_timeline"]`` names the axes that follow the slider.
 
 Inspect ``MOTION-FRAME-STEP`` and ``MOTION-NATIVE-SLOW`` in
-``notebooks/qa/qa_04_motion.ipynb``.
+``notebooks/qa/qa_04_motion.ipynb``, and ``MOTION-CONTROL-ORDER-TICKS`` and
+``MOTION-OUTPUT-STAGE-PRECISION`` for the control order, the loss-axis ticks,
+and explanations that open on Output.

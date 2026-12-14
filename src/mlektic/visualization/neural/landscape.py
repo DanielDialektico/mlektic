@@ -135,6 +135,23 @@ def _loss_value(
     return float(value.detach().cpu().item())
 
 
+# Automatic slice resolution. Each grid point is one full-batch loss evaluation,
+# costing about (samples × parameters); the grid is the finest that keeps
+# grid² × samples × parameters within the budget, between the former fixed 23
+# (never coarser, so large models cost what they did) and 41 points per side.
+AUTOMATIC_GRID_RANGE = (23, 41)
+AUTOMATIC_GRID_BUDGET = 1.0e9
+
+
+def automatic_grid_size(samples: int, parameters: int) -> int:
+    """Points per side of the loss slice for ``samples`` examples and ``parameters`` values."""
+    low, high = AUTOMATIC_GRID_RANGE
+    cost = max(int(samples), 1) * max(int(parameters), 1)
+    side = int(np.floor(np.sqrt(AUTOMATIC_GRID_BUDGET / cost)))
+    side = int(np.clip(side, low, high))
+    return side if side % 2 else side - 1  # odd: the slice centre θ* is a grid point
+
+
 def build_nn_loss_landscape_figure(
     model: Any,
     inputs: Any,
@@ -142,7 +159,7 @@ def build_nn_loss_landscape_figure(
     loss_fn: Any,
     history: Dict[str, Any],
     *,
-    grid_size: int = 23,
+    grid_size: int | None = None,
     span: float | None = None,
     max_frames: int | None = 20,
     frame_duration: int = 180,
@@ -155,8 +172,8 @@ def build_nn_loss_landscape_figure(
     With ``show_contour`` a synchronized top view of the same slice shows the
     whole projected path on its level sets, where its shape is easiest to read.
     """
-    if grid_size < 9 or grid_size > 61:
-        raise ValueError("grid_size must be between 9 and 61.")
+    if grid_size is not None and not 9 <= grid_size <= 61:
+        raise ValueError("grid_size must be between 9 and 61, or None for automatic.")
     steps = np.asarray(history.get("steps", []), dtype=int)
     if not steps.size:
         raise ValueError("History has no recorded steps.")
@@ -173,6 +190,9 @@ def build_nn_loss_landscape_figure(
         float(np.max(np.abs(coordinates_v))),
         1e-6,
     )
+    grid_mode = "fixed" if grid_size is not None else "automatic"
+    if grid_size is None:
+        grid_size = automatic_grid_size(len(inputs), center.size)
     slice_span = float(span) if span is not None else observed_radius * 1.20
     if slice_span <= 0:
         raise ValueError("span must be positive or None.")
@@ -394,6 +414,7 @@ def build_nn_loss_landscape_figure(
                     "model_mode": "evaluation",
                     "loss": loss_name,
                     "grid_size": grid_size,
+                    "grid_mode": grid_mode,
                     "span": slice_span,
                     "captured_parameter_tensors": names,
                     "trajectory_is_projected": True,

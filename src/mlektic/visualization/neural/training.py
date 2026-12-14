@@ -102,9 +102,13 @@ def _metric_label(name: str) -> str:
     return _METRIC_LABELS.get(key, str(name).replace("_", " ").capitalize())
 
 
+_DECIMALS = 4
+
+
 def _metric_annotation(step: int, loss: float, metrics: Sequence[tuple[str, float]]) -> Dict[str, Any]:
-    parts = [rf"t={step}", rf"\mathcal{{L}}={loss:.5f}"]
-    parts.extend(rf"\mathrm{{{name}}}={value:.4f}" for name, value in metrics if np.isfinite(value))
+    # One precision for every value in the line: the loss and the metrics alike.
+    parts = [rf"t={step}", rf"\mathcal{{L}}={loss:.{_DECIMALS}f}"]
+    parts.extend(rf"\mathrm{{{name}}}={value:.{_DECIMALS}f}" for name, value in metrics if np.isfinite(value))
     return {
         "x": 0.99,
         "y": 1.15,

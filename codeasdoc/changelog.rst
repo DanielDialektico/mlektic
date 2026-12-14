@@ -23,9 +23,10 @@ Added
   loss panel, skins, and ``class_focus`` work as in the surface view, which
   remains the default (see :doc:`logistic_lesson`);
 - a **Step** button on every animated figure that shows one frame at a
-  time; where frames carry many equations (multiclass models) it leads and
-  Play/Pause sit below it; elsewhere a **Step** button in Play's own style and
-  size sits right below Play. It needs the fluid
+  time, always after Play and Pause: right below Play in Play's own style and
+  size, or after Pause when only one row fits; where frames carry many
+  equations (multiclass models) it keeps Play's size in every layout. It needs
+  the fluid
   controller, so exports without it and mimetype renderers leave it out (see
   :doc:`animation_performance`);
 - four geometric neural lessons whose values are exact forward passes or
@@ -91,6 +92,13 @@ Added
 Fixed
 -----
 
+- compact neural explanations fit their width: the derivation keeps its
+  height, rows too wide for the column use the vector form, and card text
+  shrinks to stay in its frame (see :doc:`neural_execution_graphs`);
+- the neural graph's buttons no longer sit on the input layer's label when a
+  bottom panel is shown;
+- the loss legend of linear figures with three or more inputs no longer sits
+  on the loss panel's tick labels: it sits inside the panel's top-right corner;
 - incremental replay covers exactly the fitted estimator's ``n_iter_`` epochs,
   spreading checkpoints over the per-sample update sequence, and state 0 is the
   documented zero initialization; it used to jump or over-train at the fitted
@@ -205,6 +213,26 @@ Fixed
 Changed
 -------
 
+- the neural graph colours edges on a symmetric ``±M`` scale through
+  ``sign(θ)·√(|θ|/M)``, so small early weights keep their colour, with a
+  colourbar sampled from the same mapping; its header is 50 px shorter, and
+  with a bottom panel the buttons share the slider's row
+  (see :doc:`neural_execution_graphs`);
+- the representation view scales each axis of a projected stage on its own
+  and draws the decision boundary only inside the grown data hull
+  (see :doc:`neural_lesson`);
+- the loss slice picks its grid from the cost of one loss evaluation, 23 to
+  41 points per side, when ``grid_size`` is left at its new default ``None``
+  (see :doc:`neural_lesson`);
+- prediction explanations open on the Output stage, with every card filled
+  and the prediction drawn; the stage buttons still walk the stages and Reset
+  clears the cards (see :doc:`prediction_explanations`);
+- one numeric precision per figure: metric and loss cards, prediction
+  explanations (trailing zeros kept), and neural prediction summary cards print
+  ``dec`` decimals, and the neural training line prints its loss with four
+  decimals like its metrics (see :doc:`mathematical_conventions`);
+- the loss panel's horizontal axis ticks state the slider labels, plus the
+  final state, so both scales read the same numbers (see :doc:`animation_performance`);
 - animated 2D surfaces (linear plane, binary and multiclass logistic) send
   only their ``z`` values in frames, as ``float32``; a 60-frame multiclass
   surface figure fell from about 12 MB to 2 MB of JSON, with unchanged

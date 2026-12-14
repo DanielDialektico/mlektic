@@ -448,10 +448,10 @@ academic_dashboard = visualize_lr(
 
 `dashboard` and `compact` retain every selected animation frame, Play/Pause,
 and fluid motion. Every animated figure also has a **Step** button that
-shows one frame at a time; where frames carry many equations (multiclass
-models) it leads and Play/Pause sit below it; elsewhere a **Step** button in
-Play's own style and size sits right below Play. Prediction explanations keep their distinct Input,
-Substitution, Output, and Reset controls. Only `report` and `reduced_motion`
+shows one frame at a time, always after Play and Pause: right below Play, in
+Play's own style and size, or after Pause when only one row fits. Prediction
+explanations keep their distinct Input, Substitution, Output, and Reset
+controls and open on the Output stage, with every card filled. Only `report` and `reduced_motion`
 intentionally create a static view. The `accessible` theme uses marker symbols
 and line dashes in addition to color.
 

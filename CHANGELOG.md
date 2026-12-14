@@ -32,13 +32,13 @@ All notable changes to this project will be documented in this file.
   work as in the surface view, which remains the default.
 - A **Step** button on every animated figure: a click stops playback and
   shows the next frame (after the last, the first), with the slider following.
-  Where frames carry many equations (at least ``HEAVY_FRAME_TEX_CHARS`` LaTeX
-  characters per frame, as in multiclass models with several classes and
-  inputs) playback is slow, so the button leads: it takes Play's place and
-  Play/Pause sit below it. Elsewhere Play leads and, right below it, a
-  **Step** button mirrors Play (``⏭  Step`` under ``▶  Play``: same font,
-  height, and left edge); where both must share one row, a slightly smaller
-  **Step** follows Pause. The controls share one left edge just above the plot and never cover an
+  Every figure shows one order: Play, Pause, then **Step**, which mirrors
+  Play's label (``⏭  Step`` under ``▶  Play``). Right below Play it takes Play's
+  font, height, and left edge; where both must share one row, a slightly
+  smaller **Step** follows Pause. Where frames carry many equations (at least
+  ``HEAVY_FRAME_TEX_CHARS`` LaTeX characters per frame, as in multiclass models
+  with several classes and inputs) playback is slow, so **Step** keeps Play's
+  size in every layout, without changing the order. The controls share one left edge just above the plot and never cover an
   annotation; figures that place Play beside their slider keep that place.
   The button uses Plotly's ``"skip"`` method and the fluid controller (version
   6) advances the frame; ``export_figure(fluid_playback=False)``,
@@ -71,6 +71,40 @@ All notable changes to this project will be documented in this file.
   covering the exact values, routing, payload size, and skins of the new views.
 
 ### Changed
+- ``visualize_nn_graph`` colours edges on a symmetric ``±M`` scale (``M`` is
+  the largest ``|θ|`` over the displayed checkpoints) through
+  ``sign(θ)·√(|θ|/M)``, so small early weights are no longer one neutral grey;
+  the colourbar keeps the true values and samples the same mapping. The header
+  is 50 px shorter (top margin 115 px), and with a loss or update panel the
+  animation buttons share the slider's row. The metadata gains ``edge_scale``.
+- ``visualize_nn_representation`` scales each axis of a projected stage
+  (readout direction, principal axes) on its own, so a cloud that is long in
+  one direction fills the panel instead of a thin strip; the view line says
+  "axes scaled separately". The input plane and the affine image of the plane
+  keep one factor. The decision boundary is drawn only inside the data's convex
+  hull, grown 10 %, without fragments in empty grid corners.
+- ``visualize_nn_loss_landscape(grid_size=None)`` is the new default: the slice
+  uses the finest odd grid with ``grid² × samples × parameters ≤ 10⁹``, from
+  23 (the former fixed value) to 41 points per side. An explicit ``grid_size``
+  is kept; the metadata records ``grid_size`` and ``grid_mode``.
+- Prediction explanations (``explain_lr_prediction``,
+  ``explain_logistic_prediction``, ``explain_nn_prediction``) open on the
+  Output stage, with every card filled, the prediction drawn, and the Output
+  button marked active; they used to open with three empty cards. The stage
+  buttons still walk Input, Substitution, and Output, and Reset clears the
+  cards. The neural metadata's ``initial_stage`` is now ``"Output"``.
+- One numeric precision per figure: metric and loss cards print ``dec``
+  decimals like the equations (the loss card used six), prediction explanations
+  keep trailing zeros (``-0.5540``, not ``-0.554`` beside ``-1.6961``; inputs
+  print as ``0.5000``), neural prediction summary cards print ``dec`` decimals
+  like the derivation (they used at most three), and the neural training line
+  prints the loss with four decimals like its metrics.
+- The loss panel's horizontal axis ticks states the slider labels
+  (multiples of the slider's label stride) and the final state, at most nine,
+  so both scales read the same numbers; they used to disagree (``1, 14, 24, 38`` against
+  ``1, 7, 14, 21``). The stride Plotly measures in the browser corrects the
+  Python estimate when they differ; ``layout.meta["mlektic_timeline"]`` names
+  the axes (``mlektic.visualization.timeline``).
 - Animated 2D surfaces (linear plane, binary and multiclass logistic) send only
   their ``z`` values in frames, as ``float32``; the constant grids and the data
   points stay on the base traces. A 60-frame multiclass surface figure fell
@@ -123,6 +157,18 @@ All notable changes to this project will be documented in this file.
   colours travel with each figure (see Fixed).
 
 ### Fixed
+- ``explain_nn_prediction(size="compact")`` (or an explicit ``width``) with
+  wide values: the derivation was clipped on the right and its rows overlapped,
+  and the Input card's vector ran past the card. The explanation keeps its
+  height under size presets; at a known width, exact substitution rows that do
+  not fit the column give way to the vector form, card text shrinks (to 11 px
+  at most), and the model formula moves right of the stage buttons when they
+  would meet. The default size, which follows its container, is unchanged.
+- The neural graph's Play/Pause/Step buttons sat on the input layer's
+  dimension label when a loss or update panel was shown.
+- The loss legend of linear figures with three or more inputs sat on the loss
+  panel's tick labels; it now sits inside the panel's top-right corner, and
+  the legend pass moves it if the curve reaches there.
 - Incremental replay now follows the fitted estimator's real training length:
   it covers exactly ``n_iter_`` epochs, spreading checkpoints over the
   per-sample update sequence (contiguous ``partial_fit`` slices) instead of

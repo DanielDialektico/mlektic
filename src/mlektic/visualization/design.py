@@ -18,6 +18,7 @@ from .legend_layout import place_legends
 from .skins import apply_skin, available_skins, get_skin, is_skin, skin_hover_colors
 from .skins.roles import DECISION_POINT_UID
 from .step_control import add_step_control
+from .timeline import align_timeline_ticks
 
 
 @dataclass(frozen=True)
@@ -375,6 +376,8 @@ def apply_visual_system(fig: Any, spec: VisualSpec, *, family: str) -> Any:
     annotation_fit = _remove_annotation_boxes(fig, spec.tokens)
     # Controls are placed in pixels, so only once height and margins are final.
     step_control = add_step_control(fig)
+    # The loss axis ticks the steps the slider labels, for the final width.
+    align_timeline_ticks(fig)
     _fit_title(fig, controls_right_px=step_control.get("controls_right_px"))
     _drop_negative_zero(fig)
     if spec.responsive:
@@ -1010,6 +1013,21 @@ def _replace_staged_layout_content(fig: Any, payload: dict[str, Any]) -> None:
             scalar_updates[key] = value
     if scalar_updates:
         fig.update_layout(**scalar_updates)
+
+
+def figure_width_for(size: str = "default", width: int | None = None) -> int | None:
+    """The width in pixels a figure will have, or None when it follows its container.
+
+    Builders that must fit text to the final width call this before the visual
+    system applies the size preset.
+    """
+    if width is not None:
+        return int(width)
+    key = size.lower() if isinstance(size, str) else size
+    if key not in _SIZE_PRESETS:
+        choices = ", ".join(_SIZE_PRESETS)
+        raise ValueError(f"size must be one of: {choices}.")
+    return _SIZE_PRESETS[key][0]
 
 
 def _apply_size(fig: Any, spec: VisualSpec) -> None:

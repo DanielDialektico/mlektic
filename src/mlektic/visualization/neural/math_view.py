@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Sequence
 
 import numpy as np
@@ -22,6 +23,77 @@ _PREDICTION_CARD_BOUNDS = {
     "Substitution": (0.265, 0.725, 0.610, 0.825),
     "Output": (0.750, 0.990, 0.675, 0.815),
 }
+
+
+# Width budgets for a known figure width (a size preset or an explicit width).
+# MathJax at 14 px averages about 6.8 px per displayed character in these
+# formulas; the derivation column is the right 72 % of the plot, less the layer
+# tag (about 90 px), and each summary card is its paper width less its padding.
+_PX_PER_CHARACTER = 6.8
+_HORIZONTAL_MARGIN_PX = 70
+_MINIMUM_CARD_FONT = 11
+
+
+def _plot_width(figure_width: int) -> float:
+    return max(float(figure_width) - _HORIZONTAL_MARGIN_PX, 200.0)
+
+
+def _derivation_budget(figure_width: int | None) -> int | None:
+    """Characters that fit on one derivation row, or None when the width is unknown."""
+    if figure_width is None:
+        return None
+    return int((0.72 * _plot_width(figure_width) - 90.0) / _PX_PER_CHARACTER)
+
+
+def _card_characters(figure_width: int | None, heading: str) -> int | None:
+    if figure_width is None:
+        return None
+    x0, x1, _y0, _y1 = _PREDICTION_CARD_BOUNDS[heading]
+    return int(((x1 - x0) * _plot_width(figure_width) - 12.0) / _PX_PER_CHARACTER)
+
+
+def _displayed_characters(tex: str) -> int:
+    """Rough count of the characters a one-line TeX row displays."""
+    # A matrix column gap is about 1 em (two characters) and its brackets about
+    # one character each; an alignment ``&`` outside a matrix has no width.
+    text = re.sub(
+        r"\\begin\{bmatrix\}(.*?)\\end\{bmatrix\}",
+        lambda match: "[" + match.group(1).replace("&", "##") + "]",
+        tex,
+    )
+    text = re.sub(r"\\(?:begin|end)\{[a-z]+\}", "", text)
+    text = re.sub(r"\\(?:mathbf|boldsymbol|hat|text)\b", "", text)
+    text = re.sub(r"\\[a-zA-Z]+", "#", text)  # one symbol per command
+    text = re.sub(r"[_^]\{[^{}]*\}", "##", text)  # sub- and superscripts are narrow
+    return len(re.sub(r"[{}&\s]", "", text))
+
+
+def _fitted_card_font(body: str, figure_width: int | None, heading: str, size: int = 14) -> int:
+    """Card font size that keeps the card's widest row inside its frame."""
+    capacity = _card_characters(figure_width, heading)
+    if capacity is None:
+        return size
+    widest = max(_displayed_characters(row) for row in body.split(r"\\"))
+    if widest <= capacity:
+        return size
+    return max(_MINIMUM_CARD_FONT, int(size * capacity / widest))
+
+
+# The stage buttons (Input, Substitution, Output, Reset) span about 270 px
+# from paper x = 0.02, in the band just above the model formula.
+_STAGE_BUTTONS_PX = 270.0
+
+
+def _model_formula_x(formula: str, figure_width: int | None, buttons: bool) -> float:
+    """Centre of the model formula: the middle, or right of the buttons when they would meet."""
+    if figure_width is None or not buttons:
+        return 0.5
+    plot = _plot_width(figure_width)
+    buttons_end = 0.02 + (_STAGE_BUTTONS_PX + 12.0) / plot
+    half = _displayed_characters(formula) * _PX_PER_CHARACTER * (18 / 14) / 2.0 / plot
+    if 0.5 - half >= buttons_end:
+        return 0.5
+    return min(max((buttons_end + 1.0) / 2.0, buttons_end + half), 1.0 - half)
 
 
 def _frame_indices(frame_count: int, max_frames: int | None) -> np.ndarray:
@@ -55,6 +127,7 @@ def _linear_substitution(
     max_neurons: int,
     weight_values: np.ndarray | None = None,
     bias_values: np.ndarray | None = None,
+    row_budget: int | None = None,
 ) -> str:
     output = np.asarray(record["output"][0], dtype=float).ravel()
     input_values = np.asarray(record["input"][0], dtype=float).ravel()
@@ -98,7 +171,10 @@ def _linear_substitution(
                     + "+".join(term_values)
                     + rf"+({bias[neuron_index]:.{dec}f})={output[neuron_index]:.{dec}f}"
                 )
-        return r"\begin{aligned}" + r"\\".join(rows) + r"\end{aligned}"
+        # At a known, narrow width the exact rows must also fit the column;
+        # otherwise the vector form below states the same result.
+        if row_budget is None or max(_displayed_characters(row) for row in rows) <= row_budget:
+            return r"\begin{aligned}" + r"\\".join(rows) + r"\end{aligned}"
     return (
         r"\begin{aligned}"
         rf"\mathbf{{z}}^{{({layer_number})}}&="
@@ -116,6 +192,7 @@ def _formula_blocks(
     snapshot: Dict[str, np.ndarray],
     dec: int,
     max_neurons: int,
+    row_budget: int | None = None,
 ) -> List[str]:
     modules = dict(_leaf_modules(model))
     blocks: List[str] = []
@@ -138,6 +215,7 @@ def _formula_blocks(
                 max_neurons,
                 snapshot.get(f"{name}.weight"),
                 snapshot.get(f"{name}.bias"),
+                row_budget=row_budget,
             )
         else:
             output = np.asarray(record["output"][0], dtype=float).ravel()
@@ -287,9 +365,18 @@ def _explanation_annotations(
     loss_name: str | None,
     stage: int = 3,
     prediction_stages: bool = True,
+    figure_width: int | None = None,
 ) -> List[Dict[str, Any]]:
     modules = dict(_leaf_modules(model))
-    blocks = _formula_blocks(model, selected_layers, records, snapshot, dec, max_neurons)
+    blocks = _formula_blocks(
+        model,
+        selected_layers,
+        records,
+        snapshot,
+        dec,
+        max_neurons,
+        row_budget=_derivation_budget(figure_width),
+    )
     query_values = np.asarray(x_query.detach().cpu().numpy() if hasattr(x_query, "detach") else x_query)
     if query_values.ndim > 1:
         query_values = query_values[0]
@@ -300,10 +387,10 @@ def _explanation_annotations(
     # honors max_neurons and therefore retains the requested mathematical depth.
     # Summary cards are a bounded overview, independent of detailed forward
     # density. Two representative coordinates remain readable in every public
-    # size/theme; the derivation below retains max_neurons exact values.
-    summary_dec = min(dec, 3)
-    input_tex = vector_latex(query_values, dec=summary_dec, limit=min(query_values.size, 2))
-    output_tex = vector_latex(output_values, dec=summary_dec, limit=min(output_values.size, 2))
+    # size/theme; the derivation below retains max_neurons exact values. Both
+    # print `dec` decimals, so a value repeated in the derivation reads the same.
+    input_tex = vector_latex(query_values, dec=dec, limit=min(query_values.size, 2))
+    output_tex = vector_latex(output_values, dec=dec, limit=min(output_values.size, 2))
     decision_tex = ""
     normalized_loss = str(loss_name or "").lower()
     if output_values.size == 1 and "bcewithlogits" in normalized_loss:
@@ -331,7 +418,7 @@ def _explanation_annotations(
         model_formula = composed_dense_function(stages)
     annotations: List[Dict[str, Any]] = [
         {
-            "x": 0.5,
+            "x": _model_formula_x(model_formula, figure_width, prediction_stages),
             "y": 0.955,
             "xref": "paper",
             "yref": "paper",
@@ -407,7 +494,11 @@ def _explanation_annotations(
                     "xanchor": "center",
                     "yanchor": "middle",
                     "align": "center",
-                    "font": {"size": 14, "color": NEURAL_COLORS["text"]},
+                    # At a known width the body shrinks (to 11 px at most) to stay in its card.
+                    "font": {
+                        "size": _fitted_card_font(body.strip("$"), figure_width, heading),
+                        "color": NEURAL_COLORS["text"],
+                    },
                 }
             )
     (
@@ -504,8 +595,15 @@ def build_nn_prediction_figure(
     max_frames: int | None = 12,
     frame_duration: int = 220,
     parameter_state: str = "final",
+    figure_width: int | None = None,
 ) -> go.Figure:
-    """Explain a fitted forward pass or explicitly replay it during training."""
+    """Explain a fitted forward pass or explicitly replay it during training.
+
+    ``figure_width`` is the final width in pixels when it is known (a size
+    preset or an explicit width). Exact substitution rows wider than the
+    derivation column then give way to the vector form, and the summary cards
+    shrink their text to stay inside their frames.
+    """
     if max_layers_math < 3 or max_neurons_math < 1:
         raise ValueError("max_layers_math must be at least 3 and max_neurons_math must be positive.")
     if parameter_state not in {"final", "training_replay"}:
@@ -562,6 +660,7 @@ def build_nn_prediction_figure(
                 loss_name,
                 stage=3,
                 prediction_stages=parameter_state == "final",
+                figure_width=figure_width,
             )
         )
     staged_annotations: List[List[Dict[str, Any]]] = []
@@ -582,6 +681,7 @@ def build_nn_prediction_figure(
                 loss_name,
                 stage=stage,
                 prediction_stages=True,
+                figure_width=figure_width,
             )
             for stage in range(4)
         ]
@@ -614,9 +714,11 @@ def build_nn_prediction_figure(
                 ],
             }
         ]
+        # Open on the Output stage (every card filled), marked as the active button.
+        controls[0]["active"] = 2
         sliders = []
-        initial_annotations = staged_annotations[0]
-        initial_shapes = staged_shapes[0]
+        initial_annotations = staged_annotations[3]
+        initial_shapes = staged_shapes[3]
     elif len(frame_specs) > 1:
         figure.frames = [
             go.Frame(
@@ -666,10 +768,14 @@ def build_nn_prediction_figure(
                 "summary_cards": dict(_PREDICTION_CARD_BOUNDS),
                 "derivation": "independent two-column region from paper row 0.56 to 0.06",
                 "cards_use_fixed_shapes": True,
-                "initial_stage": "Reset",
+                "initial_stage": "Output",
             },
             "stages": (["Input", "Substitution", "Output", "Reset"] if parameter_state == "final" else []),
-        }
+            "figure_width": figure_width,
+        },
+        # The derivation rows sit at fixed paper heights: size presets change only
+        # the width, since a shorter canvas would pack the rows into each other.
+        "mlektic_layout": {"fixed_height": True},
     }
     figure.update_layout(
         **layout,

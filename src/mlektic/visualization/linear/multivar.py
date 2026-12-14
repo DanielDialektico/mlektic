@@ -105,7 +105,7 @@ def _make_expansion_annotations(t, d, w_hist, b_hist, dec, terms_per_line, show_
         for i, (name, hist) in enumerate(metrics_hist.items()):
             x_pos = 0.98 - (i * 0.09)
             y_pos = 0.69
-            fmt = ".6f" if name.lower() == "loss" else ".4f"
+            fmt = f".{dec}f"
             ann.append(_metric_box(name, hist[t], x_pos, y_pos, fmt))
     return ann
 
@@ -222,7 +222,7 @@ def _make_matrix_annotations(t, d, w_hist, b_hist, dec, force_theta_one_col, sho
             for i, (name, hist) in enumerate(metrics_hist.items()):
                 x_pos = 0.98 - (i * 0.09)
                 y_pos = 0.69
-                fmt = ".6f" if name.lower() == "loss" else ".4f"
+                fmt = f".{dec}f"
                 ann.append(_metric_box_matrix(name, hist[t], x_pos, y_pos, fmt))
     return ann
 
@@ -385,7 +385,6 @@ def build_multivar_lr_figure(
         height=640 if compact_expansion else 760,
         theme=theme,
     )
-    legend = dict(x=0.90, y=0.15, xanchor="center", yanchor="top")
     updatemenus = get_updatemenus(frame_duration, y=updatemenus_y, theme=theme)
     loss_domain = [0.12, 0.68] if compact_expansion else [0.25, 0.65]
 
@@ -404,13 +403,15 @@ def build_multivar_lr_figure(
         def lift(y):
             return band + float(y) * (1.0 - band)
 
-        legend["y"] = lift(legend["y"])
         loss_domain = [lift(value) for value in loss_domain]
         for menu in updatemenus:
             menu["y"] = lift(menu["y"])
         for frame in fig.frames:
             frame.layout.annotations = _lift_annotations(frame.layout.annotations, lift)
 
+    # Inside the loss panel's top-right corner (a falling curve leaves it empty;
+    # the legend pass moves it if not), clear of the axis tick labels below.
+    legend = dict(x=0.995, y=loss_domain[1] - 0.01, xanchor="right", yanchor="top")
     fig.update_layout(
         **base_layout,
         showlegend=True,

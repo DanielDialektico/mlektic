@@ -1,4 +1,4 @@
-"""The "Step" button: on every animated figure, leading where playback is heavy."""
+"""The "Step" button: on every animated figure, always after Play and Pause."""
 
 import numpy as np
 import pytest
@@ -82,18 +82,38 @@ def test_a_step_button_beside_pause_is_the_smaller_button():
     report = add_step_control(figure)
     assert report["placement"].startswith("row")
     step = next(menu for menu in figure.layout.updatemenus if is_step_menu(menu))
-    assert step.buttons[0].label == STEP_LABEL and step.font.size < 14
+    assert step.buttons[0].label == "⏭  Step" and step.font.size < 14  # Play's label, mirrored
+    play = figure.layout.updatemenus[0]
+    assert _rows(step)[1] > _rows(play)[1]  # after Pause
 
 
-def test_heavy_figures_lead_with_the_step_button(multiclass_figure):
+def test_a_play_label_without_the_word_play_gets_the_long_step_label():
+    import plotly.graph_objects as go
+
+    from mlektic.visualization.step_control import add_step_control
+
+    figure = go.Figure(
+        data=[go.Scatter(x=[0, 1], y=[0, 1])],
+        frames=[go.Frame(name=str(i), data=[go.Scatter(y=[i, 1])]) for i in range(3)],
+        layout={"height": 400, "width": 800, "margin": {"t": 140, "b": 40, "l": 60, "r": 20},
+                "updatemenus": [{"type": "buttons", "x": 0.1, "y": 1.12,
+                                 "buttons": [{"label": "▶", "method": "animate", "args": [None]}]}]},
+    )
+    add_step_control(figure)
+    step = next(menu for menu in figure.layout.updatemenus if is_step_menu(menu))
+    assert step.buttons[0].label == STEP_LABEL
+
+
+def test_heavy_figures_keep_the_order_with_a_full_size_step_button(multiclass_figure):
     report = multiclass_figure.layout.meta["mlektic_visual"]["step_control"]
     assert report["frame_tex_chars"] >= HEAVY_FRAME_TEX_CHARS
     assert report["primary"] is True
     play, step = _menus(multiclass_figure)
     assert step.font.size == play.font.size
     step_offset, play_offset = _rows(step), _rows(play)
-    # On top of Play, or on its left in a single row.
-    assert step_offset[0] > play_offset[0] or step_offset[1] < play_offset[1]
+    # Under Play, or after Pause in a single row: never before Play.
+    assert play_offset[0] > step_offset[0] or step_offset[1] > play_offset[1]
+    assert step.buttons[0].label == "⏭  Step"
 
 
 def test_static_figures_get_no_step_button():
