@@ -8,6 +8,10 @@ Unreleased — neural execution-graph foundation
 Added
 -----
 
+- ``visualize_lr(show_diagnostics=True)``: for three or more inputs, animated
+  coefficient bars, predicted-vs-observed, and residual panels below the
+  equation, drawn from a new ``prediction_sample`` in linear histories (see
+  :doc:`linear_lesson` and :doc:`history_semantics`);
 - one-input binary logistic figures mark the decision point ``x*`` where the
   probability curve crosses the threshold, moving with the curve, whenever the
   threshold is drawn (academic or complete detail, or a threshold other than

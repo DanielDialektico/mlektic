@@ -90,45 +90,49 @@
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
       "cell_index": 18
     },
-    "LR-PRED-IN-RANGE": {
+    "LR-ND-DIAGNOSTICS": {
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
       "cell_index": 20
     },
-    "LR-PRED-MINMAX": {
+    "LR-PRED-IN-RANGE": {
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
       "cell_index": 22
     },
-    "LR-PRED-EXTRAP": {
+    "LR-PRED-MINMAX": {
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
       "cell_index": 24
     },
-    "LR-PRED-10D-STAGES": {
+    "LR-PRED-EXTRAP": {
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
       "cell_index": 26
     },
-    "LR-PRED-COUNTERFACTUAL": {
+    "LR-PRED-10D-STAGES": {
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
       "cell_index": 28
     },
-    "LR-SIZE-DEFAULT": {
+    "LR-PRED-COUNTERFACTUAL": {
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
-      "cell_index": 31
+      "cell_index": 30
     },
-    "LR-SIZE-COMPACT": {
+    "LR-SIZE-DEFAULT": {
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
       "cell_index": 33
     },
-    "LR-SIZE-NOTEBOOK": {
+    "LR-SIZE-COMPACT": {
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
       "cell_index": 35
     },
-    "LR-SIZE-WIDE": {
+    "LR-SIZE-NOTEBOOK": {
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
       "cell_index": 37
     },
-    "LR-SIZE-CLASSROOM": {
+    "LR-SIZE-WIDE": {
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
       "cell_index": 39
+    },
+    "LR-SIZE-CLASSROOM": {
+      "notebook": "notebooks/qa/qa_01_linear.ipynb",
+      "cell_index": 41
     },
     "LOG-BINARY-INDEXED": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
@@ -1131,7 +1135,8 @@
     ],
     "codeasdoc/linear_lesson.rst": [
       "LEARN-LINEAR-PLANE",
-      "LEARN-LINEAR-POLY"
+      "LEARN-LINEAR-POLY",
+      "LR-ND-DIAGNOSTICS"
     ],
     "codeasdoc/logistic_lesson.rst": [
       "LEARN-LOGISTIC-BINARY",
@@ -1196,7 +1201,8 @@
     "codeasdoc/history_semantics.rst": [
       "MOTION-NATIVE-SLOW",
       "MOTION-HYBRID-FLUID",
-      "MOTION-REPLAY-SCHEDULE-EMA"
+      "MOTION-REPLAY-SCHEDULE-EMA",
+      "LR-ND-DIAGNOSTICS"
     ],
     "codeasdoc/mathematical_parity.rst": [
       "LR-PIPE-ORIGINAL",

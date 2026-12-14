@@ -14,6 +14,40 @@ from ..theme import (
     loss_line_style,
 )
 
+# Diagnostic band below the equation and loss composition (``show_diagnostics``).
+DIAGNOSTIC_BAND_PX = 340
+_DIAGNOSTIC_BOTTOM_PX = 52  # keeps panel axis titles above the slider
+_DIAGNOSTIC_TITLE_PX = 46
+DIAGNOSTIC_MAX_BARS = 10
+REFERENCE_SHAPE_NAME = "mlektic-reference"
+_POSITIVE_BAR = "#5b9bd5"
+_NEGATIVE_BAR = "#e07b53"
+_COEFFICIENT_UNITS = {
+    "original": "original units",
+    "scaled": "scaled units",
+    "transformed": "transformed features",
+}
+
+
+def _padded_range(lo, hi, frac=0.06):
+    span = float(hi - lo) or max(abs(float(hi)), 1.0)
+    return [float(lo) - frac * span, float(hi) + frac * span]
+
+
+def _bounded_range(reference, values, frac=0.06, reach=0.5):
+    """Cover ``reference`` and the other ``values`` up to ``reach`` spans beyond it.
+
+    Early replay states can predict far from the data; the range follows them
+    only so far, so the fitted state keeps a readable scale.
+    """
+    reference = np.asarray(reference, dtype=float)
+    values = np.asarray(values, dtype=float)
+    lo, hi = float(np.nanmin(reference)), float(np.nanmax(reference))
+    span = (hi - lo) or max(abs(hi), 1.0)
+    lo = max(min(lo, float(np.nanmin(values))), lo - reach * span)
+    hi = min(max(hi, float(np.nanmax(values))), hi + reach * span)
+    return _padded_range(lo, hi, frac)
+
 
 def _needs_single_col(values, max_digits=5):
     vals = np.asarray(values, dtype=float).ravel()
@@ -209,8 +243,20 @@ def build_multivar_lr_figure(
     frame_duration=80,
     threshold_dense=100,
     theme=None,
+    show_diagnostics=False,
+    prediction_sample=None,
+    coefficient_space=None,
 ):
-    """Build a multivariable visualization for d > 2."""
+    """Build a multivariable visualization for d > 2.
+
+    ``show_diagnostics`` adds a band of three animated panels below the
+    equation and loss composition: the coefficients ``θ_j`` as bars (at most
+    ``DIAGNOSTIC_MAX_BARS``, the largest ``|θ_j|`` of the last state), the
+    predicted values against the observed ones, and the residuals against the
+    predictions. ``prediction_sample`` (``{"indices", "y_true", "y_pred"}``,
+    ``y_pred`` of shape ``(steps, m)``) supplies the predictions, computed by
+    the history engine in the coefficients' own feature space.
+    """
     X = np.asarray(X)
     y = np.asarray(y).ravel()
     w_hist = np.asarray(w_hist, dtype=float)
@@ -248,6 +294,14 @@ def build_multivar_lr_figure(
 
     if title is None:
         title = f"Multivariable Linear Regression Model ({d} variables)"
+
+    if show_diagnostics:
+        if prediction_sample is None:
+            raise ValueError("show_diagnostics=True requires the history's prediction_sample.")
+        sample_true = np.asarray(prediction_sample["y_true"], dtype=float).ravel()
+        sample_pred = np.asarray(prediction_sample["y_pred"], dtype=float)
+        if sample_pred.ndim != 2 or sample_pred.shape != (steps_n, sample_true.size):
+            raise ValueError("prediction_sample['y_pred'] must have shape (steps, sampled points).")
 
     if show_loss:
         if loss_hist is None:
@@ -325,30 +379,191 @@ def build_multivar_lr_figure(
         )
     fig.frames = frames
 
+    base_layout = get_base_layout(
+        title=title,
+        margin_t=110,
+        height=640 if compact_expansion else 760,
+        theme=theme,
+    )
+    legend = dict(x=0.90, y=0.15, xanchor="center", yanchor="top")
+    updatemenus = get_updatemenus(frame_duration, y=updatemenus_y, theme=theme)
+    loss_domain = [0.12, 0.68] if compact_expansion else [0.25, 0.65]
+
+    def lift(y):
+        return y
+
+    if show_diagnostics:
+        # The band is added below the composition, which keeps its pixel size:
+        # its equations and cards are sized in pixels, so compressing it would
+        # make them collide.
+        margin = base_layout["margin"]
+        composition_px = base_layout["height"] - margin["t"] - margin["b"]
+        base_layout["height"] += DIAGNOSTIC_BAND_PX
+        band = DIAGNOSTIC_BAND_PX / (composition_px + DIAGNOSTIC_BAND_PX)
+
+        def lift(y):
+            return band + float(y) * (1.0 - band)
+
+        legend["y"] = lift(legend["y"])
+        loss_domain = [lift(value) for value in loss_domain]
+        for menu in updatemenus:
+            menu["y"] = lift(menu["y"])
+        for frame in fig.frames:
+            frame.layout.annotations = _lift_annotations(frame.layout.annotations, lift)
+
     fig.update_layout(
-        **get_base_layout(
-            title=title,
-            margin_t=110,
-            height=640 if compact_expansion else 760,
-            theme=theme,
-        ),
+        **base_layout,
         showlegend=True,
-        legend=dict(x=0.90, y=0.15, xanchor="center", yanchor="top"),
+        legend=legend,
         sliders=get_sliders(steps_n, theme=theme),
-        updatemenus=get_updatemenus(frame_duration, y=updatemenus_y, theme=theme),
-        annotations=_get_ann(0),
+        updatemenus=updatemenus,
+        annotations=_lift_annotations(_get_ann(0), lift),
     )
 
     if show_loss:
         fig.update_xaxes(title="Step", range=[0, steps_n - 1], row=1, col=2)
-        loss_domain = [0.12, 0.68] if compact_expansion else [0.25, 0.65]
         fig.update_yaxes(title="Loss", range=[lmin - lpad, lmax + lpad], domain=loss_domain, row=1, col=2)
-        fig.update_xaxes(visible=False, row=1, col=1, range=[0, 1])
-        fig.update_yaxes(visible=False, row=1, col=1, range=[0, 1])
-    else:
-        fig.update_xaxes(visible=False, row=1, col=1, range=[0, 1])
-        fig.update_yaxes(visible=False, row=1, col=1, range=[0, 1])
+    fig.update_xaxes(visible=False, row=1, col=1, range=[0, 1])
+    fig.update_yaxes(visible=False, row=1, col=1, range=[0, 1], domain=[lift(0.0), 1.0])
 
+    if show_diagnostics:
+        plot_px = base_layout["height"] - base_layout["margin"]["t"] - base_layout["margin"]["b"]
+        _add_diagnostic_band(
+            fig,
+            w_hist,
+            sample_true,
+            sample_pred,
+            domain_y=[
+                _DIAGNOSTIC_BOTTOM_PX / plot_px,
+                (DIAGNOSTIC_BAND_PX - _DIAGNOSTIC_TITLE_PX) / plot_px,
+            ],
+            title_y=(DIAGNOSTIC_BAND_PX - _DIAGNOSTIC_TITLE_PX / 2) / plot_px,
+            coefficient_space=coefficient_space,
+            n_points=int(len(np.asarray(X))),
+        )
     return fig
+
+
+def _lift_annotations(annotations, lift):
+    """Move paper-referenced annotations into the lifted composition."""
+    lifted = []
+    for annotation in annotations or ():
+        item = annotation if isinstance(annotation, dict) else annotation.to_plotly_json()
+        item = dict(item)
+        if item.get("yref", "paper") == "paper" and item.get("y") is not None:
+            item["y"] = lift(item["y"])
+        lifted.append(item)
+    return lifted
+
+
+def _coefficient_order(w_final):
+    """Indices of the bars: every coefficient, or the largest ``|θ_j|`` at the last state."""
+    d = w_final.size
+    if d <= DIAGNOSTIC_MAX_BARS:
+        return np.arange(d)
+    largest = np.argsort(-np.abs(w_final), kind="stable")[:DIAGNOSTIC_MAX_BARS]
+    return np.sort(largest)
+
+
+def _add_diagnostic_band(fig, w_hist, y_true, y_pred, *, domain_y, title_y, coefficient_space, n_points):
+    """Coefficients, predicted vs observed, and residuals, animated with the frames."""
+    steps_n, d = w_hist.shape
+    first_axis = 1 + sum(1 for key in fig.layout.to_plotly_json() if key.startswith("xaxis"))
+    columns = ([0.0, 0.27], [0.365, 0.635], [0.73, 1.0])
+    axes = [str(first_axis + k) for k in range(3)]
+    for k, (axis, domain_x) in enumerate(zip(axes, columns)):
+        fig.layout[f"xaxis{axis}"] = dict(domain=list(domain_x), anchor=f"y{axis}")
+        fig.layout[f"yaxis{axis}"] = dict(domain=list(domain_y), anchor=f"x{axis}")
+
+    order = _coefficient_order(np.asarray(w_hist[-1], dtype=float))
+    labels = [f"θ<sub>{j + 1}</sub>" for j in order]
+    shown = w_hist[:, order]
+    bar_range = _padded_range(min(0.0, float(shown.min())), max(0.0, float(shown.max())))
+    residuals = y_true[None, :] - y_pred
+    prediction_range = _bounded_range(np.concatenate([y_true, y_pred[-1]]), y_pred)
+    residual_bound = _bounded_range(np.abs(residuals[-1]), np.abs(residuals))[1]
+
+    def bars(t):
+        values = shown[t]
+        return go.Bar(
+            x=values,
+            y=labels,
+            orientation="h",
+            marker=dict(color=[_POSITIVE_BAR if value >= 0 else _NEGATIVE_BAR for value in values]),
+            name="Coefficients",
+            showlegend=False,
+            hovertemplate="%{y} = %{x:.4f}<extra></extra>",
+            xaxis=f"x{axes[0]}",
+            yaxis=f"y{axes[0]}",
+            uid="DIAG_COEFFICIENTS",
+        )
+
+    def points(t, residual):
+        return go.Scatter(
+            x=y_true if not residual else y_pred[t],
+            y=y_pred[t] if not residual else residuals[t],
+            mode="markers",
+            name="Data",
+            marker=dict(size=5, opacity=0.75),
+            showlegend=False,
+            hoverinfo="skip",
+            xaxis=f"x{axes[1 + residual]}",
+            yaxis=f"y{axes[1 + residual]}",
+            uid="DIAG_RESIDUALS" if residual else "DIAG_PREDICTIONS",
+        )
+
+    first_trace = len(fig.data)
+    fig.add_trace(bars(0))
+    fig.add_trace(points(0, False))
+    fig.add_trace(points(0, True))
+    animated = [first_trace, first_trace + 1, first_trace + 2]
+    for t, frame in enumerate(fig.frames):
+        frame.data = [*(frame.data or ()), bars(t), points(t, False), points(t, True)]
+        frame.traces = [*(frame.traces or ()), *animated]
+
+    units = _COEFFICIENT_UNITS.get(coefficient_space, "fitted units")
+    fig.layout[f"xaxis{axes[0]}"].update(title=f"θⱼ ({units})", range=bar_range, zeroline=True)
+    fig.layout[f"yaxis{axes[0]}"].update(autorange="reversed", tickfont=dict(size=11))
+    fig.layout[f"xaxis{axes[1]}"].update(title="Observed y", range=prediction_range)
+    fig.layout[f"yaxis{axes[1]}"].update(title="Predicted ŷ", range=prediction_range)
+    fig.layout[f"xaxis{axes[2]}"].update(title="Predicted ŷ", range=prediction_range)
+    fig.layout[f"yaxis{axes[2]}"].update(title="y − ŷ", range=[-residual_bound, residual_bound])
+
+    reference = dict(color="rgba(255,255,255,0.55)", width=1.2, dash="dash")
+    fig.add_shape(
+        type="line", xref=f"x{axes[1]}", yref=f"y{axes[1]}", name=REFERENCE_SHAPE_NAME,
+        x0=prediction_range[0], y0=prediction_range[0], x1=prediction_range[1], y1=prediction_range[1],
+        line=reference, layer="below",
+    )
+    fig.add_shape(
+        type="line", xref=f"x{axes[2]}", yref=f"y{axes[2]}", name=REFERENCE_SHAPE_NAME,
+        x0=prediction_range[0], y0=0.0, x1=prediction_range[1], y1=0.0,
+        line=reference, layer="below",
+    )
+
+    hidden = d - len(order)
+    coefficient_title = "<b>Coefficients</b>" + (f" · {len(order)} of {d}, largest |θⱼ|" if hidden else "")
+    sampled = y_true.size < n_points
+    point_note = f" · {y_true.size} of {n_points} points" if sampled else ""
+    titles = (coefficient_title, "<b>Predicted vs observed</b>" + point_note, "<b>Residuals</b>" + point_note)
+    titles_annotations = [
+        dict(
+            x=(domain_x[0] + domain_x[1]) / 2, y=title_y, xref="paper", yref="paper",
+            text=text, showarrow=False, xanchor="center", yanchor="middle", font=dict(size=13),
+        )
+        for text, domain_x in zip(titles, columns)
+    ]
+    fig.layout.annotations = [*(fig.layout.annotations or ()), *titles_annotations]
+    for frame in fig.frames:
+        frame.layout.annotations = [*(frame.layout.annotations or ()), *titles_annotations]
+    metadata = dict(fig.layout.meta or {}) if isinstance(fig.layout.meta, dict) else {}
+    metadata["mlektic_diagnostics"] = {
+        "coefficient_indices": [int(j) for j in order],
+        "coefficient_space": coefficient_space,
+        "sampled_points": int(y_true.size),
+        "total_points": int(n_points),
+        "panels": ["coefficients", "predicted_vs_observed", "residuals"],
+    }
+    fig.update_layout(meta=metadata)
 
 __all__ = ["build_multivar_lr_figure"]

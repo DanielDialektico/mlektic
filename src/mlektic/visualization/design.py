@@ -490,7 +490,7 @@ def _keep_active_button_readable(fig: Any) -> None:
 def _color_threshold_lines(fig: Any, color: str) -> None:
     """Draw the decision layer (threshold line, ``x*``) in the theme's text colour."""
     for shape in fig.layout.shapes or ():
-        if shape.name == "mlektic-threshold" and shape.line is not None:
+        if shape.name in {"mlektic-threshold", "mlektic-reference"} and shape.line is not None:
             shape.line.color = color
             shape.opacity = 0.8
     for traces in (fig.data, *(frame.data or () for frame in fig.frames or ())):

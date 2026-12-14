@@ -236,6 +236,18 @@ from notebooks._support import case_heading, linear_case, polynomial_linear_case
             "c=linear_case(10)\nnames=[f'feature_{i+1}_with_long_name' for i in range(10)]\ndisplay(visualize_lr(c.model,c.X,c.y,steps=8,max_frames=5,detail='complete',feature_names=names,sample_index=3,size='wide'))",
         ),
         (
+            "LR-ND-DIAGNOSTICS",
+            "three-or-more-input diagnostics band below the equation and loss: coefficient bars, predicted vs "
+            "observed with the identity line, and residuals around zero, all moving with the slider; the "
+            "equation and loss panel keep their size and nothing overlaps; with twenty inputs only the ten "
+            "largest fitted coefficients are drawn and the titles say so",
+            "c=linear_case(5)\n"
+            "display(visualize_lr(c.model,c.X,c.y,steps=12,max_frames=8,show_diagnostics=True))\n"
+            "c=linear_case(20)\n"
+            "fig=visualize_lr(c.model,c.X,c.y,steps=12,max_frames=8,show_diagnostics=True,theme='editorial')\n"
+            "print(fig.layout.meta['mlektic_diagnostics'])\ndisplay(fig)",
+        ),
+        (
             "LR-PRED-IN-RANGE",
             "in-range prediction point and high-contrast result label",
             "c=linear_case(1)\ndisplay(explain_lr_prediction(c.model,c.X,c.y,x_query=[[0.65]]))",
@@ -2875,7 +2887,7 @@ def build_manifest() -> None:
         "codeasdoc/introduction.rst": ["SMOKE-LR-1D"],
         "codeasdoc/installation.rst": ["LEARN-GETTING-STARTED"],
         "codeasdoc/getting_started.rst": ["LEARN-GETTING-PREDICTION"],
-        "codeasdoc/linear_lesson.rst": ["LEARN-LINEAR-PLANE", "LEARN-LINEAR-POLY"],
+        "codeasdoc/linear_lesson.rst": ["LEARN-LINEAR-PLANE", "LEARN-LINEAR-POLY", "LR-ND-DIAGNOSTICS"],
         "codeasdoc/logistic_lesson.rst": [
             "LEARN-LOGISTIC-BINARY",
             "LEARN-LOGISTIC-MULTI",
@@ -2936,7 +2948,12 @@ def build_manifest() -> None:
             "NN-LARGE-BACKPROPAGATION",
             "NN-LARGE-LOSS-LANDSCAPE",
         ],
-        "codeasdoc/history_semantics.rst": ["MOTION-NATIVE-SLOW", "MOTION-HYBRID-FLUID", "MOTION-REPLAY-SCHEDULE-EMA"],
+        "codeasdoc/history_semantics.rst": [
+            "MOTION-NATIVE-SLOW",
+            "MOTION-HYBRID-FLUID",
+            "MOTION-REPLAY-SCHEDULE-EMA",
+            "LR-ND-DIAGNOSTICS",
+        ],
         "codeasdoc/mathematical_parity.rst": [
             "LR-PIPE-ORIGINAL",
             "LOG-BINARY-THRESHOLD",
