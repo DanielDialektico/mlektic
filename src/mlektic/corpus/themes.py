@@ -151,7 +151,7 @@ def _skin_to_payload(skin: Skin) -> Dict[str, Any]:
         accent_soft = _rgba(pal.accent, 0.13)
 
     accent_text = "#111827" if not _is_dark_hex(pal.accent) else "#fffaf2"
-    control_bg = "rgba(255, 255, 255, 0.08)" if skin.name == "blueprint" else pal.control_background
+    control_bg = "#164d80" if skin.name == "blueprint" else pal.control_background
 
     backdrop_colors = (
         list(skin.backdrop.colors)

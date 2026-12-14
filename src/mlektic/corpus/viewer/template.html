@@ -87,9 +87,22 @@ __MLECTIC_CORPUS_CSS__
           <div class="graph-hud">
             <div class="hud-left">
               <button id="outline-toggle-btn" class="btn btn-ghost small" title="Toggle Architecture Outline">Outline</button>
+              <div id="flow-mode-switch" class="seg-switch" role="group" aria-label="Autograd flow direction">
+                <button type="button" class="seg-btn active" data-flow="forward" title="Forward pass f(x) top-to-bottom">Forward f(x)</button>
+                <button type="button" class="seg-btn" data-flow="backward" title="Backward pass gradients bottom-to-top">Backward &nabla;L</button>
+              </div>
+              <div id="abstraction-switch" class="seg-switch" role="group" aria-label="Graph abstraction level">
+                <button type="button" class="seg-btn active" data-abstraction="math" title="Contract pure tensor shape/indexing plumbing ops">Math View</button>
+                <button type="button" class="seg-btn" data-abstraction="raw" title="Show all raw FX operations including view/transpose/getattr">Raw Ops</button>
+              </div>
               <div id="breadcrumbs" class="breadcrumbs"></div>
             </div>
             <div class="hud-right">
+              <div id="walkthrough-stepper" class="walkthrough-stepper" title="Guided topological walkthrough (Left/Right arrow keys)">
+                <button id="step-prev-btn" class="btn btn-icon small" title="Previous block (Left Arrow)">&lsaquo;</button>
+                <span id="step-readout" class="mono small muted">Step 0/0</span>
+                <button id="step-next-btn" class="btn btn-icon small" title="Next block (Right Arrow)">&rsaquo;</button>
+              </div>
               <div class="search-stepper">
                 <input id="search-input" type="search" placeholder="Search all blocks..." aria-label="Search blocks">
                 <span id="search-count" class="mono small muted" hidden></span>
@@ -99,10 +112,17 @@ __MLECTIC_CORPUS_CSS__
             </div>
           </div>
 
+          <div id="backward-banner" class="backward-banner" hidden>
+            <strong>Autograd Flow (&nabla;L, Bottom &rarr; Top)</strong> &mdash; Edges trace reverse-mode ∂L/∂x back from loss/outputs; residual <code>+</code> junctions route gradients across skipped layers.
+          </div>
+
           <div id="graph-canvas" class="graph-canvas">
             <svg id="graph-svg" xmlns="http://www.w3.org/2000/svg">
               <defs>
                 <marker id="arrow-data" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                  <path d="M 0 1.2 L 10 5 L 0 8.8 L 2.2 5 z" fill="currentColor" />
+                </marker>
+                <marker id="arrow-grad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                   <path d="M 0 1.2 L 10 5 L 0 8.8 L 2.2 5 z" fill="currentColor" />
                 </marker>
               </defs>

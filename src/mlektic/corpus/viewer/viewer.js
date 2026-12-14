@@ -34,6 +34,9 @@
     compareMode: false,
     baselineSnapshotId: SNAPSHOTS.length > 1 ? SNAPSHOTS[0].id : (SNAPSHOTS[0] ? SNAPSHOTS[0].id : null),
     colorMode: "role",
+    flowMode: "forward",
+    abstraction: "math",
+    foldedCount: 0,
     searchQuery: "",
     searchMatches: [],
     searchIndex: -1,
@@ -104,6 +107,95 @@
     return `<code class="mono">${esc(tex)}</code>`;
   }
 
+  function isPlumbingBlock(blk) {
+    if (!blk) return false;
+    if (blk.children_ids && blk.children_ids.length > 0) return false;
+    if (blk.parameters && blk.parameters.some((p) => p.kind === "parameter")) return false;
+    const protectedRoles = new Set([
+      "input", "output", "loss", "optimizer", "scheduler",
+      "merge", "activation", "normalization", "attention", "embedding", "recurrent",
+    ]);
+    if (protectedRoles.has(blk.role)) return false;
+    if (blk.role === "reshape" || blk.op === "get_attr") return true;
+    const rawTarget = String(blk.target || blk.name || "").split(".").pop().toLowerCase();
+    return /^(getattr|getitem|size|view|reshape|transpose|permute|squeeze|unsqueeze|contiguous|full|triu|tril|arange|flatten|split|chunk|unbind)$/.test(
+      rawTarget
+    );
+  }
+
+  function inlineNodeMath(blk, backwardMode) {
+    const lbl = String(blk.label || blk.module_type || "").toLowerCase();
+    const nm = String(blk.name || "").toLowerCase();
+    const hasBias = (blk.parameters || []).some((p) => p.name === "bias");
+
+    if (backwardMode) {
+      if (lbl.includes("linear")) return "\u2207\u2093L = (\u2207\u1d67L)W";
+      if (lbl.includes("embedding")) return "\u2207_E L = scatter(\u2207\u1d67L)";
+      if (lbl.includes("layernorm") || lbl.includes("layer_norm")) return "\u2207\u2093L = (\u03b3/\u03c3)\u00b7P\u22a5(\u2207\u1d67L)";
+      if (lbl.includes("batchnorm")) return "\u2207\u2093L = (\u03b3/\u03c3)\u00b7(\u2207\u1d67L \u2212 \u03bc\u0302)";
+      if (lbl.includes("dropout")) return "\u2207\u2093L = m\u2299\u2207\u1d67L / (1\u2212p)";
+      if (lbl.includes("leaky")) return "\u2207\u2093L = (x>0 ? 1 : \u03b1)\u2207\u1d67L";
+      if (lbl.includes("relu")) return "\u2207\u2093L = 1_{x>0} \u2299 \u2207\u1d67L";
+      if (lbl.includes("gelu")) return "\u2207\u2093L = \u03a6'(x) \u2299 \u2207\u1d67L";
+      if (lbl.includes("silu") || lbl.includes("swish")) return "\u2207\u2093L = (\u03c3+x\u03c3') \u2299 \u2207\u1d67L";
+      if (lbl.includes("sigmoid")) return "\u2207\u2093L = y(1\u2212y) \u2299 \u2207\u1d67L";
+      if (lbl.includes("tanh")) return "\u2207\u2093L = (1\u2212y\u00b2) \u2299 \u2207\u1d67L";
+      if (lbl.includes("softmax")) return "\u2207_z L = p \u2299 (g \u2212 p\u00b7g)";
+      if (lbl.includes("matmul") || lbl.includes("bmm")) return "\u2207_A = \u2207\u1d67B\u1d40, \u2207_B = A\u1d40\u2207\u1d67";
+      if (lbl.includes("masked_fill")) return "\u2207\u2093L = (\u00acmask) \u2299 \u2207\u1d67L";
+      if (lbl.includes("truediv") || nm === "div") return "\u2207\u2093L = (1/s) \u00b7 \u2207\u1d67L";
+      if (lbl.includes("mul")) return "\u2207\u2093L = s \u2299 \u2207\u1d67L";
+      if (lbl.includes("add") || blk.role === "merge") return "\u2207\u2093\u2081L = \u2207\u1d67L, \u2207\u2093\u2082L = \u2207\u1d67L";
+      if (lbl.includes("crossentropy")) return "\u2202L/\u2202z = p \u2212 y";
+      if (lbl.includes("mse")) return "\u2202L/\u2202\u0177 = (2/N)(\u0177 \u2212 y)";
+      if (lbl.includes("attention")) return "\u2207Q,K,V \u2190 (\u2202Attn/\u2202\u00b7)\u1d40\u2207\u1d67";
+      if (blk.role === "loss") return "\u2207_L L = 1 (seed)";
+      if (blk.role === "input") return "\u2207\u2093L accumulated";
+      if (blk.role === "output") return "\u2207\u1d67L = \u2202L/\u2202y";
+      return "\u2207\u2093L = (\u2202y/\u2202x)\u1d40 \u2207\u1d67L";
+    }
+
+    if (lbl.includes("linear")) return hasBias ? "y = xW\u1d40 + b" : "y = xW\u1d40";
+    if (lbl.includes("embedding")) return "y = E[x]";
+    if (lbl.includes("layernorm") || lbl.includes("layer_norm")) return "y = \u03b3\u2299(x\u2212\u03bc)/\u03c3 + \u03b2";
+    if (lbl.includes("batchnorm")) return "y = \u03b3\u2299x\u0302 + \u03b2";
+    if (lbl.includes("dropout")) return "y = (m \u2299 x)/(1\u2212p)";
+    if (lbl.includes("leaky")) return "y = max(\u03b1x, x)";
+    if (lbl.includes("relu")) return "y = max(0, x)";
+    if (lbl.includes("gelu")) return "y = x \u03a6(x)";
+    if (lbl.includes("silu") || lbl.includes("swish")) return "y = x \u03c3(x)";
+    if (lbl.includes("sigmoid")) return "y = 1 / (1 + e\u207b\u02e3)";
+    if (lbl.includes("tanh")) return "y = tanh(x)";
+    if (lbl.includes("softmax")) return "p\u1d62 = exp(z\u1d62)/\u03a3exp(z\u2c7c)";
+    if (lbl.includes("matmul") || lbl.includes("bmm")) return "Y = A \u00b7 B";
+    if (lbl.includes("masked_fill")) return "Y = x \u2298 (mask \u2192 \u2212\u221e)";
+    if (lbl.includes("truediv") || nm === "div") return "Y = x / \u221ad_k";
+    if (lbl.includes("mul")) return "Y = x \u2299 s";
+    if (lbl.includes("crossentropy")) return "L = \u2212\u03a3 y\u1d62 log p\u1d62";
+    if (lbl.includes("mse")) return "L = mean((\u0177 \u2212 y)\u00b2)";
+    if (lbl.includes("adam")) return "\u03b8 \u2190 \u03b8 \u2212 \u03b7 m\u0302/(\u221av\u0302+\u03b5)";
+    if (lbl.includes("sgd")) return "\u03b8 \u2190 \u03b8 \u2212 \u03b7 \u2207L";
+    if (lbl.includes("attention")) return "softmax(QK\u1d40/\u221ad_k) V";
+    if (lbl.includes("mlp") || nm === "mlp") return "y = W\u2082 \u03c3(W\u2081x)";
+    if (blk.role === "input") return "x \u2208 \u211d^{...}";
+    if (blk.role === "output") return "\u0177 = f(x; \u03b8)";
+    if (blk.children_ids && blk.children_ids.length) {
+      return `f(x) \u00b7 ${blk.children_ids.length} sub-blocks`;
+    }
+    return `op(${blk.role || "fn"})`;
+  }
+
+  function wrapEquationHtml(tex, displayMode = true) {
+    const rendered = renderTex(tex, displayMode);
+    if (!tex) return `<div class="math-box">${rendered}</div>`;
+    return (
+      `<div class="eq-wrap">` +
+        `<button type="button" class="copy-tex-btn" data-copy-tex="${esc(tex)}" title="Copy raw LaTeX">Copy TeX</button>` +
+        `<div class="math-box">${rendered}</div>` +
+      `</div>`
+    );
+  }
+
   function roleVar(role) {
     return `var(--role-${role || "operation"}, var(--accent))`;
   }
@@ -113,6 +205,7 @@
     if (!skin) return;
     state.skin = skinName;
     document.body.className = `skin-${skinName}`;
+    document.documentElement.style.colorScheme = skin.is_dark ? "dark" : "light";
     const rootStyle = document.documentElement.style;
     for (const [k, v] of Object.entries(skin.css_vars || {})) {
       rootStyle.setProperty(k, v);
@@ -203,12 +296,12 @@
 
   function computeProjectedGraph() {
     const visibleSet = computeVisibleSet();
-    const containers = [];
-    const cards = [];
+    const rawContainers = [];
+    let cards = [];
 
     for (const blk of GRAPH.blocks) {
       if (!visibleSet.has(blk.id)) continue;
-      if (isExpandedContainer(blk, visibleSet)) containers.push(blk);
+      if (isExpandedContainer(blk, visibleSet)) rawContainers.push(blk);
       else cards.push(blk);
     }
 
@@ -226,7 +319,7 @@
       return null;
     }
 
-    const edges = [];
+    let edges = [];
     const seenEdges = new Set();
     for (const e of GRAPH.edges) {
       const src = visibleCardEndpoint(e.source);
@@ -244,6 +337,62 @@
         label: e.label,
       });
     }
+
+    let foldedCount = 0;
+    if (state.abstraction === "math") {
+      const matchSet = new Set(state.searchMatches || []);
+      const hidden = new Set(
+        cards
+          .filter((b) => isPlumbingBlock(b) && b.id !== state.selectedId && !matchSet.has(b.id))
+          .map((b) => b.id)
+      );
+      foldedCount = hidden.size;
+      if (hidden.size > 0) {
+        for (const pid of hidden) {
+          const inEdges = edges.filter((e) => e.target === pid);
+          const outEdges = edges.filter((e) => e.source === pid);
+          const kept = edges.filter((e) => e.source !== pid && e.target !== pid);
+          const edgeKeys = new Set(kept.map((e) => `${e.source}|${e.target}|${e.kind || "data"}`));
+          if (inEdges.length && outEdges.length && inEdges.length * outEdges.length <= 24) {
+            for (const ie of inEdges) {
+              for (const oe of outEdges) {
+                if (ie.source === oe.target) continue;
+                const kind = oe.kind || ie.kind || "data";
+                const key = `${ie.source}|${oe.target}|${kind}`;
+                if (edgeKeys.has(key)) continue;
+                edgeKeys.add(key);
+                kept.push({
+                  id: key,
+                  source: ie.source,
+                  target: oe.target,
+                  kind,
+                  tensor: oe.tensor || ie.tensor,
+                  label: oe.label || ie.label,
+                });
+              }
+            }
+          }
+          edges = kept;
+        }
+        cards = cards.filter((b) => !hidden.has(b.id));
+      }
+    }
+    state.foldedCount = foldedCount;
+
+    const visibleCardIds = new Set(cards.map((b) => b.id));
+    const hasVisibleDescendant = Object.create(null);
+    function checkVisibleDesc(cid) {
+      if (hasVisibleDescendant[cid] !== undefined) return hasVisibleDescendant[cid];
+      if (visibleCardIds.has(cid)) {
+        hasVisibleDescendant[cid] = true;
+        return true;
+      }
+      const b = BLOCK_MAP[cid];
+      const ok = Boolean(b && b.children_ids && b.children_ids.some((ch) => checkVisibleDesc(ch)));
+      hasVisibleDescendant[cid] = ok;
+      return ok;
+    }
+    const containers = rawContainers.filter((c) => checkVisibleDesc(c.id));
 
     return { visibleSet, containers, cards, edges };
   }
@@ -497,17 +646,29 @@
       });
     }
 
-    const CARD_W = 244;
-    const CARD_H = 74;
-    const MERGE_SIZE = 54;
-    const X_GAP = 42;
+    const CARD_W = 252;
+    const CARD_H = 78;
+    const OP_H = 58;
+    const MERGE_SIZE = 48;
+    const X_GAP = 44;
     const Y_GAP = 48;
+
+    function isInlineOp(blk) {
+      return (
+        !(blk.children_ids && blk.children_ids.length) &&
+        !(blk.parameters && blk.parameters.some((p) => p.kind === "parameter")) &&
+        !["input", "output", "loss", "optimizer", "scheduler", "activation", "normalization", "attention", "embedding", "recurrent", "merge"].includes(blk.role)
+      );
+    }
 
     function cardSize(blk) {
       if (blk.role === "merge" && !(blk.children_ids && blk.children_ids.length)) {
-        return { w: MERGE_SIZE, h: MERGE_SIZE, isMerge: true };
+        return { w: MERGE_SIZE, h: MERGE_SIZE, isMerge: true, isInline: false };
       }
-      return { w: CARD_W, h: CARD_H, isMerge: false };
+      if (isInlineOp(blk)) {
+        return { w: 224, h: OP_H, isMerge: false, isInline: true };
+      }
+      return { w: CARD_W, h: CARD_H, isMerge: false, isInline: false };
     }
 
     function ancestorChain(id) {
@@ -611,7 +772,12 @@
     const bMinY = allRects.length ? Math.min(...allRects.map((r) => r.y)) : 0;
     const bMaxX = allRects.length ? Math.max(...allRects.map((r) => r.x + r.w)) : 500;
     const bMaxY = allRects.length ? Math.max(...allRects.map((r) => r.y + r.h)) : 500;
-    state.graphBounds = { minX: bMinX, minY: bMinY, maxX: bMaxX + 90, maxY: bMaxY };
+    state.graphBounds = {
+      minX: bMinX - 44,
+      minY: bMinY - 24,
+      maxX: bMaxX + 56,
+      maxY: bMaxY + 32,
+    };
 
     // Scales for Ink color modes
     const snap = getActiveSnapshot();
@@ -639,30 +805,36 @@
     const hasSearch = state.searchQuery.trim().length > 0;
     const parts = [renderPlateOrnaments(bMinX, bMinY, bMaxX, bMaxY)];
 
-    // 1. Containers (shallow to deep) with full-width clickable header bar
+    const isBackward = state.flowMode === "backward";
+    const backBanner = document.getElementById("backward-banner");
+    if (backBanner) backBanner.hidden = !isBackward;
+
+    // 1. Containers (shallow to deep): left architectural margin bracket + open header rule
     const shallowContainers = [...containers].sort((a, b) => (a.depth || 0) - (b.depth || 0));
     for (const cont of shallowContainers) {
       const r = containerRects[cont.id];
       if (!r) continue;
       const isSel = state.selectedId === cont.id ? "selected" : "";
-      const br = 10;
+      const tickW = 14;
       const titleLabel = `${cont.name} \u00b7 ${cont.label}`;
+      const subCount = (cont.children_ids || []).length;
+      const bracketD =
+        `M ${r.x + tickW} ${r.y} L ${r.x} ${r.y} L ${r.x} ${r.y + r.h} L ${r.x + tickW} ${r.y + r.h}`;
       parts.push(
         `<g class="container-group" data-id="${esc(cont.id)}">` +
-          `<rect class="compound-container ${isSel}" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="3" />` +
-          `<rect class="compound-header-bar" x="${r.x}" y="${r.y}" width="${r.w}" height="28" rx="3" data-id="${esc(cont.id)}" />` +
-          `<path class="compound-bracket" d="M ${r.x} ${r.y + br} L ${r.x} ${r.y} L ${r.x + br} ${r.y} ` +
-            `M ${r.x + r.w - br} ${r.y} L ${r.x + r.w} ${r.y} L ${r.x + r.w} ${r.y + br} ` +
-            `M ${r.x} ${r.y + r.h - br} L ${r.x} ${r.y + r.h} L ${r.x + br} ${r.y + r.h} ` +
-            `M ${r.x + r.w - br} ${r.y + r.h} L ${r.x + r.w} ${r.y + r.h} L ${r.x + r.w} ${r.y + r.h - br}" />` +
-          `<text class="compound-title" x="${r.x + 12}" y="${r.y + 19}" data-id="${esc(cont.id)}">${esc(titleLabel)}</text>` +
-          `<rect class="node-toggle-bg" x="${r.x + r.w - 30}" y="${r.y + 3}" width="24" height="22" rx="2" data-toggle="${esc(cont.id)}" />` +
-          `<text class="node-toggle-txt" x="${r.x + r.w - 18}" y="${r.y + 18}" text-anchor="middle">-</text>` +
+          `<rect class="container-wash" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" />` +
+          `<line class="container-rule" x1="${r.x}" y1="${r.y + 24}" x2="${r.x + r.w}" y2="${r.y + 24}" />` +
+          `<path class="container-margin-bracket ${isSel}" d="${bracketD}" />` +
+          `<rect class="container-header-hit" x="${r.x}" y="${r.y}" width="${r.w}" height="26" data-id="${esc(cont.id)}" />` +
+          `<text class="compound-title ${isSel}" x="${r.x + 12}" y="${r.y + 17}" data-id="${esc(cont.id)}">${esc(titleLabel)}</text>` +
+          `<text class="compound-sub-count" x="${r.x + r.w - 36}" y="${r.y + 16}" text-anchor="end">${subCount} ops</text>` +
+          `<rect class="node-toggle-bg" x="${r.x + r.w - 28}" y="${r.y + 2}" width="22" height="19" rx="1" data-toggle="${esc(cont.id)}" />` +
+          `<text class="node-toggle-txt" x="${r.x + r.w - 17}" y="${r.y + 15}" text-anchor="middle">-</text>` +
         `</g>`
       );
     }
 
-    // 2. Vertical & Side-Lane Skip Edges
+    // 2. Vertical & Side-Lane Skip Edges (Forward Bottom -> Top OR Backward Top -> Bottom reverse)
     let skipLaneCount = 0;
     for (const e of edges) {
       const a = pos[e.source];
@@ -671,7 +843,8 @@
       const isDirect = state.selectedId && (e.source === state.selectedId || e.target === state.selectedId);
       const inLineage = !lineage || (lineage.nodes.has(e.source) && lineage.nodes.has(e.target));
       const cls =
-        `edge-path ${isDirect ? "highlighted" : ""} ` +
+        `edge-path ${isBackward && e.kind !== "optimization" ? "backward-flow" : ""} ` +
+        `${isDirect ? "highlighted" : ""} ` +
         `${!inLineage ? "lineage-muted" : ""} ${e.kind === "optimization" ? "optimization" : ""}`;
 
       const rankGap = (b.rank || 0) - (a.rank || 0);
@@ -680,7 +853,6 @@
       let my = 0;
 
       if (rankGap > 1) {
-        // Route residual/skip edge through a dedicated right side lane outside bypassed blocks
         let maxBypassX = Math.max(a.x + a.w, b.x + b.w);
         for (const c of cards) {
           const cr = pos[c.id];
@@ -690,64 +862,83 @@
         }
         const laneX = maxBypassX + 26 + (skipLaneCount % 4) * 18;
         skipLaneCount += 1;
-        const sx = a.x + a.w;
-        const sy = a.y + a.h / 2;
-        const tx = b.x + b.w;
-        const ty = b.y + b.h / 2;
-        pathD = `M ${sx} ${sy} C ${laneX} ${sy}, ${laneX} ${sy}, ${laneX} ${(sy + ty) / 2} S ${laneX} ${ty}, ${tx} ${ty}`;
+        const ax = a.x + a.w;
+        const ay = a.y + a.h / 2;
+        const bx = b.x + b.w;
+        const by = b.y + b.h / 2;
+        if (isBackward && e.kind !== "optimization") {
+          pathD = `M ${bx} ${by} C ${laneX} ${by}, ${laneX} ${by}, ${laneX} ${(ay + by) / 2} S ${laneX} ${ay}, ${ax} ${ay}`;
+        } else {
+          pathD = `M ${ax} ${ay} C ${laneX} ${ay}, ${laneX} ${ay}, ${laneX} ${(ay + by) / 2} S ${laneX} ${by}, ${bx} ${by}`;
+        }
         mx = laneX;
-        my = (sy + ty) / 2;
+        my = (ay + by) / 2;
       } else if (b.rank <= a.rank) {
-        const sx = a.x + a.w;
-        const sy = a.y + a.h / 2;
-        const tx = b.x;
-        const ty = b.y + b.h / 2;
-        const dx = Math.max(28, Math.abs(tx - sx) * 0.45);
-        pathD = `M ${sx} ${sy} C ${sx + dx} ${sy}, ${tx - dx} ${ty}, ${tx} ${ty}`;
-        mx = (sx + tx) / 2;
-        my = (sy + ty) / 2 - 8;
+        const ax = a.x + a.w;
+        const ay = a.y + a.h / 2;
+        const bx = b.x;
+        const by = b.y + b.h / 2;
+        if (isBackward && e.kind !== "optimization") {
+          const dx = Math.max(28, Math.abs(ax - bx) * 0.45);
+          pathD = `M ${bx} ${by} C ${bx - dx} ${by}, ${ax + dx} ${ay}, ${ax} ${ay}`;
+        } else {
+          const dx = Math.max(28, Math.abs(bx - ax) * 0.45);
+          pathD = `M ${ax} ${ay} C ${ax + dx} ${ay}, ${bx - dx} ${by}, ${bx} ${by}`;
+        }
+        mx = (ax + bx) / 2;
+        my = (ay + by) / 2 - 8;
       } else {
-        const sx = a.x + a.w / 2;
-        const sy = a.y + a.h;
-        const tx = b.x + b.w / 2;
-        const ty = b.y;
-        const dy = Math.max(24, Math.abs(ty - sy) * 0.46);
-        pathD = `M ${sx} ${sy} C ${sx} ${sy + dy}, ${tx} ${ty - dy}, ${tx} ${ty}`;
-        mx = (sx + tx) / 2;
-        my = (sy + ty) / 2;
+        const ax = a.x + a.w / 2;
+        const ay = a.y + a.h;
+        const bx = b.x + b.w / 2;
+        const by = b.y;
+        const dy = Math.max(24, Math.abs(by - ay) * 0.46);
+        if (isBackward && e.kind !== "optimization") {
+          pathD = `M ${bx} ${by} C ${bx} ${by - dy}, ${ax} ${ay + dy}, ${ax} ${ay}`;
+        } else {
+          pathD = `M ${ax} ${ay} C ${ax} ${ay + dy}, ${bx} ${by - dy}, ${bx} ${by}`;
+        }
+        mx = (ax + bx) / 2;
+        my = (ay + by) / 2;
       }
 
-      const lbl = e.label || formatShape(e.tensor ? [e.tensor] : []);
+      const rawLbl = e.label || formatShape(e.tensor ? [e.tensor] : []);
+      const lbl = rawLbl && isBackward && e.kind !== "optimization" && isDirect ? `\u2207 ${rawLbl}` : rawLbl;
       let lblSvg = "";
       if (lbl && state.zoom >= 0.52) {
-        const lw = Math.min(118, lbl.length * 6.0 + 10);
+        const lw = Math.min(126, lbl.length * 6.0 + 10);
         lblSvg =
-          `<rect class="edge-label-bg" x="${mx - lw / 2}" y="${my - 9}" width="${lw}" height="13" rx="2" />` +
+          `<rect class="edge-label-bg" x="${mx - lw / 2}" y="${my - 9}" width="${lw}" height="13" rx="1" />` +
           `<text class="edge-label" x="${mx}" y="${my + 1}" text-anchor="middle">${esc(lbl)}</text>`;
       }
-      parts.push(`<g><path class="${cls}" d="${pathD}" marker-end="url(#arrow-data)" />${lblSvg}</g>`);
+      const markerId = isBackward && e.kind !== "optimization" ? "arrow-grad" : "arrow-data";
+      parts.push(`<g><path class="${cls}" d="${pathD}" marker-end="url(#${markerId})" />${lblSvg}</g>`);
     }
 
-    // 3. Leaf / collapsed architectural plates
+    // 3. Frameless Monochrome Architectural Nodes
+    const useHeatColor = state.colorMode !== "role";
     for (const blk of cards) {
       const r = pos[blk.id];
       if (!r) continue;
-      const stroke = resolveNodeStroke(blk, scales);
-      const isSel = state.selectedId === blk.id || activeMatchId === blk.id ? "selected" : "";
+      const isSelBool = state.selectedId === blk.id || activeMatchId === blk.id;
+      const isSel = isSelBool ? "selected" : "";
       const dimmed = hasSearch && !matchSet.has(blk.id) ? "dimmed" : "";
       const lineageCls = !hasSearch && lineage && !lineage.nodes.has(blk.id) ? "lineage-muted" : "";
       const clsStr = `node-card ${isSel} ${dimmed} ${lineageCls}`;
 
+      const heatTint = useHeatColor ? resolveNodeStroke(blk, scales) : null;
+      const inkAccent = isSelBool ? "var(--accent)" : (heatTint || "var(--border-strong)");
+
       if (r.isMerge) {
         const cx = r.x + r.w / 2;
         const cy = r.y + r.h / 2;
-        const rad = r.w / 2 - 4;
+        const rad = r.w / 2 - 3;
         parts.push(
           `<g class="${clsStr}" data-id="${esc(blk.id)}">` +
-            `<circle class="node-plate" cx="${cx}" cy="${cy}" r="${rad}" stroke="${stroke}" />` +
-            `<circle cx="${cx}" cy="${cy}" r="${rad - 4}" fill="none" stroke="${stroke}" stroke-width="0.7" opacity="0.55" />` +
+            `<circle class="medallion-circle" cx="${cx}" cy="${cy}" r="${rad}" ${heatTint && !isSelBool ? `style="stroke:${heatTint}"` : ""} />` +
+            `<circle class="medallion-inner" cx="${cx}" cy="${cy}" r="${rad - 4}" />` +
             `<text class="merge-symbol" x="${cx}" y="${cy + 7}" text-anchor="middle">${mergeSymbolText(blk)}</text>` +
-            `<text class="node-sub" x="${cx - rad - 6}" y="${cy - rad + 10}" text-anchor="end">${esc(blk.label)}</text>` +
+            `<text class="node-sub" x="${cx - rad - 7}" y="${cy + 3}" text-anchor="end">${esc(blk.label)}</text>` +
           `</g>`
         );
         continue;
@@ -755,60 +946,97 @@
 
       const shapeStr = formatShape(blk.outputs && blk.outputs.length ? blk.outputs : blk.inputs);
       const hasChildren = blk.children_ids && blk.children_ids.length > 0;
-      const shortPath = blk.qualified_name.length > 28 ? "\u2026" + blk.qualified_name.slice(-27) : blk.qualified_name;
-      const titleText = blk.label.length > 22 ? blk.label.slice(0, 21) + "\u2026" : blk.label;
+      const shortPath = blk.qualified_name.length > 30 ? "\u2026" + blk.qualified_name.slice(-29) : blk.qualified_name;
+      const titleText = blk.label.length > 23 ? blk.label.slice(0, 22) + "\u2026" : blk.label;
+      const eqRaw = inlineNodeMath(blk, isBackward);
+      const eqText = eqRaw.length > 32 ? eqRaw.slice(0, 31) + "\u2026" : eqRaw;
       const paramTotal = (blk.parameters || []).reduce(
         (acc, p) => acc + (p.kind === "parameter" ? (p.numel || 0) : 0),
         0
       );
+      const bm = snap ? blockMetric(blk.id, snap) : null;
+      const gradStamp = isBackward && bm && bm.gradL2 != null ? `|\u2207| ${fmtNum(bm.gradL2, 3)}` : "";
+      const rightMeta = gradStamp || (paramTotal > 0 ? `${paramTotal.toLocaleString()}p` : "");
 
-      let extraLayers = "";
-      if (hasChildren) {
-        extraLayers =
-          `<rect class="node-stack-sheet" x="${r.x + 6}" y="${r.y + 6}" width="${r.w}" height="${r.h}" rx="3" />` +
-          `<rect class="node-stack-sheet" x="${r.x + 3}" y="${r.y + 3}" width="${r.w}" height="${r.h}" rx="3" />`;
+      // Silhouette A: Engraved Circular Medallion for Activations
+      if (blk.role === "activation" && !hasChildren) {
+        const cx = r.x + 28;
+        const cy = r.y + r.h / 2;
+        const rad = 23;
+        parts.push(
+          `<g class="${clsStr}" data-id="${esc(blk.id)}">` +
+            `<rect fill="transparent" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" />` +
+            `<circle class="medallion-circle" cx="${cx}" cy="${cy}" r="${rad}" ${heatTint && !isSelBool ? `style="stroke:${heatTint}"` : ""} />` +
+            `<circle class="medallion-inner" cx="${cx}" cy="${cy}" r="${rad - 4}" />` +
+            activationGlyphSvg(blk, cx - 17, cy - 11) +
+            `<line class="node-rule-bottom" x1="${r.x + 56}" y1="${cy - 4}" x2="${r.x + r.w - 4}" y2="${cy - 4}" />` +
+            `<text class="node-title" x="${r.x + 58}" y="${cy - 10}">${esc(titleText)}</text>` +
+            `<text class="node-eq-preview ${isBackward ? "grad-eq" : ""}" x="${r.x + 58}" y="${cy + 12}">${esc(eqText)}</text>` +
+            `<text class="node-shape" x="${r.x + 58}" y="${cy + 27}">${esc(shapeStr || blk.qualified_name)}</text>` +
+          `</g>`
+        );
+        continue;
       }
 
-      let plateShape = `<rect class="node-plate" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="3" stroke="${stroke}" />`;
-      if (blk.role === "input" || blk.role === "output") {
-        plateShape =
-          `<rect class="node-plate" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="12" stroke="${stroke}" />` +
-          `<rect x="${r.x + 4}" y="${r.y + 4}" width="${r.w - 8}" height="${r.h - 8}" rx="9" fill="none" stroke="${stroke}" stroke-width="0.7" opacity="0.55" />`;
-      } else if (blk.role === "loss" || blk.role === "optimizer" || blk.role === "scheduler") {
-        plateShape =
-          `<rect class="node-plate" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="2" stroke="${stroke}" />` +
-          `<rect x="${r.x + 3}" y="${r.y + 3}" width="${r.w - 6}" height="${r.h - 6}" rx="1" fill="none" stroke="${stroke}" stroke-width="0.8" stroke-dasharray="3 2" />`;
+      // Silhouette B: Double-Ruled Epigraph for Input / Output / Loss / Optimizer
+      if (["input", "output", "loss", "optimizer", "scheduler"].includes(blk.role) && !hasChildren) {
+        const styleStroke = heatTint && !isSelBool ? `style="stroke:${heatTint}"` : "";
+        parts.push(
+          `<g class="${clsStr}" data-id="${esc(blk.id)}">` +
+            `<rect class="node-sheet-wash" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" />` +
+            `<line class="terminal-double-rule" x1="${r.x}" y1="${r.y}" x2="${r.x + r.w}" y2="${r.y}" ${styleStroke} />` +
+            `<line class="terminal-double-rule" x1="${r.x}" y1="${r.y + 3}" x2="${r.x + r.w}" y2="${r.y + 3}" opacity="0.55" ${styleStroke} />` +
+            `<line class="terminal-double-rule" x1="${r.x}" y1="${r.y + r.h - 3}" x2="${r.x + r.w}" y2="${r.y + r.h - 3}" opacity="0.55" ${styleStroke} />` +
+            `<line class="terminal-double-rule" x1="${r.x}" y1="${r.y + r.h}" x2="${r.x + r.w}" y2="${r.y + r.h}" ${styleStroke} />` +
+            `<text class="node-title" x="${r.x + 12}" y="${r.y + 21}">${esc(titleText)}</text>` +
+            `<text class="node-sub" x="${r.x + r.w - 10}" y="${r.y + 20}" text-anchor="end">${esc(blk.role)}</text>` +
+            `<text class="node-eq-preview ${isBackward ? "grad-eq" : ""}" x="${r.x + 12}" y="${r.y + 42}">${esc(eqText)}</text>` +
+            `<text class="node-shape" x="${r.x + 12}" y="${r.y + 62}">${esc(shapeStr || shortPath)}</text>` +
+            (rightMeta ? `<text class="node-meta-stamp" x="${r.x + r.w - 10}" y="${r.y + 62}" text-anchor="end">${esc(rightMeta)}</text>` : "") +
+          `</g>`
+        );
+        continue;
       }
 
-      const headerBand =
-        blk.role === "learnable" || blk.role === "attention" || blk.role === "normalization" || blk.role === "recurrent"
-          ? `<rect class="node-header-band" x="${r.x + 1}" y="${r.y + 1}" width="${r.w - 2}" height="25" rx="2" />`
-          : "";
-
-      const ticks =
-        `<path class="node-tick" d="M ${r.x - 4} ${r.y + 4} L ${r.x + 4} ${r.y + 4} M ${r.x + 4} ${r.y - 4} L ${r.x + 4} ${r.y + 4}" />`;
-
-      let rightGlyph = "";
-      if (hasChildren) {
-        rightGlyph =
-          `<rect class="node-toggle-bg" x="${r.x + r.w - 30}" y="${r.y + 5}" width="24" height="22" rx="2" data-toggle="${esc(blk.id)}" />` +
-          `<text class="node-toggle-txt" x="${r.x + r.w - 18}" y="${r.y + 20}" text-anchor="middle">+</text>`;
-      } else if (blk.role === "activation") {
-        rightGlyph = activationGlyphSvg(blk, r.x + r.w - 42, r.y + 8);
-      } else if (paramTotal > 0) {
-        rightGlyph = `<text class="node-meta-stamp" x="${r.x + r.w - 10}" y="${r.y + r.h - 9}" text-anchor="end">${paramTotal.toLocaleString()}p</text>`;
+      // Silhouette C: Quiet Frameless Inline Mathematical Op
+      if (r.isInline) {
+        parts.push(
+          `<g class="${clsStr}" data-id="${esc(blk.id)}">` +
+            `<rect fill="transparent" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" />` +
+            `<circle class="plumbing-dot" cx="${r.x + 10}" cy="${r.y + 18}" r="4.5" />` +
+            `<line class="plumbing-underline" x1="${r.x + 18}" y1="${r.y + 24}" x2="${r.x + r.w - 6}" y2="${r.y + 24}" />` +
+            `<text class="node-title" x="${r.x + 21}" y="${r.y + 19}">${esc(titleText)}</text>` +
+            `<text class="node-eq-preview ${isBackward ? "grad-eq" : ""}" x="${r.x + 21}" y="${r.y + 40}">${esc(eqText)}</text>` +
+            `<text class="node-shape" x="${r.x + 21}" y="${r.y + 53}">${esc(shapeStr || shortPath)}</text>` +
+          `</g>`
+        );
+        continue;
       }
+
+      // Silhouette D: Ruled Specimen Sheet (Learnable / Attention / Norm / Collapsed Composite)
+      const foldSize = 15;
+      const spineFill = heatTint && !isSelBool ? `style="fill:${heatTint}"` : "";
+      const foldMarkup = hasChildren
+        ? `<line class="node-stack-rule" x1="${r.x + 6}" y1="${r.y + r.h + 3}" x2="${r.x + r.w - 2}" y2="${r.y + r.h + 3}" />` +
+          `<polygon class="folio-fold" points="${r.x + r.w - foldSize},${r.y} ${r.x + r.w},${r.y + foldSize} ${r.x + r.w - foldSize},${r.y + foldSize}" />` +
+          `<rect class="node-toggle-bg" x="${r.x + r.w - 38}" y="${r.y + 6}" width="20" height="18" rx="1" data-toggle="${esc(blk.id)}" />` +
+          `<text class="node-toggle-txt" x="${r.x + r.w - 28}" y="${r.y + 19}" text-anchor="middle">+</text>`
+        : "";
 
       parts.push(
         `<g class="${clsStr}" data-id="${esc(blk.id)}">` +
-          extraLayers +
-          plateShape +
-          headerBand +
-          ticks +
-          `<text class="node-title" x="${r.x + 12}" y="${r.y + 19}">${esc(titleText)}</text>` +
-          `<text class="node-sub" x="${r.x + 12}" y="${r.y + 39}">${esc(shortPath)}</text>` +
-          `<text class="node-shape" x="${r.x + 12}" y="${r.y + 60}">${esc(shapeStr || blk.role)}</text>` +
-          rightGlyph +
+          `<rect class="node-sheet-wash" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" />` +
+          `<line class="node-rule-top" x1="${r.x}" y1="${r.y}" x2="${r.x + (hasChildren ? r.w - foldSize : r.w)}" y2="${r.y}" />` +
+          `<line class="node-rule-bottom" x1="${r.x}" y1="${r.y + r.h}" x2="${r.x + r.w}" y2="${r.y + r.h}" />` +
+          `<rect class="node-spine" x="${r.x}" y="${r.y}" width="3.5" height="${r.h}" ${spineFill} />` +
+          foldMarkup +
+          `<text class="node-title" x="${r.x + 12}" y="${r.y + 20}">${esc(titleText)}</text>` +
+          `<text class="node-sub" x="${r.x + 12}" y="${r.y + 36}">${esc(shortPath)}</text>` +
+          `<text class="node-eq-preview ${isBackward ? "grad-eq" : ""}" x="${r.x + 12}" y="${r.y + 53}">${esc(eqText)}</text>` +
+          `<text class="node-shape" x="${r.x + 12}" y="${r.y + 69}">${esc(shapeStr || blk.role)}</text>` +
+          (rightMeta
+            ? `<text class="node-meta-stamp" x="${r.x + r.w - 9}" y="${r.y + 69}" text-anchor="end" ${inkAccent && !isSelBool ? `fill="${inkAccent}"` : ""}>${esc(rightMeta)}</text>`
+            : "") +
         `</g>`
       );
     }
@@ -819,6 +1047,7 @@
     renderLegend(scales);
     renderOutlineTree();
     updateDepthBadge();
+    updateWalkthroughReadout(cards, pos);
   }
 
   function applyTransform() {
@@ -834,12 +1063,13 @@
     const svgRect = svg.getBoundingClientRect();
     if (!svgRect.width || !svgRect.height) return;
     const b = state.graphBounds;
-    const contentW = Math.max(240, b.maxX - b.minX + 60);
-    const scale = Math.min(1.05, Math.max(0.55, (svgRect.width - 48) / contentW));
+    const contentW = Math.max(240, b.maxX - b.minX);
+    const scale = Math.min(1.02, Math.max(0.45, (svgRect.width - 28) / contentW));
     state.zoom = scale;
     const centerGraphX = (b.minX + b.maxX) / 2;
-    state.panX = svgRect.width / 2 - centerGraphX * scale;
-    state.panY = 48 - b.minY * scale;
+    const centeredPanX = svgRect.width / 2 - centerGraphX * scale;
+    state.panX = Math.max(16 - b.minX * scale, centeredPanX);
+    state.panY = 44 - b.minY * scale;
     applyTransform();
   }
 
@@ -899,7 +1129,7 @@
 
   function toggleBlockWithAnchor(tid) {
     const before = state.renderedPositions[tid];
-    const screenX = before ? before.x * state.zoom + state.panX : null;
+    const screenCx = before ? (before.x + before.w / 2) * state.zoom + state.panX : null;
     const screenY = before ? before.y * state.zoom + state.panY : null;
 
     if (state.expandedIds.has(tid)) state.expandedIds.delete(tid);
@@ -908,9 +1138,22 @@
     renderAll();
 
     const after = state.renderedPositions[tid];
-    if (before && after && screenX !== null && screenY !== null) {
-      state.panX += screenX - (after.x * state.zoom + state.panX);
+    if (before && after && screenCx !== null && screenY !== null) {
+      const afterCx = (after.x + after.w / 2) * state.zoom + state.panX;
+      state.panX += screenCx - afterCx;
       state.panY += screenY - (after.y * state.zoom + state.panY);
+      const svg = document.getElementById("graph-svg");
+      const svgRect = svg ? svg.getBoundingClientRect() : null;
+      const b = state.graphBounds;
+      if (svgRect && svgRect.width && (b.maxX - b.minX) * state.zoom <= svgRect.width - 16) {
+        const minAllowedPan = 16 - b.minX * state.zoom;
+        const maxAllowedPan = svgRect.width - 16 - b.maxX * state.zoom;
+        if (minAllowedPan <= maxAllowedPan) {
+          state.panX = Math.max(minAllowedPan, Math.min(maxAllowedPan, state.panX));
+        } else {
+          state.panX = Math.max(minAllowedPan, state.panX);
+        }
+      }
       applyTransform();
     }
   }
@@ -973,17 +1216,62 @@
     el.innerHTML = items.join("");
   }
 
+  function getOrderedWalkthroughIds() {
+    const { cards } = computeProjectedGraph();
+    const pos = state.renderedPositions || {};
+    const ordered = [...cards].sort((a, b) => {
+      const pa = pos[a.id] || { y: 0, x: 0 };
+      const pb = pos[b.id] || { y: 0, x: 0 };
+      if (Math.abs(pa.y - pb.y) > 4) return pa.y - pb.y;
+      return pa.x - pb.x;
+    });
+    if (state.flowMode === "backward") ordered.reverse();
+    return ordered.map((b) => b.id);
+  }
+
+  function updateWalkthroughReadout(cards, pos) {
+    const el = document.getElementById("step-readout");
+    if (!el) return;
+    const ordered = [...(cards || [])].sort((a, b) => {
+      const pa = (pos && pos[a.id]) || { y: 0, x: 0 };
+      const pb = (pos && pos[b.id]) || { y: 0, x: 0 };
+      if (Math.abs(pa.y - pb.y) > 4) return pa.y - pb.y;
+      return pa.x - pb.x;
+    });
+    if (state.flowMode === "backward") ordered.reverse();
+    const n = ordered.length;
+    const idx = ordered.findIndex((b) => b.id === state.selectedId);
+    el.textContent = idx >= 0 ? `Step ${idx + 1}/${n}` : `Step \u2014/${n}`;
+  }
+
+  function stepWalkthrough(delta) {
+    const ids = getOrderedWalkthroughIds();
+    if (!ids.length) return;
+    const curIdx = ids.indexOf(state.selectedId);
+    let nextIdx;
+    if (curIdx < 0) nextIdx = delta >= 0 ? 0 : ids.length - 1;
+    else nextIdx = (curIdx + delta + ids.length) % ids.length;
+    const nextId = ids[nextIdx];
+    state.selectedId = nextId;
+    renderAll();
+    centerOnBlock(nextId);
+  }
+
   function renderLegend(scales) {
     const el = document.getElementById("graph-legend");
     if (!el) return;
+    const absNote =
+      state.abstraction === "math" && state.foldedCount > 0
+        ? ` <span class="legend-item muted mono">&middot; ${state.foldedCount} folded</span>`
+        : "";
     if (state.colorMode === "role") {
-      const roles = Array.from(new Set(GRAPH.blocks.map((b) => b.role)));
-      el.innerHTML = roles
-        .map(
-          (r) =>
-            `<span class="legend-item"><span class="legend-swatch" style="background:${roleVar(r)}"></span>${esc(r)}</span>`
-        )
-        .join("");
+      el.innerHTML =
+        `<span class="legend-item"><span style="display:inline-block;width:3px;height:11px;background:var(--border-strong)"></span> Learnable</span>` +
+        `<span class="legend-item"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;border:1.3px solid var(--border-strong)"></span> Activation</span>` +
+        `<span class="legend-item"><span style="display:inline-block;width:9px;height:9px;border-top:2px solid var(--border-strong);border-bottom:2px solid var(--border-strong)"></span> Terminal</span>` +
+        `<span class="legend-item"><span style="display:inline-block;width:9px;height:9px;background:var(--surface-2);border:1px solid var(--border-strong)"></span> Composite Fold</span>` +
+        `<span class="legend-item"><span style="display:inline-block;width:10px;height:2px;background:var(--accent)"></span> Active / &nabla;L</span>` +
+        absNote;
     } else {
       const maxVal =
         state.colorMode === "activation"
@@ -994,7 +1282,8 @@
       const rampGrad = `linear-gradient(90deg, ${heatColor(0)}, ${heatColor(0.5)}, ${heatColor(1)})`;
       el.innerHTML =
         `<span class="legend-item">Ink: <strong>${esc(state.colorMode)}</strong></span>` +
-        `<span class="legend-item mono">0 <span class="ink-ramp" style="background:${rampGrad}"></span> ${fmtNum(maxVal, 3)}</span>`;
+        `<span class="legend-item mono">0 <span class="ink-ramp" style="background:${rampGrad}"></span> ${fmtNum(maxVal, 3)}</span>` +
+        absNote;
     }
   }
 
@@ -1069,7 +1358,7 @@
   function renderTensorSnapCard(title, tSnap) {
     const st = tSnap.stats || {};
     return `
-      <div class="folio-plate">
+      <div class="monograph-section">
         <h3>${esc(title)} \u00b7 ${(st.shape || []).join(" \u00d7 ")} (${esc(st.dtype || "")})</h3>
         <table class="kv-table">
           <tbody>
@@ -1081,6 +1370,114 @@
         ${buildHistogramSvg(tSnap)}
         ${buildPreviewTable(tSnap)}
       </div>`;
+  }
+
+  function renderSparklineSvg(series) {
+    const valid = series.filter((pt) => pt.val != null && Number.isFinite(pt.val));
+    if (!valid.length) return "";
+    const w = 180;
+    const h = 40;
+    const padX = 8;
+    const padY = 7;
+    const vals = valid.map((p) => p.val);
+    const minV = Math.min(...vals);
+    const maxV = Math.max(...vals);
+    const span = maxV - minV || 1e-6;
+    const coords = series.map((pt, idx) => {
+      const x = series.length === 1 ? w / 2 : padX + (idx / (series.length - 1)) * (w - padX * 2);
+      const y =
+        pt.val == null || !Number.isFinite(pt.val)
+          ? null
+          : h - padY - ((pt.val - minV) / span) * (h - padY * 2);
+      return { ...pt, x, y };
+    });
+    const linePts = coords.filter((c) => c.y != null).map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+    const dots = coords
+      .filter((c) => c.y != null)
+      .map((c) => {
+        const active = c.id === state.activeSnapshotId;
+        return (
+          `<circle class="spark-dot" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${active ? 4.4 : 3}" ` +
+          `fill="${active ? "var(--accent)" : "var(--surface)"}" stroke="${active ? "var(--accent)" : "var(--border-strong)"}" ` +
+          `stroke-width="${active ? 2 : 1.3}" data-snap-pick="${esc(c.id)}">` +
+          `<title>${esc(c.tag)}: ${fmtNum(c.val, 5)} (click to switch snapshot)</title></circle>`
+        );
+      })
+      .join("");
+    return (
+      `<svg class="sparkline-svg" viewBox="0 0 ${w} ${h}">` +
+        `<polyline fill="none" stroke="var(--border-strong)" stroke-width="1.35" points="${linePts}" />` +
+        dots +
+      `</svg>`
+    );
+  }
+
+  function renderTrajectorySparklines(blk) {
+    if (SNAPSHOTS.length < 2) return "";
+    const cards = [];
+
+    const lossSeries = SNAPSHOTS.map((s) => ({ id: s.id, tag: s.tag, val: s.loss }));
+    if (lossSeries.some((p) => p.val != null)) {
+      const cur = lossSeries.find((p) => p.id === state.activeSnapshotId);
+      cards.push({ title: "Training Loss", series: lossSeries, curVal: cur ? cur.val : null });
+    }
+
+    const paramSeries = SNAPSHOTS.map((s) => {
+      const bs = s.blocks && s.blocks[blk.id];
+      if (!bs || !bs.parameters) return { id: s.id, tag: s.tag, val: null };
+      let sq = 0;
+      let has = false;
+      for (const ps of Object.values(bs.parameters)) {
+        if (ps && ps.stats && ps.stats.l2_norm != null) {
+          sq += ps.stats.l2_norm * ps.stats.l2_norm;
+          has = true;
+        }
+      }
+      return { id: s.id, tag: s.tag, val: has ? Math.sqrt(sq) : null };
+    });
+    if (paramSeries.some((p) => p.val != null)) {
+      const cur = paramSeries.find((p) => p.id === state.activeSnapshotId);
+      cards.push({ title: "Param L2", series: paramSeries, curVal: cur ? cur.val : null });
+    }
+
+    const actSeries = SNAPSHOTS.map((s) => {
+      const m = blockMetric(blk.id, s);
+      return { id: s.id, tag: s.tag, val: m ? m.actL2 : null };
+    });
+    if (actSeries.some((p) => p.val != null)) {
+      const cur = actSeries.find((p) => p.id === state.activeSnapshotId);
+      cards.push({ title: "Activation L2", series: actSeries, curVal: cur ? cur.val : null });
+    }
+
+    const gradSeries = SNAPSHOTS.map((s) => {
+      const m = blockMetric(blk.id, s);
+      return { id: s.id, tag: s.tag, val: m ? m.gradL2 : null };
+    });
+    if (gradSeries.some((p) => p.val != null)) {
+      const cur = gradSeries.find((p) => p.id === state.activeSnapshotId);
+      cards.push({ title: "Gradient L2", series: gradSeries, curVal: cur ? cur.val : null });
+    }
+
+    if (!cards.length) return "";
+    const firstTag = SNAPSHOTS[0].tag;
+    const lastTag = SNAPSHOTS[SNAPSHOTS.length - 1].tag;
+    const gridHtml = cards
+      .map(
+        (c) =>
+          `<div class="sparkline-card">` +
+            `<div class="sparkline-head"><span class="sparkline-label">${esc(c.title)}</span>` +
+            `<span class="sparkline-cur">${fmtNum(c.curVal, 4)}</span></div>` +
+            renderSparklineSvg(c.series) +
+            `<div class="spark-labels"><span>${esc(firstTag)}</span><span>${esc(lastTag)}</span></div>` +
+          `</div>`
+      )
+      .join("");
+    return (
+      `<div class="monograph-section">` +
+        `<h3>Snapshot Trajectory (Click Point to Switch)</h3>` +
+        `<div class="sparkline-grid">${gridHtml}</div>` +
+      `</div>`
+    );
   }
 
   function renderInspector() {
@@ -1096,11 +1493,8 @@
 
     const math = blk.math || {};
     const status = math.math_status || "generic";
-    const kindBadge = blk.kind && blk.kind !== blk.role ? `<span class="pill">${esc(blk.kind)}</span>` : "";
-    badges.innerHTML =
-      `<span class="pill pill-accent">${esc(blk.role)}</span>` +
-      kindBadge +
-      `<span class="pill ${status === "exact" || status === "specialized" ? "pill-positive" : "pill-warning"}">${esc(status)}</span>`;
+    const metaParts = [blk.role, blk.kind && blk.kind !== blk.role ? blk.kind : null, `${status} math`].filter(Boolean);
+    badges.innerHTML = `<span class="inspector-kicker">${esc(metaParts.join(" \u00b7 "))}</span>`;
     titleEl.textContent = blk.label;
     pathEl.textContent = `${blk.qualified_name} (depth ${blk.depth})`;
 
@@ -1125,17 +1519,22 @@
             `<tr><td class="mono">${esc(p.name)}</td><td class="mono">${(p.shape || []).join(" \u00d7 ")} (${esc(p.dtype)})</td><td>${p.trainable ? "trainable" : p.kind}</td></tr>`
         )
         .join("");
+      const backwardCallout =
+        state.flowMode === "backward" && math.backward
+          ? `<div class="monograph-section"><h3>Active Autograd Rule (&nabla;L)</h3>${wrapEquationHtml(math.backward, true)}</div>`
+          : "";
       bodyEl.innerHTML = `
-        <div class="folio-plate">
+        ${backwardCallout}
+        <div class="monograph-section">
           <h3>Tensor Space Map</h3>
-          <div class="math-box">${renderTex(math.domain_map, true)}</div>
+          ${wrapEquationHtml(math.domain_map, true)}
         </div>
-        <div class="folio-plate">
+        <div class="monograph-section">
           <h3>Symbolic Definition</h3>
-          <div class="math-box">${renderTex(math.symbolic, true)}</div>
+          ${wrapEquationHtml(math.symbolic, true)}
         </div>
-        ${glossaryRows ? `<div class="folio-plate"><h3>Notation Glossary</h3><table class="kv-table"><tbody>${glossaryRows}</tbody></table></div>` : ""}
-        ${paramRows ? `<div class="folio-plate"><h3>Parameters &amp; Buffers</h3><table class="kv-table"><tbody>${paramRows}</tbody></table></div>` : ""}
+        ${glossaryRows ? `<div class="monograph-section"><h3>Notation Glossary</h3><table class="kv-table"><tbody>${glossaryRows}</tbody></table></div>` : ""}
+        ${paramRows ? `<div class="monograph-section"><h3>Parameters &amp; Buffers</h3><table class="kv-table"><tbody>${paramRows}</tbody></table></div>` : ""}
       `;
     } else if (tab === "detailed") {
       const hpRows = Object.entries(math.hyperparameters || {})
@@ -1143,33 +1542,36 @@
         .join("");
       const notesHtml = (math.notes || []).map((n) => `<p class="annotation-note">${esc(n)}</p>`).join("");
       bodyEl.innerHTML = `
-        <div class="folio-plate">
+        <div class="monograph-section">
           <h3>Instantiated Equations</h3>
-          <div class="math-box">${renderTex(math.instantiated, true)}</div>
+          ${wrapEquationHtml(math.instantiated, true)}
         </div>
-        <div class="folio-plate">
+        <div class="monograph-section">
           <h3>Backward / Jacobian Rule</h3>
-          <div class="math-box">${renderTex(math.backward, true)}</div>
+          ${wrapEquationHtml(math.backward, true)}
         </div>
-        ${hpRows ? `<div class="folio-plate"><h3>Effective Hyperparameters</h3><table class="kv-table"><tbody>${hpRows}</tbody></table></div>` : ""}
-        ${notesHtml ? `<div class="folio-plate"><h3>Margin Notes</h3>${notesHtml}</div>` : ""}
+        ${hpRows ? `<div class="monograph-section"><h3>Effective Hyperparameters</h3><table class="kv-table"><tbody>${hpRows}</tbody></table></div>` : ""}
+        ${notesHtml ? `<div class="monograph-section"><h3>Margin Notes</h3>${notesHtml}</div>` : ""}
       `;
     } else if (tab === "snapshot") {
       const snap = getActiveSnapshot();
       if (!snap) {
-        bodyEl.innerHTML = `<div class="folio-plate"><p class="annotation-note">No numerical snapshots were captured for this corpus.</p></div>`;
+        bodyEl.innerHTML = `<div class="monograph-section"><p class="annotation-note">No numerical snapshots were captured for this corpus.</p></div>`;
         return;
       }
+      const parts = [];
+      const trajHtml = renderTrajectorySparklines(blk);
+      if (trajHtml) parts.push(trajHtml);
       const bs = (snap.blocks && snap.blocks[blk.id]) || null;
       if (!bs) {
         const lossNote =
           blk.kind === "loss" && snap.loss != null
             ? `<p class="mono">Observed loss: ${fmtNum(snap.loss, 6)}</p>`
             : `<p class="annotation-note">No tensor readings recorded directly on this block in snapshot <strong>${esc(snap.tag)}</strong>.</p>`;
-        bodyEl.innerHTML = `<div class="folio-plate">${lossNote}</div>`;
+        parts.push(`<div class="monograph-section">${lossNote}</div>`);
+        bodyEl.innerHTML = parts.join("");
         return;
       }
-      const parts = [];
       if (state.compareMode) {
         const base = getBaselineSnapshot();
         const baseBs = base && base.blocks ? base.blocks[blk.id] : null;
@@ -1230,7 +1632,7 @@
           }
           if (rows.length) {
             parts.push(
-              `<div class="folio-plate"><h3>Comparison (${esc(base.tag)} \u2192 ${esc(snap.tag)})</h3>` +
+              `<div class="monograph-section"><h3>Comparison (${esc(base.tag)} \u2192 ${esc(snap.tag)})</h3>` +
               `<table class="kv-table"><thead><tr><th>Metric</th><th>Base</th><th>Curr</th><th>Delta</th></tr></thead>` +
               `<tbody>${rows.join("")}</tbody></table></div>`
             );
@@ -1238,7 +1640,7 @@
         }
       }
       if (bs.numeric_substitution_tex) {
-        parts.push(`<div class="folio-plate"><h3>Literal Numeric Substitution</h3><div class="math-box">${renderTex(bs.numeric_substitution_tex, true)}</div></div>`);
+        parts.push(`<div class="monograph-section"><h3>Literal Numeric Substitution</h3>${wrapEquationHtml(bs.numeric_substitution_tex, true)}</div>`);
       }
       (bs.inputs || []).forEach((t, i) => parts.push(renderTensorSnapCard(`Input ${i}`, t)));
       (bs.outputs || []).forEach((t, i) => parts.push(renderTensorSnapCard(`Output ${i}`, t)));
@@ -1252,7 +1654,7 @@
     } else if (tab === "children") {
       const children = (blk.children_ids || []).map((cid) => BLOCK_MAP[cid]).filter(Boolean);
       if (!children.length) {
-        bodyEl.innerHTML = `<div class="folio-plate"><p class="annotation-note">Leaf construct with no nested sub-blocks.</p></div>`;
+        bodyEl.innerHTML = `<div class="monograph-section"><p class="annotation-note">Leaf construct with no nested sub-blocks.</p></div>`;
         return;
       }
       const listHtml = children
@@ -1261,7 +1663,7 @@
             `<button class="child-link" data-jump="${esc(c.id)}"><span><strong>${esc(c.name)}</strong> \u00b7 ${esc(c.label)}</span><span class="muted small mono">${esc(c.role)}</span></button>`
         )
         .join("");
-      bodyEl.innerHTML = `<div class="folio-plate"><h3>Direct Sub-blocks (${children.length})</h3>${listHtml}</div>`;
+      bodyEl.innerHTML = `<div class="monograph-section"><h3>Direct Sub-blocks (${children.length})</h3>${listHtml}</div>`;
     }
   }
 
@@ -1293,17 +1695,17 @@
         const bs = snap && snap.blocks ? snap.blocks[blk.id] : null;
         const numTex =
           bs && bs.numeric_substitution_tex
-            ? `<div class="math-box" style="margin-top:8px;">${renderTex(bs.numeric_substitution_tex, true)}</div>`
+            ? `<div style="margin-top:8px;">${wrapEquationHtml(bs.numeric_substitution_tex, true)}</div>`
             : "";
         return `
-          <div class="corpus-block-card">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="corpus-entry">
+            <div class="corpus-entry-head">
               <strong>${toRoman(idx + 1)}. ${esc(blk.qualified_name)} (${esc(blk.label)})</strong>
-              <span class="pill">${esc(blk.role)} \u00b7 ${esc(m.math_status || "generic")}</span>
+              <span class="corpus-entry-meta">${esc(blk.role)} \u00b7 ${esc(m.math_status || "generic")}</span>
             </div>
-            <div class="math-box" style="margin-top:8px;">${renderTex(m.domain_map, false)}</div>
-            <div class="math-box" style="margin-top:8px;">${renderTex(m.instantiated || m.symbolic, true)}</div>
-            <div class="math-box" style="margin-top:8px;">${renderTex(m.backward, true)}</div>
+            <div style="margin-top:8px;">${wrapEquationHtml(m.domain_map, false)}</div>
+            <div style="margin-top:8px;">${wrapEquationHtml(m.instantiated || m.symbolic, true)}</div>
+            <div style="margin-top:8px;">${wrapEquationHtml(m.backward, true)}</div>
             ${numTex}
           </div>`;
       })
@@ -1316,10 +1718,10 @@
         ${snapBanner}
         <p class="muted">Total parameters: ${Number(gm.total_parameters || 0).toLocaleString()} (${Number(gm.trainable_parameters || 0).toLocaleString()} trainable)</p>
         <h3>I. End-to-End Forward Map</h3>
-        <div class="math-box">${renderTex(gm.forward_tex, true)}</div>
-        ${gm.objective_tex ? `<h3>II. Objective Function</h3><div class="math-box">${renderTex(gm.objective_tex, true)}</div>` : ""}
-        ${gm.optimizer_tex ? `<h3>III. Optimizer Update Rule</h3><div class="math-box">${renderTex(gm.optimizer_tex, true)}</div>` : ""}
-        ${gm.scheduler_tex ? `<h3>IV. Learning Rate Schedule</h3><div class="math-box">${renderTex(gm.scheduler_tex, true)}</div>` : ""}
+        ${wrapEquationHtml(gm.forward_tex, true)}
+        ${gm.objective_tex ? `<h3>II. Objective Function</h3>${wrapEquationHtml(gm.objective_tex, true)}` : ""}
+        ${gm.optimizer_tex ? `<h3>III. Optimizer Update Rule</h3>${wrapEquationHtml(gm.optimizer_tex, true)}` : ""}
+        ${gm.scheduler_tex ? `<h3>IV. Learning Rate Schedule</h3>${wrapEquationHtml(gm.scheduler_tex, true)}` : ""}
       </div>
       <div class="corpus-section">
         <h2 class="corpus-section-title">Decomposed Block Corpus (${blockList.length} blocks)</h2>
@@ -1362,12 +1764,18 @@
         (acc, p) => acc + (p.kind === "parameter" ? (p.numel || 0) : 0),
         0
       );
+      const inFmt = (blk.inputs || []).length
+        ? (blk.inputs || []).map((s) => `<span class="shape-token">${esc(formatShape([s]))}</span>`).join(", ")
+        : "\u2014";
+      const outFmt = (blk.outputs || []).length
+        ? (blk.outputs || []).map((s) => `<span class="shape-token">${esc(formatShape([s]))}</span>`).join(", ")
+        : "\u2014";
       return {
         blk,
         qualified_name: blk.qualified_name,
         label: blk.label,
         role: blk.role,
-        shapes: `${formatShape(blk.inputs) || "\u2014"} \u2192 ${formatShape(blk.outputs) || "\u2014"}`,
+        shapes: `${inFmt} \u2192 ${outFmt}`,
         params: paramsCount,
         act_mean: m ? m.actMean : null,
         act_l2: m ? m.actL2 : null,
@@ -1401,8 +1809,8 @@
           `<tr data-jump="${esc(r.blk.id)}">` +
             `<td class="mono">${esc(r.qualified_name)}</td>` +
             `<td>${esc(r.label)}</td>` +
-            `<td><span class="pill">${esc(r.role)}</span></td>` +
-            `<td class="mono small">${esc(r.shapes)}</td>` +
+            `<td><span class="role-tag">${esc(r.role)}</span></td>` +
+            `<td class="mono small">${r.shapes}</td>` +
             `<td>${r.params.toLocaleString()}</td>` +
             `<td>${fmtNum(r.act_mean)}</td>` +
             `<td><span class="micro-bar-wrap">${fmtNum(r.act_l2)}${barW ? `<span class="micro-bar" style="width:${barW}px"></span>` : ""}</span></td>` +
@@ -1542,6 +1950,8 @@
     state.focusRootId = null;
     state.selectedId = GRAPH.root_id;
     state.colorMode = "role";
+    state.flowMode = "forward";
+    state.abstraction = "math";
     state.compareMode = false;
     state.searchQuery = "";
     state.searchMatches = [];
@@ -1550,6 +1960,12 @@
     document.getElementById("compare-toggle").checked = false;
     document.getElementById("baseline-wrap").hidden = true;
     document.getElementById("color-mode-select").value = "role";
+    document.querySelectorAll("#flow-mode-switch .seg-btn").forEach((b) =>
+      b.classList.toggle("active", b.dataset.flow === "forward")
+    );
+    document.querySelectorAll("#abstraction-switch .seg-btn").forEach((b) =>
+      b.classList.toggle("active", b.dataset.abstraction === "math")
+    );
     document.getElementById("search-input").value = "";
     document.getElementById("search-count").hidden = true;
     document.getElementById("search-prev-btn").hidden = true;
@@ -1668,6 +2084,69 @@
     document.getElementById("color-mode-select").addEventListener("change", (e) => {
       state.colorMode = e.target.value;
       renderAll();
+    });
+
+    document.querySelectorAll("#flow-mode-switch .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.flowMode = btn.dataset.flow || "forward";
+        document.querySelectorAll("#flow-mode-switch .seg-btn").forEach((b) =>
+          b.classList.toggle("active", b === btn)
+        );
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll("#abstraction-switch .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.abstraction = btn.dataset.abstraction || "math";
+        document.querySelectorAll("#abstraction-switch .seg-btn").forEach((b) =>
+          b.classList.toggle("active", b === btn)
+        );
+        renderAll();
+      });
+    });
+
+    document.getElementById("step-prev-btn").addEventListener("click", () => stepWalkthrough(-1));
+    document.getElementById("step-next-btn").addEventListener("click", () => stepWalkthrough(1));
+
+    window.addEventListener("keydown", (e) => {
+      if (state.view !== "graph") return;
+      const tag = (document.activeElement && document.activeElement.tagName) || "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        stepWalkthrough(1);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        stepWalkthrough(-1);
+      }
+    });
+
+    document.getElementById("app").addEventListener("click", (e) => {
+      const copyBtn = e.target.closest("[data-copy-tex]");
+      if (copyBtn) {
+        const tex = copyBtn.dataset.copyTex || "";
+        if (tex && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          navigator.clipboard.writeText(tex).catch(() => {});
+        }
+        copyBtn.textContent = "Copied \u2713";
+        copyBtn.classList.add("copied");
+        setTimeout(() => {
+          copyBtn.textContent = "Copy TeX";
+          copyBtn.classList.remove("copied");
+        }, 1200);
+        return;
+      }
+      const snapDot = e.target.closest("[data-snap-pick]");
+      if (snapDot) {
+        const sid = snapDot.dataset.snapPick;
+        if (sid && SNAP_MAP[sid]) {
+          state.activeSnapshotId = sid;
+          const snapSel = document.getElementById("snapshot-select");
+          if (snapSel) snapSel.value = sid;
+          renderAll();
+        }
+      }
     });
 
     const searchInput = document.getElementById("search-input");

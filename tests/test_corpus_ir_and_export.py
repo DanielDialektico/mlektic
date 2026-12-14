@@ -360,6 +360,18 @@ def test_snapshot_book_diff_and_html_export_round_trip(tmp_path):
     assert "MLECTIC" not in html
     assert "MLEKTIC CORPUS" in html
     assert "katex" in html.lower()
+    for ui_token in (
+        "flow-mode-switch",
+        "abstraction-switch",
+        "step-next-btn",
+        "step-readout",
+        "backward-banner",
+        "container-margin-bracket",
+        "folio-fold",
+        "copy-tex-btn",
+        "spark-dot",
+    ):
+        assert ui_token in html
     assert r"Demo <\/script> Net" in html
     match = re.search(r'<script id="corpus-data" type="application/json">(.*?)</script>', html, re.S)
     assert match is not None
