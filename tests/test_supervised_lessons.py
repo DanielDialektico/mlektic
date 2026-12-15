@@ -1,0 +1,117 @@
+"""Regularization paths, bias and variance, and decision thresholds."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+from sklearn.linear_model import ElasticNet, Lasso, LinearRegression, LogisticRegression, Ridge
+from sklearn.svm import LinearSVC
+
+from mlektic import visualize_bias_variance, visualize_regularization, visualize_threshold
+from mlektic.visualization.supervised.regularization import Penalty
+from mlektic.visualization.supervised.threshold import rates
+
+
+@pytest.fixture
+def two_inputs():
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(80, 2)) @ np.array([[1, 0.6], [0, 0.8]])
+    return X, 3 * X[:, 0] - 1.5 * X[:, 1] + rng.normal(0, 1, 80)
+
+
+@pytest.mark.parametrize("estimator", [Ridge(alpha=20.0), Lasso(alpha=0.3), ElasticNet(alpha=0.3, l1_ratio=0.5)])
+def test_the_path_ends_at_the_estimators_fit(estimator, two_inputs):
+    X, y = two_inputs
+    model = estimator.fit(X, y)
+    figure = visualize_regularization(model, X, y, frames=12)
+    meta = figure.layout.meta["mlektic_regularization"]
+    assert meta["final_matches_estimator"] is True
+    assert meta["alphas"][-1] == pytest.approx(model.alpha)
+    assert np.all(np.diff(meta["alphas"]) < 0)
+    assert meta["geometry"].startswith("constraint region")
+    np.testing.assert_allclose(meta["least_squares"], LinearRegression().fit(X, y).coef_)
+
+
+def test_lasso_starts_with_every_coefficient_at_zero_and_releases_them(two_inputs):
+    X, y = two_inputs
+    meta = visualize_regularization(Lasso(alpha=0.3).fit(X, y), X, y, frames=30).layout.meta["mlektic_regularization"]
+    assert meta["zero_counts"][0] == 2
+    assert meta["zero_counts"][-1] < 2
+    assert all(a >= b for a, b in zip(meta["zero_counts"], meta["zero_counts"][1:]))
+
+
+def test_the_moving_region_passes_through_the_current_coefficients(two_inputs):
+    X, y = two_inputs
+    figure = visualize_regularization(Lasso(alpha=0.3).fit(X, y), X, y, frames=10)
+    frame = figure.frames[6]
+    region = next(trace for trace in frame.data if trace.uid == "REG_REGION")
+    point = next(trace for trace in frame.data if trace.uid == "MODEL_POINT")
+    l1 = abs(point.x[0]) + abs(point.y[0])
+    assert np.max(np.abs(np.abs(region.x) + np.abs(region.y))) == pytest.approx(l1, rel=1e-6)
+
+
+def test_elastic_net_boundary_has_the_requested_penalty():
+    penalty = Penalty("ElasticNet", 1.0, 0.4, 1.0)
+    for point in penalty.boundary(0.7, points=13):
+        assert penalty.value(point) == pytest.approx(0.7)
+
+
+def test_wider_inputs_draw_coefficient_bars():
+    rng = np.random.default_rng(2)
+    X = rng.normal(size=(100, 5))
+    y = X @ np.array([3, -2, 0, 0, 1]) + rng.normal(0, 1, 100)
+    figure = visualize_regularization(Lasso(alpha=0.05).fit(X, y), X, y, frames=8)
+    assert figure.layout.meta["mlektic_regularization"]["geometry"] == "coefficient bars"
+    assert any(trace.type == "bar" for trace in figure.frames[0].data)
+
+
+def test_bias_variance_records_both_errors_and_the_best_degree():
+    rng = np.random.default_rng(0)
+    x = np.sort(rng.uniform(-3, 3, 60))
+    y = np.sin(x) + 0.3 * rng.normal(size=60)
+    figure = visualize_bias_variance(x, y, degrees=range(1, 11))
+    meta = figure.layout.meta["mlektic_bias_variance"]
+    assert meta["degrees"] == list(range(1, 11))
+    assert meta["training_mse"][-1] < meta["training_mse"][0]
+    assert meta["best_degree"] == meta["degrees"][int(np.argmin(meta["validation_mse"]))]
+    assert meta["train_rows"] + meta["validation_rows"] == 60
+    with pytest.raises(ValueError, match="one column"):
+        visualize_bias_variance(np.column_stack([x, x]), y)
+    with pytest.raises(ValueError, match="degrees"):
+        visualize_bias_variance(x, y, degrees=[0, 1])
+
+
+@pytest.fixture
+def binary():
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(200, 2))
+    y = (X[:, 0] + 0.6 * X[:, 1] + rng.normal(0, 0.8, 200) > 0).astype(int)
+    return X, y
+
+
+def test_threshold_sweep_traces_roc_from_corner_to_corner(binary):
+    X, y = binary
+    model = LogisticRegression().fit(X, y)
+    meta = visualize_threshold(model, X, y, frames=20).layout.meta["mlektic_threshold"]
+    first, last = meta["states"][0], meta["states"][-1]
+    assert (first["tpr"], first["fpr"]) == (0.0, 0.0)
+    assert (last["tpr"], last["fpr"]) == (1.0, 1.0)
+    assert meta["estimator_threshold"] == 0.5
+    expected = model.predict(X) == 1
+    assert meta["at_estimator_threshold"]["tp"] == int(np.sum(expected & (y == 1)))
+    from sklearn.metrics import roc_auc_score
+
+    assert meta["auc"] == pytest.approx(roc_auc_score(y, model.predict_proba(X)[:, 1]))
+
+
+def test_threshold_uses_the_decision_function_without_probabilities(binary):
+    X, y = binary
+    meta = visualize_threshold(LinearSVC().fit(X, y), X, y, frames=5).layout.meta["mlektic_threshold"]
+    assert meta["estimator_threshold"] == 0.0
+    assert meta["score"].startswith("decision value")
+
+
+def test_rates_count_every_row():
+    scores = np.array([0.1, 0.4, 0.6, 0.9])
+    counts = rates(scores, np.array([False, True, False, True]), 0.5)
+    assert (counts["tp"], counts["fp"], counts["fn"], counts["tn"]) == (1, 1, 1, 1)

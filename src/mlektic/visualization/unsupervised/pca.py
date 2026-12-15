@@ -25,7 +25,7 @@ from typing import Any
 import numpy as np
 import plotly.graph_objects as go
 
-from .common import annotation_rows, finish_layout, fmt, padded_box, record
+from ..lesson_common import annotation_rows, finish_layout, fmt, padded_box, record
 
 PCA_META_KEY = "mlektic_pca"
 

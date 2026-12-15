@@ -25,7 +25,17 @@ from typing import Any
 import numpy as np
 import plotly.graph_objects as go
 
-from .common import annotation_rows, closed, color, ellipse, finish_layout, fmt, match_centres, padded_box, record
+from ..lesson_common import (
+    annotation_rows,
+    closed,
+    color,
+    ellipse,
+    finish_layout,
+    fmt,
+    match_centres,
+    padded_box,
+    record,
+)
 
 GMM_META_KEY = "mlektic_gmm"
 # Mahalanobis radii of the drawn ellipses; in 2D they hold 39% and 86% of a component.

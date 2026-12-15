@@ -9,7 +9,7 @@ from sklearn.decomposition import PCA
 from sklearn.mixture import GaussianMixture
 
 from mlektic import visualize_gmm, visualize_kmeans, visualize_pca
-from mlektic.visualization.unsupervised.common import voronoi_cells
+from mlektic.visualization.lesson_common import voronoi_cells
 from mlektic.visualization.unsupervised.kmeans import lloyd
 
 

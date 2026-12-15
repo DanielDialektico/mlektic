@@ -23,7 +23,7 @@ from typing import Any
 import numpy as np
 import plotly.graph_objects as go
 
-from .common import (
+from ..lesson_common import (
     UNASSIGNED_COLOR,
     annotation_rows,
     closed,

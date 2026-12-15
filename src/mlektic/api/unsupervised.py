@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..visualization.design import default_theme
-from ..visualization.unsupervised.common import two_features
+from ..visualization.lesson_common import two_features
 from ..visualization.unsupervised.gmm import build_gmm_figure, replay_em
 from ..visualization.unsupervised.kmeans import build_kmeans_figure, initial_centres, lloyd
 from ..visualization.unsupervised.pca import build_pca_figure

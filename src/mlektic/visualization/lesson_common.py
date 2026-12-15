@@ -1,4 +1,4 @@
-"""Shared pieces of the unsupervised lessons: inputs, colours, geometry, layout."""
+"""Shared pieces of the lesson figures: inputs, colours, geometry, two-panel layout."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from typing import Any, Sequence
 import numpy as np
 import plotly.graph_objects as go
 
-from ..neural.geometry import CLASS_COLORS
-from ..theme import create_annotation, get_base_layout, get_legend_props, get_sliders, get_updatemenus
+from .neural.geometry import CLASS_COLORS
+from .theme import create_annotation, get_base_layout, get_legend_props, get_sliders, get_updatemenus
 
 # The two-panel layout: the data plane on the left, one curve over the steps on the right.
 LEFT_DOMAIN = (0.0, 0.45)
