@@ -14,6 +14,7 @@ Its central rule is simple: an animation must say where its states came from. A 
 - Optional academic and complete tabular derivations with estimator-verified contributions, probabilities, objectives, feature spaces, and conservative regularization semantics.
 - Fluid native and hybrid Plotly animation without presenting visual subframes as optimizer updates.
 - PyTorch architecture, computational graph, training, parameter, activation, forward-pass report, and prediction views.
+- PyTorch Mathematical Corpus (`mlektic.corpus`): hierarchical block-graph IR, multi-stage training/evaluation photographs (`MathObserver`), configurable depth policies, extensible block definitions, and a standalone interactive KaTeX HTML codex viewer with Da Vinci default skin, `Forward f(x)` ↔ `Backward ∇L` autograd flow, and snapshot trajectory sparklines.
 - Complete HTML export with explicit Plotly and MathJax dependency choices.
 
 ## Installation

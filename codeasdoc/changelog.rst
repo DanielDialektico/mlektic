@@ -27,6 +27,16 @@ off with one argument:
 Added
 -----
 
+- **PyTorch Mathematical Corpus (``mlektic.corpus``)**: hierarchical
+  block-graph intermediate representation (``MathGraph``, ``MathBlock``,
+  ``MathSpec``) with PyTorch-free core import, :class:`~mlektic.corpus.DepthPolicy`
+  granularity control, 125 built-in mathematical definitions, ``math_scope`` and
+  ``register_math_block`` extensibility, multi-stage ``MathObserver`` and
+  ``snapshots_from_recorder`` numerical photographs, LaTeX/Markdown/JSON
+  exporters, and a standalone interactive HTML/KaTeX codex viewer across all 8
+  skins (``davinci`` default, ``Forward f(x)`` / ``Backward ∇L`` autograd
+  flow, ``Math View`` / ``Raw Ops`` toggle, guided walkthrough, and snapshot
+  trajectory sparklines; see :doc:`torch_corpus`);
 - supervised lessons: ``visualize_regularization``,
   ``visualize_bias_variance``, ``visualize_threshold``, ``visualize_tree``,
   ``visualize_boosting``, ``visualize_knn``, and ``visualize_svm`` (see

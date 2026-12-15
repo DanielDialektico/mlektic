@@ -926,25 +926,33 @@
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 159
     },
+    "NN-CORPUS-CODEX": {
+      "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
+      "cell_index": 161
+    },
+    "NN-CORPUS-RECORDER": {
+      "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
+      "cell_index": 163
+    },
     "NN-GALLERY-SIZE-DEFAULT": {
-      "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
-      "cell_index": 162
-    },
-    "NN-GALLERY-SIZE-COMPACT": {
-      "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
-      "cell_index": 164
-    },
-    "NN-GALLERY-SIZE-NOTEBOOK": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 166
     },
-    "NN-GALLERY-SIZE-WIDE": {
+    "NN-GALLERY-SIZE-COMPACT": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 168
     },
-    "NN-GALLERY-SIZE-CLASSROOM": {
+    "NN-GALLERY-SIZE-NOTEBOOK": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 170
+    },
+    "NN-GALLERY-SIZE-WIDE": {
+      "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
+      "cell_index": 172
+    },
+    "NN-GALLERY-SIZE-CLASSROOM": {
+      "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
+      "cell_index": 174
     },
     "POLY-QUADRATIC-POWERS": {
       "notebook": "notebooks/qa/qa_09_polynomial.ipynb",
@@ -1299,6 +1307,10 @@
       "NN-LARGE-BACKPROPAGATION",
       "NN-LARGE-LOSS-LANDSCAPE",
       "MOTION-OUTPUT-STAGE-PRECISION"
+    ],
+    "codeasdoc/torch_corpus.rst": [
+      "NN-CORPUS-CODEX",
+      "NN-CORPUS-RECORDER"
     ],
     "codeasdoc/history_semantics.rst": [
       "MOTION-NATIVE-SLOW",

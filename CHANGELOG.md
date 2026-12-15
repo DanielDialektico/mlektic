@@ -34,6 +34,16 @@ back off with one argument.
   three or more inputs; `show_diagnostics=False` leaves it out.
 
 ### Added
+- **PyTorch Mathematical Corpus (`mlektic.corpus`)**: hierarchical block-graph IR
+  (`MathGraph`, `MathBlock`, `MathSpec`) with lazy PyTorch imports, `DepthPolicy`
+  granularity control, 125 built-in PyTorch mathematical definitions (modules,
+  functional/tensor ops, losses, optimizers, schedulers), `math_scope` and
+  `register_math_block` extensibility, multi-stage `MathObserver` /
+  `snapshots_from_recorder` numerical photographs, LaTeX/Markdown/JSON exporters,
+  and a standalone interactive KaTeX HTML codex viewer across all 8 Mlektic
+  skins (`davinci` default, `Forward f(x)` ↔ `Backward ∇L` autograd flow,
+  `Math View` / `Raw Ops` abstraction toggle, guided walkthrough, and
+  clickable snapshot trajectory sparklines).
 - Supervised lessons (`mlektic.api.lessons`): `visualize_regularization`
   (Ridge/Lasso/ElasticNet paths down to the estimator's alpha, with the
   penalty region touching the RSS contours for two inputs),
