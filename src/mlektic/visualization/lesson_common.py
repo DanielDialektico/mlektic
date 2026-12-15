@@ -20,6 +20,19 @@ ANNOTATION_ROWS = (1.27, 1.17, 1.07)
 UNASSIGNED_COLOR = "rgba(150,150,150,0.55)"
 
 
+def frame_updates(traces):
+    """Keep fixed grid coordinates, hover templates and styling on base traces."""
+    updates = []
+    for trace in traces:
+        if trace.type in ("heatmap", "contour"):
+            updates.append(type(trace)(z=trace.z))
+        elif trace.uid in ("MODEL_LINE", "BOOST_RESIDUALS"):
+            updates.append(go.Scatter(y=trace.y))
+        else:
+            updates.append(go.Scatter(x=trace.x, y=trace.y))
+    return updates
+
+
 def two_features(X: Any, function: str) -> tuple[np.ndarray, list[str]]:
     """The input as an ``(n, 2)`` float matrix, with display names for its columns."""
     names = [str(column) for column in X.columns] if hasattr(X, "columns") else None

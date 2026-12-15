@@ -169,7 +169,8 @@ def add_step_control(fig: Any) -> dict[str, Any]:
         direction="left",
         showactive=False,
         bgcolor=play.bgcolor,
-        bordercolor=play.bordercolor,
+        # Same solid box as Play: stroke = fill, same borderwidth (same pixels).
+        bordercolor=play.bgcolor or play.bordercolor,
         borderwidth=play.borderwidth,
         font={"size": step_font, "color": play.font.color if play.font is not None else None},
         buttons=[{"label": step_label, "method": "skip", "args": [STEP_COMMAND], "execute": True}],

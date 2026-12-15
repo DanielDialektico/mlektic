@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 import plotly.graph_objects as go
 
+from .._lesson_pipeline import final_estimator
 from ..lesson_common import annotation_rows, color, fmt, padded_box, record, rgba
 from ..theme import get_base_layout, get_legend_props, get_sliders, get_updatemenus
 
@@ -25,7 +26,7 @@ GRID = 60
 
 def _plane(gx: np.ndarray, gy: np.ndarray, height: float, fill: str, name: str, uid: str, show: bool,
            opacity: float) -> go.Surface:
-    return go.Surface(x=gx, y=gy, z=np.full((len(gy), len(gx)), height), colorscale=[[0, fill], [1, fill]],
+    return go.Surface(x=gx[[0, -1]], y=gy[[0, -1]], z=np.full((2, 2), height, dtype=np.float32), colorscale=[[0, fill], [1, fill]],
                       showscale=False, opacity=opacity, name=name, showlegend=show, hoverinfo="skip", uid=uid)
 
 
@@ -35,6 +36,7 @@ def build_svm_lift_figure(
     y: np.ndarray,
     *,
     lift_frames: int,
+    reduced_motion: bool = False,
     turn_frames: int,
     feature_names: list[str],
     title: str,
@@ -45,13 +47,13 @@ def build_svm_lift_figure(
     """Points and the decision surface rising to f(x), with the planes f = 0 and f = ±1."""
     classes = list(estimator.classes_)
     box = padded_box(X, pad=0.05)
-    gx = np.linspace(*box[0], GRID)
-    gy = np.linspace(*box[1], GRID)
+    gx = np.linspace(*box[0], GRID, dtype=np.float32)
+    gy = np.linspace(*box[1], GRID, dtype=np.float32)
     grid = np.column_stack([np.tile(gx, GRID), np.repeat(gy, GRID)])
-    surface = estimator.decision_function(grid).reshape(GRID, GRID)
+    surface = estimator.decision_function(grid).reshape(GRID, GRID).astype(np.float32)
     heights = estimator.decision_function(X)
     support = np.zeros(len(X), dtype=bool)
-    support[estimator.support_] = True
+    support[final_estimator(estimator).support_] = True
     reach = float(max(np.abs(surface).max(), np.abs(heights).max(), 1.2)) * 1.05
     lifts = np.linspace(0.0, 1.0, lift_frames).tolist()
     # Turn from above-and-diagonal to a low side view, where the cut at height 0 is a line.
@@ -86,7 +88,7 @@ def build_svm_lift_figure(
         fig.add_trace(_plane(gx, gy, height, "rgba(200,200,200,1)", "Planes f = ±1 (the margins)",
                              f"LIFT_MARGIN_{int(height)}", height > 0, 0.12))
     animated = list(range(1 + len(classes)))
-    kernel = str(estimator.kernel)
+    kernel = str(final_estimator(estimator).kernel)
     equations = [
         r"$f(x)=\sum_{i\in SV}\alpha_i y_i K(x_i,x)+b=\langle w,\varphi(x)\rangle+b"
         rf"\qquad K=\text{{{kernel}}}$",
@@ -100,8 +102,18 @@ def build_svm_lift_figure(
             rf"\text{{training accuracy}}={fmt(accuracy, dec)}$"
         )
 
+    def updates(t):
+        return [
+            go.Surface(z=t * surface, contours=dict(z=dict(show=t > 0.999))),
+            *(go.Scatter3d(z=t * heights[y == label]) for label in classes),
+        ]
+
     fig.frames = [
-        go.Frame(name=str(i), data=traces(t), traces=animated,
+        # Inherit the fully raised surface even when jumping directly to a
+        # camera angle. Static export consumes the final frame without Plotly.js.
+        go.Frame(name=str(i), baseframe=str(lift_frames - 1) if i >= lift_frames else None,
+                 data=updates(t) if i < lift_frames or reduced_motion else [],
+                 traces=animated if i < lift_frames or reduced_motion else [],
                  layout=go.Layout(annotations=annotation_rows([*equations, state(t)], theme=theme),
                                   scene=dict(camera=camera(angle, z))))
         for i, (t, angle, z) in enumerate(schedule)
@@ -113,7 +125,7 @@ def build_svm_lift_figure(
     sliders[0]["currentvalue"]["prefix"] = "Lift: "
     fig.update_layout(
         **get_base_layout(f"{title}<br><span style='font-size:12px'>The curved boundary is the flat cut f(x) = 0 "
-                          f"through the lifted surface · C = {float(estimator.C):.3g}</span>", margin_t=190,
+                          f"through the lifted surface · C = {float(final_estimator(estimator).C):.3g}</span>", margin_t=190,
                           theme=theme),
         annotations=annotation_rows([*equations, state(0.0)], theme=theme),
         sliders=sliders,

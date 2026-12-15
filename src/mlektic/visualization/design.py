@@ -122,8 +122,8 @@ _CLASSIC = VisualTokens(
     model="#EF553B",
     loss="#00cc96",
     boundary="#d7d7d7",
-    control_background="#ffffff",
-    control_text="#000000",
+    control_background="#eef1f5",
+    control_text="#15171b",
     legend_background="rgba(220,220,220,0.85)",
     legend_text="#000000",
 )
@@ -295,7 +295,7 @@ def theme_palette(theme: str | None = None) -> dict[str, Any]:
         "legend_border": "rgba(0,0,0,0.6)",
         "legend_font_color": tokens.legend_text,
         "btn_bg": tokens.control_background,
-        "btn_border": tokens.grid,
+        "btn_border": tokens.control_background,
         "btn_font_color": tokens.control_text,
         "btn_border_width": 1,
         "control_size": tokens.control_size,
@@ -823,9 +823,11 @@ def _style_controls(fig: Any, tokens: VisualTokens) -> None:
         # A builder may reserve a precise control size for a dense composition.
         # Themes recolor that control without unexpectedly enlarging it.
         resolved_size = menu.font.size or tokens.control_size
+        # One solid fill per control: the stroke equals the fill (no frame) and
+        # ``borderwidth`` is left untouched, so the control geometry is stable.
         menu.update(
             bgcolor=tokens.control_background,
-            bordercolor=tokens.grid,
+            bordercolor=tokens.control_background,
             font={"color": tokens.control_text, "size": resolved_size},
         )
     for slider in fig.layout.sliders or ():

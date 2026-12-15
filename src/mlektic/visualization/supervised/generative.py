@@ -20,7 +20,19 @@ from typing import Any
 import numpy as np
 import plotly.graph_objects as go
 
-from ..lesson_common import annotation_rows, closed, color, ellipse, finish_layout, fmt, padded_box, record, rgba
+from .._lesson_pipeline import final_estimator, model_matrix, plane_inverse, preprocessing
+from ..lesson_common import (
+    annotation_rows,
+    closed,
+    color,
+    ellipse,
+    finish_layout,
+    fmt,
+    frame_updates,
+    padded_box,
+    record,
+    rgba,
+)
 
 GAUSSIAN_META_KEY = "mlektic_gaussian_classifier"
 GRID = 110
@@ -57,8 +69,8 @@ def _with_covariance(estimator: Any) -> Any:
     from sklearn.base import clone
 
     model = clone(estimator)
-    if "store_covariance" in model.get_params():
-        model.set_params(store_covariance=True)
+    if "store_covariance" in final_estimator(model).get_params():
+        final_estimator(model).set_params(store_covariance=True)
     return model
 
 
@@ -76,23 +88,28 @@ def build_gaussian_figure(
     theme: str | None = None,
 ) -> go.Figure:
     """Class Gaussians and regions on the first m points (left); accuracy against m (right)."""
-    kind = KINDS[type(estimator).__name__]
+    fitted = final_estimator(estimator)
+    kind = KINDS[type(fitted).__name__]
     classes = list(estimator.classes_)
     index = {label: k for k, label in enumerate(classes)}
     box = padded_box(X, pad=0.05)
-    gx = np.linspace(*box[0], GRID)
-    gy = np.linspace(*box[1], GRID)
+    gx = np.linspace(*box[0], GRID, dtype=np.float32)
+    gy = np.linspace(*box[1], GRID, dtype=np.float32)
     grid = np.column_stack([np.tile(gx, GRID), np.repeat(gy, GRID)])
     states = []
     for m in sizes:
         rows = order[:m]
         model = _with_covariance(estimator).fit(X[rows], y[rows])
-        means, covariances = gaussian_parameters(model)
+        means, covariances = gaussian_parameters(final_estimator(model))
+        inverse = plane_inverse(model, X[rows], model_matrix(model, X[rows]))
+        if m == len(X):
+            model = estimator
         states.append({
-            "m": m, "rows": rows, "means": means, "covariances": covariances,
-            "regions": np.vectorize(index.get)(model.predict(grid)).reshape(GRID, GRID).astype(float),
+            "m": m, "rows": rows, "means": means, "covariances": covariances, "inverse": inverse,
+            "regions": np.vectorize(index.get)(model.predict(grid)).reshape(GRID, GRID).astype(np.min_scalar_type(len(classes))),
             "seen": float(model.score(X[rows], y[rows])), "all": float(model.score(X, y)),
         })
+    show_geometry = preprocessing(estimator) is None or all(s["inverse"] is not None for s in states)
     count = len(classes)
     scale = ([[0, rgba(color(0), 0.28)], [1, rgba(color(0), 0.28)]] if count == 1
              else [[k / (count - 1), rgba(color(k), 0.28)] for k in range(count)])
@@ -108,14 +125,21 @@ def build_gaussian_figure(
                                      marker=dict(size=7, color=color(k), line=dict(color="rgba(0,0,0,0.45)", width=0.6)),
                                      hovertemplate=f"class {label}<br>(%{{x:.3f}}, %{{y:.3f}})<extra></extra>",
                                      uid=f"GAUSS_POINTS_{k}"))
+        inverse = s["inverse"]
+        if not show_geometry:
+            return traces
+        means = s["means"] if inverse is None else inverse(s["means"])
         for k in range(count):
             rings = [ellipse(s["means"][k], s["covariances"][k], r) for r in (1.0, 2.0)]
+            if inverse is not None:
+                rings = [inverse(ring) for ring in rings]
             xs, ys = closed(rings[0])
             xs2, ys2 = closed(rings[1])
-            traces.append(go.Scatter(x=[*xs, None, *xs2], y=[*ys, None, *ys2], mode="lines",
+            traces.append(go.Scatter(x=[*np.round(xs, 5), None, *np.round(xs2, 5)],
+                                     y=[*np.round(ys, 5), None, *np.round(ys2, 5)], mode="lines",
                                      line=dict(color=color(k), width=2), showlegend=k == 0,
                                      name="1σ and 2σ contours", hoverinfo="skip", uid=f"GAUSS_ELLIPSE_{k}"))
-        traces.append(go.Scatter(x=s["means"][:, 0], y=s["means"][:, 1], mode="markers", name="Class means μₖ",
+        traces.append(go.Scatter(x=means[:, 0], y=means[:, 1], mode="markers", name="Class means μₖ",
                                  marker=dict(symbol="x", size=13, color=[color(k) for k in range(count)],
                                              line=dict(color="#111", width=1.5)),
                                  hovertemplate="μ=(%{x:.3f}, %{y:.3f})<extra></extra>", uid="GAUSS_MEANS"))
@@ -163,7 +187,7 @@ def build_gaussian_figure(
         )
 
     fig.frames = [
-        go.Frame(name=str(t), data=[*left(t), *right(t)], traces=animated,
+        go.Frame(name=str(t), data=frame_updates([*left(t), *right(t)]), traces=animated,
                  layout=go.Layout(annotations=annotation_rows([*equations, state(t)], theme=theme)))
         for t in range(len(states))
     ]
@@ -182,7 +206,7 @@ def build_gaussian_figure(
                     "y": dict(title="accuracy", range=[0, 1.04])},
         theme=theme,
     )
-    final_means = np.asarray(estimator.theta_ if hasattr(estimator, "theta_") else estimator.means_)
+    final_means = np.asarray(fitted.theta_ if hasattr(fitted, "theta_") else fitted.means_)
     matches = len(states[-1]["rows"]) == len(X) and np.allclose(states[-1]["means"], final_means)
     record(fig, GAUSSIAN_META_KEY, {
         "model": kind, "sizes": [s["m"] for s in states], "accuracy_used": [s["seen"] for s in states],

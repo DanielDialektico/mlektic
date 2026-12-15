@@ -34,7 +34,7 @@ from ...neural.introspection import _leaf_modules, _require_torch, run_torch_for
 from ._style import NEURAL_COLORS, animation_button_style
 from .math_format import buffer_snapshot, parameter_snapshot
 
-# Elementwise activations a dense replay can name exactly.
+# Activations a dense replay can name exactly.
 ACTIVATION_TEX = {
     "Tanh": r"\tanh",
     "Sigmoid": r"\sigma",
@@ -96,7 +96,7 @@ MAGNITUDE_SCALE = [
 
 @dataclass(frozen=True)
 class DenseLayer:
-    """One dense layer ``z = Θ a + θ0`` and its elementwise activation."""
+    """One dense layer ``z = Θ a + θ0`` and its activation."""
 
     index: int
     linear: str
@@ -106,6 +106,11 @@ class DenseLayer:
     out_features: int
     weight: str
     bias: str | None
+
+    @property
+    def coupled_activation(self) -> bool:
+        """Whether the chain rule must include cross-coordinate derivatives."""
+        return self.activation_type in {"Softmax", "LogSoftmax"}
 
     @property
     def activation_tex(self) -> str:
@@ -136,7 +141,7 @@ def dense_chain(model: Any, *, purpose: str) -> List[DenseLayer]:
             pending = None
         else:
             raise ValueError(
-                f"{purpose} replays a dense chain of Linear layers and elementwise activations; "
+                f"{purpose} replays a dense chain of Linear layers and supported activations; "
                 f"module {name!r} ({kind}) is not part of such a chain. Use architecture_mode='blocks' "
                 "to inspect the executed graph instead."
             )

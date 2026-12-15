@@ -83,3 +83,6 @@ notebooks/archive/exploratory/*.ipynb
 
 # VSCode
 .vscode/
+
+# Local exhaustive QA section notebooks (never pushed to remote)
+notebooks/qa/local/

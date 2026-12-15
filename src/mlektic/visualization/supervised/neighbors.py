@@ -19,17 +19,18 @@ from typing import Any
 import numpy as np
 import plotly.graph_objects as go
 
-from ..lesson_common import annotation_rows, color, finish_layout, fmt, padded_box, record, rgba
+from .._lesson_pipeline import final_estimator
+from ..lesson_common import annotation_rows, color, finish_layout, fmt, frame_updates, padded_box, record, rgba
 
 KNN_META_KEY = "mlektic_knn"
 SVM_META_KEY = "mlektic_svm"
 GRID = 110
 
 
-def _grid(box: tuple) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    gx = np.linspace(*box[0], GRID)
-    gy = np.linspace(*box[1], GRID)
-    return gx, gy, np.column_stack([np.repeat(gx[None, :], GRID, 0).ravel(), np.repeat(gy[:, None], GRID, 1).ravel()])
+def _grid(box: tuple, size: int = GRID) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    gx = np.linspace(*box[0], size, dtype=np.float32)
+    gy = np.linspace(*box[1], size, dtype=np.float32)
+    return gx, gy, np.column_stack([np.repeat(gx[None, :], size, 0).ravel(), np.repeat(gy[:, None], size, 1).ravel()])
 
 
 def _points(fig: go.Figure, X: np.ndarray, y: np.ndarray, classes: list) -> None:
@@ -70,8 +71,10 @@ def build_knn_figure(
     regions, train, validation = [], [], []
     folds = int(min(5, np.min(np.unique(y, return_counts=True)[1])))
     for k in ks:
-        model = clone(estimator).set_params(n_neighbors=int(k)).fit(X, y)
-        regions.append(np.vectorize(index.get)(model.predict(grid)).reshape(GRID, GRID).astype(float))
+        model = clone(estimator)
+        final_estimator(model).set_params(n_neighbors=int(k))
+        model = estimator if k == final_estimator(estimator).n_neighbors else model.fit(X, y)
+        regions.append(np.vectorize(index.get)(model.predict(grid)).reshape(GRID, GRID).astype(np.min_scalar_type(len(classes))))
         train.append(float(model.score(X, y)))
         validation.append(float(np.mean(cross_val_score(clone(model), X, y, cv=folds))) if folds >= 2 else float("nan"))
     fig = go.Figure()
@@ -84,7 +87,7 @@ def build_knn_figure(
     for trace in left(0):
         fig.add_trace(trace)
     _points(fig, X, y, classes)
-    current_k = int(estimator.n_neighbors)
+    current_k = int(final_estimator(estimator).n_neighbors)
     if current_k in ks:
         at = ks.index(current_k)
         fig.add_trace(go.Scatter(x=[current_k], y=[validation[at]], mode="markers", name=f"Estimator k = {current_k}",
@@ -107,7 +110,7 @@ def build_knn_figure(
     animated = [0, first_right, first_right + 1]
     equations = [
         r"$\hat y(x)=\arg\max_c\ \#\{\,i\in N_k(x): y_i=c\,\}$",
-        rf"$N_k(x)=\text{{the }}k\text{{ training points nearest to }}x\ \ (\text{{{estimator.metric}}}\ \text{{distance}})$",
+        rf"$N_k(x)=\text{{the }}k\text{{ training points nearest to }}x\ \ (\text{{{final_estimator(estimator).metric}}}\ \text{{distance}})$",
     ]
 
     def state(t: int) -> str:
@@ -117,7 +120,7 @@ def build_knn_figure(
         )
 
     fig.frames = [
-        go.Frame(name=str(t), data=[*left(t), *right(t)], traces=animated,
+        go.Frame(name=str(t), data=frame_updates([*left(t), *right(t)]), traces=animated,
                  layout=go.Layout(annotations=annotation_rows([*equations, state(t)], theme=theme)))
         for t in range(len(ks))
     ]
@@ -160,16 +163,19 @@ def build_svm_figure(
 
     classes = list(estimator.classes_)
     box = padded_box(X, pad=0.05)
-    gx, gy, grid = _grid(box)
+    gx, gy, grid = _grid(box, size=86)
     states = []
     for value in Cs:
-        model = clone(estimator).set_params(C=float(value)).fit(X, y)
-        decision = model.decision_function(grid).reshape(GRID, GRID)
+        model = clone(estimator)
+        final_estimator(model).set_params(C=float(value))
+        model = estimator if value == final_estimator(estimator).C else model.fit(X, y)
+        svc = final_estimator(model)
+        decision = model.decision_function(grid).reshape(len(gy), len(gx)).astype(np.float32)
         margin = None
-        if model.kernel == "linear":
-            margin = float(2.0 / np.linalg.norm(model.coef_[0]))
+        if svc.kernel == "linear":
+            margin = float(2.0 / np.linalg.norm(svc.coef_[0]))
         states.append({
-            "decision": decision, "support": model.support_vectors_, "count": int(len(model.support_)),
+            "decision": decision, "support": X[svc.support_], "count": int(len(svc.support_)),
             "accuracy": float(model.score(X, y)), "margin": margin,
         })
     limit = float(max(np.abs(s["decision"]).max() for s in states))
@@ -180,12 +186,9 @@ def build_svm_figure(
         return [
             go.Contour(x=gx, y=gy, z=s["decision"], zmin=-limit, zmax=limit,
                        colorscale=[[0, rgba(color(0), 0.45)], [0.5, "rgba(0,0,0,0)"], [1, rgba(color(1), 0.45)]],
-                       contours=dict(coloring="fill", showlines=False), showscale=False, hoverinfo="skip",
-                       name="f(x)", uid="SVM_FIELD"),
-            go.Contour(x=gx, y=gy, z=s["decision"], contours=dict(coloring="none", start=-1, end=1, size=1,
-                                                                   showlabels=True),
-                       line=dict(width=2, color="#ffd166"), showscale=False, hoverinfo="skip",
-                       name="f(x) = −1, 0, 1", uid="SVM_MARGINS"),
+                       contours=dict(coloring="heatmap", start=-1, end=1, size=1, showlabels=True),
+                       autocontour=False, line=dict(width=2, color="#ffd166"), showscale=False,
+                       hoverinfo="skip", name="f(x) and margins", uid="SVM_FIELD"),
             go.Scatter(x=s["support"][:, 0], y=s["support"][:, 1], mode="markers", name="Support vectors",
                        marker=dict(size=13, symbol="circle-open", color="#ffffff", line=dict(width=2)),
                        hoverinfo="skip", uid="SVM_SUPPORT"),
@@ -210,8 +213,8 @@ def build_svm_figure(
     first_right = len(fig.data)
     for trace in right(0):
         fig.add_trace(trace)
-    animated = [0, 1, 2, first_right, first_right + 1]
-    kernel = str(estimator.kernel)
+    animated = [0, 1, first_right, first_right + 1]
+    kernel = str(final_estimator(estimator).kernel)
     equations = [
         r"$\min_{w,b,\xi}\ \frac12\lVert w\rVert^2+C\sum_i\xi_i\quad\text{s.t.}\quad y_i f(x_i)\ge1-\xi_i,\ \xi_i\ge0$",
         rf"$f(x)=\sum_{{i\in SV}}\alpha_i y_i K(x_i,x)+b,\qquad K=\text{{{kernel}}}$",
@@ -226,14 +229,14 @@ def build_svm_figure(
         )
 
     fig.frames = [
-        go.Frame(name=str(t), data=[*left(t), *right(t)], traces=animated,
+        go.Frame(name=str(t), data=frame_updates([*left(t), *right(t)]), traces=animated,
                  layout=go.Layout(annotations=annotation_rows([*equations, state(t)], theme=theme)))
         for t in range(len(Cs))
     ]
     finish_layout(
         fig,
         title=title,
-        subtitle=f"C rises to the estimator's C = {float(estimator.C):.3g} · small C: wide margin, many violations",
+        subtitle=f"C rises to the estimator's C = {float(final_estimator(estimator).C):.3g} · small C: wide margin, many violations",
         annotations=[*equations, state(0)],
         frame_names=[str(t) for t in range(len(Cs))],
         slider_labels=[f"{value:.3g}" for value in Cs],
@@ -249,7 +252,7 @@ def build_svm_figure(
     record(fig, SVM_META_KEY, {
         "Cs": [float(v) for v in Cs], "support_vectors": counts, "training_accuracy": accuracy,
         "margin_width": [s["margin"] for s in states], "kernel": kernel,
-        "final_matches_estimator": bool(counts[-1] == len(estimator.support_)),
+        "final_matches_estimator": bool(counts[-1] == len(final_estimator(estimator).support_)),
     })
     return fig
 

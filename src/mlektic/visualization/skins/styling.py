@@ -64,6 +64,30 @@ def skin_hover_colors(palette: SkinPalette) -> tuple[str, str, str]:
     return "#{:02x}{:02x}{:02x}".format(*mixed), palette.text, palette.axis
 
 
+def control_surface(palette: SkinPalette) -> str:
+    """Return the opaque fill of the skin's buttons and dropdowns.
+
+    ``control_surface`` is the solid token; the legacy ``control_background``
+    (often translucent) is only a fallback for palettes defined elsewhere.
+    """
+    return getattr(palette, "control_surface", None) or palette.control_background
+
+
+def control_hover_colors(palette: SkinPalette) -> tuple[str, str]:
+    """Return ``(fill, text)`` for a hovered control: a solid fill one step more contrasted."""
+    surface = control_surface(palette)
+    if palette.control_hover:
+        hover = palette.control_hover
+    else:
+        base, text = _channels(surface), _channels(palette.control_text)
+        hover = (
+            "#{:02x}{:02x}{:02x}".format(*(round(b + (t - b) * 0.12) for b, t in zip(base, text)))
+            if base is not None and text is not None
+            else surface
+        )
+    return hover, palette.control_hover_text or palette.control_text
+
+
 def _recolor_muted(text: str, palette: SkinPalette) -> str:
     return _CLASSIC_MUTED.sub(lambda m: m.group(1) + palette.muted, text)
 
@@ -187,17 +211,22 @@ def _style_layout(fig: Any, palette: SkinPalette, *, transparent_plot: bool) -> 
         elif key.startswith("legend"):
             legend = getattr(layout, key)
             legend.bgcolor = palette.legend_background
-            legend.bordercolor = palette.legend_border
+            # A flat panel: any stroke Plotly draws takes the fill colour, so no
+            # coloured frame appears even where a builder kept ``borderwidth``.
+            legend.bordercolor = palette.legend_background
             legend.font.color = palette.legend_text
 
     for menu in layout.updatemenus or ():
-        menu.bgcolor = palette.control_background
-        menu.bordercolor = palette.control_border
+        # One solid fill per control; the stroke equals the fill.  ``borderwidth``
+        # is left as built, so the control keeps its exact pixel geometry.
+        surface = control_surface(palette)
+        menu.bgcolor = surface
+        menu.bordercolor = surface
         menu.font.color = palette.control_text
     for slider in layout.sliders or ():
         slider.bgcolor = palette.slider_track
         slider.activebgcolor = palette.slider_active
-        slider.bordercolor = palette.control_border
+        slider.bordercolor = palette.slider_track
         slider.tickcolor = palette.axis
         slider.font.color = palette.text
         slider.currentvalue.font.color = palette.text

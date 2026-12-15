@@ -21,7 +21,8 @@ from typing import Any
 import numpy as np
 import plotly.graph_objects as go
 
-from ..lesson_common import annotation_rows, closed, color, finish_layout, fmt, padded_box, record, rgba
+from .._lesson_pipeline import final_estimator, model_matrix, preprocessing
+from ..lesson_common import annotation_rows, closed, color, finish_layout, fmt, frame_updates, padded_box, record, rgba
 from ..theme import data_marker_style, model_line_style
 
 TREE_META_KEY = "mlektic_tree"
@@ -81,7 +82,10 @@ def build_tree_figure(
     theme: str | None = None,
 ) -> go.Figure:
     """Regions or step function of the tree cut at every depth, with leaf impurity per depth."""
-    tree = estimator.tree_
+    fitted = final_estimator(estimator)
+    tree = fitted.tree_
+    pipeline = preprocessing(estimator) is not None
+    split_names = [f"u_{i + 1}" for i in range(fitted.n_features_in_)] if pipeline else feature_names
     depth, parent = _structure(tree)
     levels = list(range(int(depth.max()) + 1))
     classifier = hasattr(estimator, "classes_")
@@ -107,23 +111,28 @@ def build_tree_figure(
             return r"\text{no new split}"
         node = max(nodes, key=split_gain)
         return (
-            rf"\text{{best new split: }}{feature_names[tree.feature[node]]}\le{fmt(tree.threshold[node], dec)},"
+            rf"\text{{best new split: }}{split_names[tree.feature[node]]}\le{fmt(tree.threshold[node], dec)},"
             rf"\ \Delta={fmt(split_gain(node), dec)}"
         )
+
+    def nodes_at_depth(points, t):
+        nodes = fitted.apply(model_matrix(estimator, points))
+        while np.any(depth[nodes] > t):
+            deeper = depth[nodes] > t
+            nodes[deeper] = parent[nodes[deeper]]
+        return nodes
 
     fig = go.Figure()
     if classifier:
         classes = list(estimator.classes_)
         box = padded_box(X, pad=0.05)
-        accuracy = []
-        for t in levels:
-            predicted = np.empty(len(X), dtype=int)
-            for i, row in enumerate(X):
-                node = 0
-                while tree.children_left[node] != -1 and depth[node] < t:
-                    node = tree.children_left[node] if row[tree.feature[node]] <= tree.threshold[node] else tree.children_right[node]
-                predicted[i] = int(np.argmax(node_value(node)))
-            accuracy.append(float(np.mean(np.asarray(classes)[predicted] == y)))
+
+        def classified(points, t):
+            if t == levels[-1]:
+                return np.searchsorted(classes, estimator.predict(points))
+            return tree.value[nodes_at_depth(points, t), 0].argmax(axis=1)
+
+        accuracy = [float(np.mean(np.asarray(classes)[classified(X, t)] == y)) for t in levels]
 
         def regions(t: int) -> list[go.Scatter]:
             traces = []
@@ -143,6 +152,22 @@ def build_tree_figure(
                                          name=f"Region → {classes[k]}", hoverinfo="skip", uid=f"TREE_REGION_{k}"))
             return traces
 
+        if pipeline:
+            # A transformed split need not be axis-aligned in the input plane.
+            gx = np.linspace(*box[0], GRID, dtype=np.float32)
+            gy = np.linspace(*box[1], GRID, dtype=np.float32)
+            grid = np.column_stack([np.tile(gx, GRID), np.repeat(gy, GRID)])
+            scale = [[i / max(1, len(classes) - 1), rgba(color(i), 0.25)] for i in range(len(classes))]
+            if len(classes) == 1:
+                scale.append([1, scale[0][1]])
+
+            def grid_regions(t):
+                z = classified(grid, t).reshape(GRID, GRID).astype(np.min_scalar_type(len(classes)))
+                return [go.Heatmap(x=gx, y=gy, z=z, zmin=0, zmax=max(1, len(classes) - 1),
+                                   colorscale=scale, showscale=False, hoverinfo="skip", uid="TREE_REGIONS")]
+
+            regions = grid_regions
+
         for trace in regions(0):
             fig.add_trace(trace)
         for k, label in enumerate(classes):
@@ -151,7 +176,7 @@ def build_tree_figure(
                                      marker=dict(size=7, color=color(k), line=dict(color="rgba(0,0,0,0.4)", width=0.6)),
                                      hovertemplate=f"class {label}<br>(%{{x:.3f}}, %{{y:.3f}})<extra></extra>",
                                      uid=f"TREE_POINTS_{k}"))
-        animated_left = list(range(len(classes)))
+        animated_left = [0] if pipeline else list(range(len(classes)))
         frame_left = regions
         left_ranges = box
         left_names = feature_names[:2]
@@ -161,13 +186,10 @@ def build_tree_figure(
         grid = np.linspace(x.min(), x.max(), 400)
 
         def predict(t: int, points: np.ndarray) -> np.ndarray:
-            out = np.empty(len(points))
-            for i, value in enumerate(points):
-                node = 0
-                while tree.children_left[node] != -1 and depth[node] < t:
-                    node = tree.children_left[node] if value <= tree.threshold[node] else tree.children_right[node]
-                out[i] = float(np.ravel(tree.value[node])[0])
-            return out
+            raw = points.reshape(-1, 1)
+            if t == levels[-1]:
+                return estimator.predict(raw)
+            return tree.value[nodes_at_depth(raw, t), 0, 0]
 
         mse = [float(np.mean((predict(t, x) - y) ** 2)) for t in levels]
         fig.add_trace(go.Scatter(x=x, y=y, mode="markers", name="Data", marker=data_marker_style(theme=theme)))
@@ -201,7 +223,7 @@ def build_tree_figure(
     for trace in right(0):
         fig.add_trace(trace)
     animated = animated_left + [first_right, first_right + 1]
-    criterion = str(estimator.criterion)
+    criterion = str(fitted.criterion)
     equations = [
         rf"$\text{{split where }}\Delta=G(\text{{node}})-\frac{{n_L}}{{n}}G(L)-\frac{{n_R}}{{n}}G(R)"
         rf"\text{{ is largest}},\qquad {_criterion_tex(criterion)}$",
@@ -216,7 +238,7 @@ def build_tree_figure(
         )
 
     fig.frames = [
-        go.Frame(name=str(t), data=[*frame_left(t), *right(t)], traces=animated,
+        go.Frame(name=str(t), data=frame_updates([*frame_left(t), *right(t)]), traces=animated,
                  layout=go.Layout(annotations=annotation_rows([*equations, state(t)], theme=theme)))
         for t in levels
     ]
@@ -257,13 +279,38 @@ def build_boosting_figure(
 ) -> go.Figure:
     """The ensemble after selected stages (left) and its training error per stage (right)."""
     classifier = hasattr(estimator, "classes_")
-    kind = type(estimator).__name__
+    fitted = final_estimator(estimator)
+    kind = type(fitted).__name__
+    forest = kind.startswith("RandomForest")
+
+    def staged_predict(points):
+        # Pipeline has no staged_predict. Apply its fitted prefix once for
+        # intermediate stages and use its public prediction for the final fit.
+        features = model_matrix(estimator, points)
+        if forest:
+            total = 0
+            for n, tree in enumerate(fitted.estimators_[:-1], 1):
+                if classifier:
+                    total = total + tree.predict_proba(features)
+                    yield fitted.classes_[total.argmax(axis=1)]
+                else:
+                    total = total + tree.predict(features)
+                    yield total / n
+        else:
+            # Keep one stage pending so ensembles with early stopping also
+            # finish on the exact fitted pipeline prediction.
+            stages = iter(fitted.staged_predict(features))
+            previous = next(stages)
+            for prediction in stages:
+                yield previous
+                previous = prediction
+        yield estimator.predict(points)
+
+    staged_train = [np.asarray(p) for p in staged_predict(X)]
     if classifier:
-        staged_train = [np.asarray(p) for p in estimator.staged_predict(X)]
         error = [float(np.mean(p != y)) for p in staged_train]
         error_name = "training error rate"
     else:
-        staged_train = [np.asarray(p) for p in estimator.staged_predict(X)]
         error = [float(np.mean((p - y) ** 2)) for p in staged_train]
         error_name = "training MSE"
     stages = len(error)
@@ -272,17 +319,17 @@ def build_boosting_figure(
     if classifier:
         classes = list(estimator.classes_)
         box = padded_box(X, pad=0.05)
-        gx = np.linspace(*box[0], GRID)
-        gy = np.linspace(*box[1], GRID)
+        gx = np.linspace(*box[0], GRID, dtype=np.float32)
+        gy = np.linspace(*box[1], GRID, dtype=np.float32)
         grid = np.column_stack([np.repeat(gx[None, :], GRID, 0).ravel(), np.repeat(gy[:, None], GRID, 1).ravel()])
-        staged_grid = list(estimator.staged_predict(grid))
+        staged_grid = list(staged_predict(grid))
         index = {label: k for k, label in enumerate(classes)}
         scale = [[k / max(len(classes) - 1, 1), rgba(color(k), 0.35)] for k in range(len(classes))]
         if len(classes) == 1:
             scale = [[0, rgba(color(0), 0.35)], [1, rgba(color(0), 0.35)]]
 
         def frame_left(m: int) -> list:
-            z = np.vectorize(index.get)(np.asarray(staged_grid[m])).reshape(GRID, GRID).astype(float)
+            z = np.vectorize(index.get)(np.asarray(staged_grid[m])).reshape(GRID, GRID).astype(np.min_scalar_type(len(classes)))
             return [go.Heatmap(x=gx, y=gy, z=z, zmin=0, zmax=max(len(classes) - 1, 1), colorscale=scale, showscale=False,
                                hoverinfo="skip", name="Predicted class", uid="BOOST_REGIONS")]
 
@@ -298,7 +345,7 @@ def build_boosting_figure(
     else:
         x = X[:, 0]
         grid = np.linspace(x.min(), x.max(), 400).reshape(-1, 1)
-        staged_grid = list(estimator.staged_predict(grid))
+        staged_grid = list(staged_predict(grid))
         fig.add_trace(go.Scatter(x=x, y=y, mode="markers", name="Data", marker=data_marker_style(theme=theme)))
 
         def frame_left(m: int) -> list:
@@ -336,11 +383,15 @@ def build_boosting_figure(
     for trace in right(0):
         fig.add_trace(trace)
     animated = animated_left + [first_right, first_right + 1]
-    if kind.startswith("AdaBoost"):
+    if forest:
+        rule = r"$F_m(x)=\frac{1}{m}\sum_{j=1}^m h_j(x)$"
+        detail = (r"$\hat y=\arg\max_k F_{m,k}(x),\quad h_j(x)=\text{class probabilities from tree }j$"
+                  if classifier else r"$h_j(x)=\text{prediction from tree }j$")
+    elif kind.startswith("AdaBoost"):
         rule = r"$F_M(x)=\sum_{m=1}^{M}\alpha_m h_m(x),\qquad \alpha_m\ \text{grows as stage } m\text{'s weighted error falls}$"
         detail = r"$\text{each stage reweights the rows its predecessors got wrong}$"
     else:
-        rate = fmt(float(getattr(estimator, "learning_rate", 1.0)), 3)
+        rate = fmt(float(getattr(fitted, "learning_rate", 1.0)), 3)
         rule = rf"$F_m(x)=F_{{m-1}}(x)+\nu\,h_m(x),\qquad \nu={rate}$"
         detail = r"$h_m\ \text{fits the negative gradient of the loss: }\ r_{im}=-\frac{\partial L(y_i,F)}{\partial F}\Big|_{F_{m-1}(x_i)}$"
 
@@ -348,14 +399,14 @@ def build_boosting_figure(
         return rf"$m={m + 1}:\quad \text{{{error_name}}}={fmt(error[m], dec)}$"
 
     fig.frames = [
-        go.Frame(name=str(int(m)), data=[*frame_left(int(m)), *right(int(m))], traces=animated,
+        go.Frame(name=str(int(m)), data=frame_updates([*frame_left(int(m)), *right(int(m))]), traces=animated,
                  layout=go.Layout(annotations=annotation_rows([rule, detail, state(int(m))], theme=theme)))
         for m in shown
     ]
     finish_layout(
         fig,
         title=title,
-        subtitle=f"{kind}: scikit-learn's staged predictions, recorded after every stage · {stages} stages",
+        subtitle=f"{kind}: predictions after each stage · {stages} stages",
         annotations=[rule, detail, state(int(shown[0]))],
         frame_names=[str(int(m)) for m in shown],
         slider_labels=[str(int(m) + 1) for m in shown],
@@ -369,7 +420,7 @@ def build_boosting_figure(
     )
     record(fig, BOOSTING_META_KEY, {
         "estimator": kind, "stages": stages, "displayed_stages": [int(m) + 1 for m in shown],
-        error_name.replace(" ", "_"): error, "recorded": "staged_predict",
+        error_name.replace(" ", "_"): error, "recorded": "tree_average" if forest else "staged_predict",
     })
     return fig
 

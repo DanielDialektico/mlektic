@@ -131,7 +131,15 @@ def build_nn_training_step_figure(
         raise ValueError("learning_rate must be positive.")
 
     parameter = next(work.parameters())
-    x = torch.as_tensor(as_numpy(input_sample), dtype=parameter.dtype).reshape(1, -1)
+    sample = as_numpy(input_sample)
+    batch = sample.ndim == 2 and sample.shape[0] > 1
+    if batch:
+        # This lesson follows one example, including its matching target.
+        target = as_numpy(target)
+        if target.ndim and target.shape[0] == sample.shape[0]:
+            target = target[:1]
+        sample = sample[:1]
+    x = torch.as_tensor(sample, dtype=parameter.dtype).reshape(1, -1)
     if x.shape[1] != chain[0].in_features:
         raise ValueError("input_sample must contain one value per model input feature.")
     y = torch.as_tensor(as_numpy(target))
@@ -211,7 +219,7 @@ def build_nn_training_step_figure(
     gradient_values = np.array([gradients[ell - 1][j, i] for ell, _, _, i, j in edges])
     activations = [x_values, *a_values]
     signals = np.array([weights[ell - 1][j, i] * activations[ell - 1][i] for ell, _, _, i, j in edges])
-    back_signals = np.array([deltas[ell - 1][j] * activations[ell - 1][i] for ell, _, _, i, j in edges])
+    back_signals = np.array([weights[ell - 1][j, i] * deltas[ell - 1][j] for ell, _, _, i, j in edges])
     weight_limit = float(np.max(np.abs(np.r_[weight_values, new_weight_values]))) or 1.0
     gradient_limit = float(np.max(np.abs(gradient_values))) or 1.0
     weight_colors, bin_widths = _bin_styles(UNIT_SCALE)
@@ -437,11 +445,7 @@ def build_nn_training_step_figure(
     loss_line = _per_sample_loss_text(loss_name, a_values[-1], np.ravel(as_numpy(target)), loss_before)
     if (
         (output_layer.activation_type == "Sigmoid" and loss_name == "BCELoss")
-        or loss_name
-        in {
-            "BCEWithLogitsLoss",
-            "CrossEntropyLoss",
-        }
+        or (output_layer.activation_type == "Identity" and loss_name in {"BCEWithLogitsLoss", "CrossEntropyLoss"})
         or (output_layer.activation_type == "Identity" and loss_name == "MSELoss" and output_layer.out_features == 1)
     ):
         if loss_name == "MSELoss":
@@ -498,7 +502,8 @@ def build_nn_training_step_figure(
         "weights",
         hidden_pulses,
         node_state(-1, None),
-        f"One example <b>x</b> = ({x_text}) with target y = {y_text} · edge colour = weight θ<sub>ji</sub><sup>(ℓ)</sup>"
+        ("Batch row 0 · " if batch else "")
+        + f"One example <b>x</b> = ({x_text}) with target y = {y_text} · edge colour = weight θ<sub>ji</sub><sup>(ℓ)</sup>"
         " (blue negative, gold positive)",
     )
     for ell in range(1, L + 1):
@@ -592,6 +597,12 @@ def build_nn_training_step_figure(
                 "Sigmoid": "σ′(z) = σ(z)(1 − σ(z))",
                 "ReLU": "ReLU′(z) = 1[z > 0]",
             }.get(prev.activation_type, f"φ′<sub>{ell - 1}</sub>")
+            upstream = f"(Θ<sup>({ell})</sup>)<sup>⊤</sup><b>δ</b><sup>({ell})</sup>"
+            z = f"<b>z</b><sup>({ell - 1})</sup>"
+            if prev.coupled_activation:
+                rule = f"J<sub>{prev.activation_text}</sub>({z})<sup>⊤</sup>({upstream})"
+            else:
+                rule = f"({upstream}) ⊙ φ′<sub>{ell - 1}</sub>({z}) with {derivative}"
             add(
                 f"backward_{ell - 1}_node",
                 f"δ{ell - 1}",
@@ -599,8 +610,7 @@ def build_nn_training_step_figure(
                 "weights",
                 hidden_pulses,
                 node_state(-1, ell - 1),
-                f"Backward · <b>δ</b><sup>({ell - 1})</sup> = ((Θ<sup>({ell})</sup>)<sup>⊤</sup><b>δ</b><sup>({ell})</sup>)"
-                f" ⊙ φ′<sub>{ell - 1}</sub>(<b>z</b><sup>({ell - 1})</sup>) with {derivative}",
+                f"Backward · <b>δ</b><sup>({ell - 1})</sup> = {rule}",
                 loss_before,
                 loss_hot,
             )
@@ -674,6 +684,7 @@ def build_nn_training_step_figure(
             "schema_version": 1,
             "semantics": "exact forward, per-sample loss, backpropagation, and one plain gradient step for one example",
             "parameters": step_text,
+            "sample_index": 0,
             "loss": loss_name,
             "loss_before": loss_before,
             "loss_after": loss_after,

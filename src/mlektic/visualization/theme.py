@@ -34,8 +34,9 @@ _CLASSIC = dict(
     legend_bg="rgba(220,220,220,0.85)",
     legend_border="rgba(0,0,0,0.6)",
     legend_font_color="black",
-    btn_bg="white",
-    btn_border="rgba(0,0,0,0.25)",
+    # One solid light box per button (stroke = fill); pure white glared on #111.
+    btn_bg="#eef1f5",
+    btn_border="#eef1f5",
     btn_font_color="black",
     btn_border_width=1,
     annotation_color="white",
@@ -122,9 +123,10 @@ def get_legend_props(
         y=y,
         xanchor=overrides.pop("xanchor", "right"),
         yanchor=overrides.pop("yanchor", "bottom"),
+        # A flat, single-fill panel: no coloured frame around the legend.
         bgcolor=p["legend_bg"],
-        bordercolor=p["legend_border"],
-        borderwidth=1,
+        bordercolor=p["legend_bg"],
+        borderwidth=0,
         font=dict(size=12, color=p["legend_font_color"]),
     )
     props.update(overrides)
@@ -181,7 +183,9 @@ def get_updatemenus(
             x=x,
             y=y,
             bgcolor=p["btn_bg"],
-            bordercolor=p["btn_border"],
+            # The stroke matches the fill; borderwidth stays 1 so the measured
+            # control geometry (step_control, fit, _menu_width) is unchanged.
+            bordercolor=p["btn_bg"],
             borderwidth=1,
             font=dict(color=p["btn_font_color"], size=p.get("control_size", 14)),
             buttons=_build_play_pause_buttons(frame_duration, theme=theme),

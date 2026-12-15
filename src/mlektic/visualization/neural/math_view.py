@@ -324,13 +324,15 @@ def _numeric_substitution_preview(
     return r"\\".join(rows)
 
 
+_PREDICTION_STAGE_COLORS = {
+    "Input": NEURAL_COLORS["input"],
+    "Substitution": NEURAL_COLORS["linear"],
+    "Output": NEURAL_COLORS["output"],
+}
+
+
 def _prediction_card_shapes(stage: int) -> List[Dict[str, Any]]:
     """Return cumulative, fixed-size summary regions for one lesson stage."""
-    colors = {
-        "Input": NEURAL_COLORS["input"],
-        "Substitution": NEURAL_COLORS["linear"],
-        "Output": NEURAL_COLORS["output"],
-    }
     shapes: List[Dict[str, Any]] = []
     for card_stage, heading in enumerate(("Input", "Substitution", "Output"), start=1):
         if stage < card_stage:
@@ -345,7 +347,9 @@ def _prediction_card_shapes(stage: int) -> List[Dict[str, Any]]:
                 "x1": x1,
                 "y0": y0,
                 "y1": y1,
-                "line": {"color": colors[heading], "width": 1},
+                # A flat card: one solid fill, no coloured frame.  The stage
+                # colour is carried by the card's heading instead.
+                "line": {"color": NEURAL_COLORS["panel"], "width": 0},
                 "fillcolor": NEURAL_COLORS["panel"],
                 "layer": "below",
             }
@@ -480,7 +484,8 @@ def _explanation_annotations(
                     "xanchor": "center",
                     "yanchor": "bottom",
                     "align": "center",
-                    "font": {"size": 14, "color": NEURAL_COLORS["text"]},
+                    # The stage colour lives in the heading (the card has no frame).
+                    "font": {"size": 14, "color": _PREDICTION_STAGE_COLORS[heading]},
                 }
             )
             annotations.append(
@@ -540,7 +545,9 @@ def _explanation_annotations(
                 "align": "center",
                 "font": {"size": 13, "color": color},
                 "bgcolor": NEURAL_COLORS["panel"] if layer is not None else NEURAL_COLORS["background"],
-                "bordercolor": color,
+                # Flat solid box: the stroke matches the fill (no coloured frame);
+                # the layer colour stays on the label text.
+                "bordercolor": NEURAL_COLORS["panel"] if layer is not None else NEURAL_COLORS["background"],
                 "borderwidth": 1 if layer is not None else 0,
                 "borderpad": 7,
             }

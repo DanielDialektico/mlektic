@@ -16,7 +16,7 @@ import json
 from typing import Any
 
 from .fit import fit_width_script
-from .skins import get_skin, is_skin
+from .skins import control_hover_colors, get_skin, is_skin
 from .timeline import timeline_script
 
 
@@ -26,10 +26,7 @@ def _skin_hover(fig: Any) -> tuple[str, str] | None:
     name = skin.get("name")
     if not is_skin(name):
         return None
-    palette = get_skin(name).palette
-    if palette.control_hover is None:
-        return None
-    return palette.control_hover, palette.control_hover_text or palette.control_text
+    return control_hover_colors(get_skin(name).palette)
 
 
 def button_style(fig: Any) -> dict[str, str] | None:
@@ -50,7 +47,9 @@ def button_style(fig: Any) -> dict[str, str] | None:
     return {
         "background": str(background),
         "text": str(text),
-        "border": str(menu.bordercolor or text),
+        # One solid box per control: the stroke takes the fill colour, so
+        # no contrasting frame is drawn while ``borderwidth`` (geometry) is kept.
+        "border": str(background),
         "hover": str(hover),
         "hover_text": str(hover_text),
     }
@@ -99,10 +98,11 @@ def figure_style_script(fig: Any) -> str | None:
     if style is not None:
         css += (
             "{sel} .updatemenu-button rect{{fill:{background}!important;fill-opacity:1!important;"
-            "stroke:{border}!important}}"
+            "stroke:{border}!important;stroke-opacity:1!important;transition:fill .12s,stroke .12s}}"
             "{sel} .updatemenu-button text{{fill:{text}!important}}"
-            "{sel} .updatemenu-button:hover rect{{fill:{hover}!important}}"
+            "{sel} .updatemenu-button:hover rect{{fill:{hover}!important;stroke:{hover}!important}}"
             "{sel} .updatemenu-button:hover text{{fill:{hover_text}!important}}"
+            "@media (prefers-reduced-motion:reduce){{{sel} .updatemenu-button rect{{transition:none!important}}}}"
         ).format(sel="[id=\"__ID__\"]", **style)
     frame = _skin_frame(fig)
     if frame:

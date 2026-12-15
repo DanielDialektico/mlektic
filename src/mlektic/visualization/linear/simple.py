@@ -8,6 +8,7 @@ import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
+from ...utils.math import r2_finite
 from ..design import get_theme_tokens
 from ..feature_terms import coefficient_text
 from ..theme import (
@@ -144,7 +145,7 @@ def _numeric_equation_text(w_values, b_values, position, dec, feature_names=None
         return "\u0177 = f<sub>t</sub>(x<sub>1</sub>)"
     bias = _format_math_number(_interpolate_at(b_values, position), dec)
     weights = np.atleast_1d(_interpolate_at(w_values, position))
-    if weights.size == 1:
+    if weights.size == 1 and not feature_names:
         weight = _format_math_number(weights[0], dec)
         return f"\u0177 = ({bias}) + ({weight})x<sub>1</sub>"
     names = list(feature_names or [f"x_{index + 1}" for index in range(weights.size)])
@@ -165,7 +166,7 @@ def _numeric_equation_latex(w_values, b_values, position, dec, feature_names=Non
         return r"$\hat{y}=f_t(x_1)$"
     bias = float(_interpolate_at(b_values, position))
     weights = np.atleast_1d(_interpolate_at(w_values, position)).astype(float)
-    if weights.size == 1:
+    if weights.size == 1 and not feature_names:
         # Same order as the symbolic definition θ0 + θ1 x1.
         return rf"$\hat{{y}}=({coefficient_text(bias, dec)})+({coefficient_text(weights[0], dec)})x_1$"
     names = list(feature_names or [f"x_{index + 1}" for index in range(weights.size)])
@@ -178,13 +179,19 @@ def _numeric_equation_latex(w_values, b_values, position, dec, feature_names=Non
     return r"$\hat{y}=" + "+".join(terms) + "$"
 
 
-def _metric_card_texts(metrics_hist, position, dec=4):
+def _metric_card_texts(metrics_hist, position, dec=4, computed=None):
     """Return compact, auto-sized metric equations for the side rail."""
     if not metrics_hist:
         return []
     equations = []
     for name, values in metrics_hist.items():
-        value = float(_interpolate_at(values, position))
+        if computed is None:
+            value = float(values[int(position)])
+        else:
+            value = computed.get(str(name).upper())
+            if value is None:
+                equations.append("")
+                continue
         label = str(name).upper().replace("R2", "R\u00b2")
         equations.append(f"<b>{label}</b><br>= {value:.{dec}f}")
     return equations
@@ -284,7 +291,25 @@ def _build_hybrid_figure(
 
     if show_loss:
         loss_hist = np.asarray(loss_hist, dtype=float).ravel()
-        lmin, lmax = float(loss_hist.min()), float(loss_hist.max())
+        # Only an affine raw equation gives exact predictions between checkpoints.
+        subframes = {}
+        if equation_feature_names is None and w_values is not None and b_values is not None:
+            ss_tot = float(np.sum((y - y.mean()) ** 2))
+            for position in positions:
+                if position.is_integer():
+                    continue
+                slope = float(_interpolate_at(w_values, position))
+                bias = float(_interpolate_at(b_values, position))
+                residual = y - (slope * x1 + bias)
+                ss_res = float(residual @ residual)
+                mse = ss_res / y.size
+                r2 = float(r2_finite(ss_res, ss_tot))
+                subframes[position] = {
+                    "MSE": mse, "LOSS": mse, "MAE": float(np.mean(np.abs(residual))),
+                    "R²": r2, "R2": r2,
+                }
+        losses = [*loss_hist, *(row["MSE"] for row in subframes.values())]
+        lmin, lmax = min(losses), max(losses)
         lspan = _visible_span(lmin, lmax)
         lpad = 0.10 * lspan
         metric_count = len(metrics_hist or {})
@@ -296,7 +321,11 @@ def _build_hybrid_figure(
             metric_y = np.asarray([])
 
         def loss_trace(position):
-            loss_x, loss_y = _progressive_series(loss_hist, position)
+            current = subframes.get(position)
+            endpoint = position if current else float(int(position))
+            loss_x, loss_y = _progressive_series(loss_hist, endpoint)
+            if current:
+                loss_y[loss_x == position] = current["MSE"]
             return go.Scatter(
                 x=loss_x,
                 y=loss_y,
@@ -314,7 +343,9 @@ def _build_hybrid_figure(
                 x=np.full(metric_count, 0.5),
                 y=metric_y,
                 mode="text",
-                text=_metric_card_texts(metrics_hist, position, dec),
+                text=_metric_card_texts(
+                    metrics_hist, position, dec, None if position.is_integer() else subframes.get(position, {})
+                ),
                 textposition="middle center",
                 textfont=dict(
                     family=tokens.font_family,
@@ -531,7 +562,9 @@ def build_simple_lr_figure(
             w_disp = equation_w_arr
             b_disp = equation_b_arr
             resolved_equation_names = list(equation_feature_names or ()) or None
-        elif w_hist is not None and b_hist is not None:
+            if equation_w_arr.shape[1] == 1:
+                resolved_equation_names = ["u_1"]
+        if w_hist is not None and b_hist is not None:
             w_arr = np.asarray(w_hist, dtype=float)
             b_arr = np.asarray(b_hist, dtype=float).ravel()
 
@@ -539,8 +572,13 @@ def build_simple_lr_figure(
             if w_arr.ndim == 2 and w_arr.shape[1] == 1:
                 w_arr = w_arr[:, 0]
             if w_arr.ndim == 1 and w_arr.size == steps_n and b_arr.size == steps_n:
-                w_disp = w_arr
-                b_disp = b_arr
+                # Only raw-space coefficients reproduce the plotted line on this grid.
+                if np.allclose(w_arr[:, None] * x1_grid + b_arr[:, None], y_line_hist):
+                    w_disp, b_disp = w_arr, b_arr
+                    resolved_equation_names = None
+                elif w_disp is None:
+                    w_disp, b_disp = w_arr, b_arr
+                    resolved_equation_names = ["u_1"]
 
         def theta_formula_text():
             return _symbolic_equation_latex(resolved_equation_names)

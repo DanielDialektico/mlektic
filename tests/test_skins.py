@@ -223,7 +223,8 @@ def test_responsive_skin_falls_back_to_solid_background(sgd_linear):
 def test_button_stylesheet_uses_skin_colours():
     script = get_button_highlight_script(theme="editorial")
     palette = get_skin("editorial").palette
-    assert palette.control_background in script and palette.control_text in script
+    # Buttons use the opaque surface token, never the (possibly translucent) background.
+    assert palette.control_surface in script and palette.control_text in script
 
 
 @pytest.mark.parametrize("name", SKIN_NAMES)
