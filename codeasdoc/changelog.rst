@@ -5,9 +5,45 @@ Changelog
 Unreleased — neural execution-graph foundation
 ===============================================
 
+Changed defaults
+----------------
+
+These defaults change what an unmodified call draws; each one is turned back
+off with one argument:
+
+- figures fit their container: a figure wider than its container scales down
+  as a whole, never up, keeping its pixel layout, with hover, slider and
+  buttons still aligned (``fit_width=True``, new on every figure function;
+  ``fit_width=False`` keeps the exact width; see :doc:`themes_formats_sizes`);
+- two-input multiclass logistic figures open in the regions view
+  (``probability_view="auto"``; ``"surfaces"`` restores the 3D surfaces);
+- logistic figures show the log-loss panel and metric cards
+  (``show_loss=True``, as in linear figures);
+- one-input logistic figures mark the decision point ``x*`` at every detail
+  level;
+- linear figures with three or more inputs show the diagnostics band
+  (``show_diagnostics="auto"``; ``False`` leaves it out).
+
 Added
 -----
 
+- supervised lessons: ``visualize_regularization``,
+  ``visualize_bias_variance``, ``visualize_threshold``, ``visualize_tree``,
+  ``visualize_boosting``, ``visualize_knn``, and ``visualize_svm`` (see
+  :doc:`supervised_lessons`);
+- unsupervised lessons ``visualize_dbscan``, ``visualize_hierarchical``,
+  ``visualize_tsne`` (an exact reimplementation, labelled as one), and
+  ``visualize_autoencoder`` (see :doc:`unsupervised_lesson`);
+- unsupervised lessons on two input features: ``visualize_kmeans`` (Lloyd's
+  assignment and update steps with Voronoi cells and inertia),
+  ``visualize_pca`` (a direction turning to the largest projected variance),
+  and ``visualize_gmm`` (scikit-learn's own EM with 1σ/2σ ellipses and the
+  log-likelihood), each ending at the estimator's result (see
+  :doc:`unsupervised_lesson`);
+- ``visualize_lr_descent``: simulated gradient descent on a one-input linear
+  model's objective, with the line in the data and the path of
+  :math:`(\theta_0,\theta_1)` over the level curves of :math:`J`, ending at the
+  estimator's own minimiser (see :doc:`linear_lesson`);
 - ``visualize_lr(show_diagnostics=True)``: for three or more inputs, animated
   coefficient bars, predicted-vs-observed, and residual panels below the
   equation, drawn from a new ``prediction_sample`` in linear histories (see
@@ -92,6 +128,11 @@ Added
 Fixed
 -----
 
+- under Plotly's own playback (JupyterLab, VS Code), two-input multiclass
+  figures with the loss panel no longer lose their regions and data points
+  while playing: in figures whose frames update contours or heatmaps, the
+  moving parts of the loss panel are layout shapes, and frames step without a
+  transition;
 - compact neural explanations fit their width: the derivation keeps its
   height, rows too wide for the column use the vector form, and card text
   shrinks to stay in its frame (see :doc:`neural_execution_graphs`);

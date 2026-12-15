@@ -3,7 +3,10 @@
 The classic dashboard remains the geometric baseline: every figure is laid out
 like it.  Figures are painted with the ``dusk`` skin unless another theme is
 requested, and every format, size, and responsive behavior is opt-in and is
-applied after a figure has been built from its mathematical state.  This keeps visual composition
+applied after a figure has been built from its mathematical state.  The one
+exception is ``fit_width``: a figure wider than its container is scaled down
+as a whole, in the page, so its pixel layout is kept and nothing scrolls out
+of view.  This keeps visual composition
 independent from history capture and model semantics.
 """
 
@@ -15,6 +18,7 @@ from numbers import Real
 from typing import Any
 
 from .legend_layout import place_legends
+from .raster_frames import draw_animated_scatter_as_shapes
 from .skins import apply_skin, available_skins, get_skin, is_skin, skin_hover_colors
 from .skins.roles import DECISION_POINT_UID
 from .step_control import add_step_control
@@ -73,6 +77,7 @@ class VisualSpec:
     responsive: bool
     reduced_motion: bool
     tokens: VisualTokens
+    fit_width: bool = True
 
     def metadata(self) -> dict[str, Any]:
         """Return a JSON-serializable visual contract."""
@@ -86,6 +91,7 @@ class VisualSpec:
             "requested_height": self.height,
             "responsive": self.responsive,
             "reduced_motion": self.reduced_motion,
+            "fit_width": self.fit_width and not self.responsive,
             "tokens": asdict(self.tokens),
         }
 
@@ -315,6 +321,7 @@ def resolve_visual_spec(
     height: int | None = None,
     responsive: bool = False,
     reduced_motion: bool = False,
+    fit_width: bool = True,
 ) -> VisualSpec:
     """Validate and resolve every independent visual-system axis."""
     if detail not in _DENSITIES:
@@ -337,6 +344,8 @@ def resolve_visual_spec(
         raise TypeError("responsive must be a boolean value.")
     if not isinstance(reduced_motion, bool):
         raise TypeError("reduced_motion must be a boolean value.")
+    if not isinstance(fit_width, bool):
+        raise TypeError("fit_width must be a boolean value.")
     theme = default_theme(theme)
     theme_key = theme.lower() if isinstance(theme, str) else theme
     tokens = get_theme_tokens(theme)
@@ -350,6 +359,7 @@ def resolve_visual_spec(
         responsive=responsive,
         reduced_motion=reduced_motion,
         tokens=tokens,
+        fit_width=fit_width,
     )
 
 
@@ -393,6 +403,10 @@ def apply_visual_system(fig: Any, spec: VisualSpec, *, family: str) -> Any:
         _harmonize_hover(fig, spec.tokens.panel, spec.tokens.text, spec.tokens.grid)
         _color_threshold_lines(fig, spec.tokens.text)
     _keep_active_button_readable(fig)
+    # After painting, so the shapes copy the final colours.  Neural lessons
+    # read their moving traces back (fold lines, readouts) and keep them.
+    if family in {"linear", "logistic", "lesson", "unsupervised"}:
+        draw_animated_scatter_as_shapes(fig)
 
     metadata = dict(fig.layout.meta or {}) if isinstance(fig.layout.meta, dict) else {}
     visual = spec.metadata()

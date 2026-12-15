@@ -522,9 +522,13 @@
       "notebook": "notebooks/qa/qa_05_visual_system.ipynb",
       "cell_index": 79
     },
-    "STYLE-SKIN-DAVINCI-EXPLAINER": {
+    "STYLE-DEFAULTS-FIT-REGIONS": {
       "notebook": "notebooks/qa/qa_05_visual_system.ipynb",
       "cell_index": 81
+    },
+    "STYLE-SKIN-DAVINCI-EXPLAINER": {
+      "notebook": "notebooks/qa/qa_05_visual_system.ipynb",
+      "cell_index": 83
     },
     "DATA-LR-NOISELESS": {
       "notebook": "notebooks/qa/qa_06_data_edges.ipynb",
@@ -994,6 +998,10 @@
       "notebook": "notebooks/learn/learn_01_linear_regression.ipynb",
       "cell_index": 9
     },
+    "LEARN-LINEAR-DESCENT": {
+      "notebook": "notebooks/learn/learn_01_linear_regression.ipynb",
+      "cell_index": 12
+    },
     "LEARN-LOGISTIC-BINARY": {
       "notebook": "notebooks/learn/learn_02_logistic_regression.ipynb",
       "cell_index": 6
@@ -1133,6 +1141,42 @@
     "REAL-NN-BRANCH-ATTENTION": {
       "notebook": "notebooks/learn/learn_05_realistic_scenarios_with_neural.ipynb",
       "cell_index": 62
+    },
+    "LEARN-UNSUP-KMEANS": {
+      "notebook": "notebooks/learn/learn_06_unsupervised.ipynb",
+      "cell_index": 6
+    },
+    "LEARN-UNSUP-PCA": {
+      "notebook": "notebooks/learn/learn_06_unsupervised.ipynb",
+      "cell_index": 9
+    },
+    "LEARN-UNSUP-GMM": {
+      "notebook": "notebooks/learn/learn_06_unsupervised.ipynb",
+      "cell_index": 12
+    },
+    "LEARN-UNSUP-DBSCAN-HIERARCHY": {
+      "notebook": "notebooks/learn/learn_06_unsupervised.ipynb",
+      "cell_index": 15
+    },
+    "LEARN-UNSUP-TSNE-AUTOENCODER": {
+      "notebook": "notebooks/learn/learn_06_unsupervised.ipynb",
+      "cell_index": 18
+    },
+    "LEARN-SUP-REGULARIZATION": {
+      "notebook": "notebooks/learn/learn_07_supervised_lessons.ipynb",
+      "cell_index": 6
+    },
+    "LEARN-SUP-BIAS-THRESHOLD": {
+      "notebook": "notebooks/learn/learn_07_supervised_lessons.ipynb",
+      "cell_index": 9
+    },
+    "LEARN-SUP-TREES-BOOSTING": {
+      "notebook": "notebooks/learn/learn_07_supervised_lessons.ipynb",
+      "cell_index": 12
+    },
+    "LEARN-SUP-KNN-SVM": {
+      "notebook": "notebooks/learn/learn_07_supervised_lessons.ipynb",
+      "cell_index": 15
     }
   },
   "documents": {
@@ -1143,18 +1187,35 @@
       "LEARN-GETTING-STARTED"
     ],
     "codeasdoc/getting_started.rst": [
-      "LEARN-GETTING-PREDICTION"
+      "LEARN-GETTING-PREDICTION",
+      "STYLE-DEFAULTS-FIT-REGIONS"
     ],
     "codeasdoc/linear_lesson.rst": [
       "LEARN-LINEAR-PLANE",
       "LEARN-LINEAR-POLY",
-      "LR-ND-DIAGNOSTICS"
+      "LR-ND-DIAGNOSTICS",
+      "STYLE-DEFAULTS-FIT-REGIONS",
+      "LEARN-LINEAR-DESCENT"
+    ],
+    "codeasdoc/unsupervised_lesson.rst": [
+      "LEARN-UNSUP-KMEANS",
+      "LEARN-UNSUP-PCA",
+      "LEARN-UNSUP-GMM",
+      "LEARN-UNSUP-DBSCAN-HIERARCHY",
+      "LEARN-UNSUP-TSNE-AUTOENCODER"
+    ],
+    "codeasdoc/supervised_lessons.rst": [
+      "LEARN-SUP-REGULARIZATION",
+      "LEARN-SUP-BIAS-THRESHOLD",
+      "LEARN-SUP-TREES-BOOSTING",
+      "LEARN-SUP-KNN-SVM"
     ],
     "codeasdoc/logistic_lesson.rst": [
       "LEARN-LOGISTIC-BINARY",
       "LEARN-LOGISTIC-MULTI",
       "LOG-MULTI-REGIONS",
-      "LOG-BINARY-DECISION-POINT"
+      "LOG-BINARY-DECISION-POINT",
+      "STYLE-DEFAULTS-FIT-REGIONS"
     ],
     "codeasdoc/neural_lesson.rst": [
       "LEARN-NN-ARCHITECTURE",
@@ -1227,7 +1288,8 @@
       "LOG-THRESHOLD-METRICS",
       "LR-PRED-MINMAX",
       "LOG-MULTI-REGIONS",
-      "LOG-BINARY-DECISION-POINT"
+      "LOG-BINARY-DECISION-POINT",
+      "STYLE-DEFAULTS-FIT-REGIONS"
     ],
     "codeasdoc/mathematical_conventions.rst": [
       "LR-POLYNOMIAL",
@@ -1252,6 +1314,7 @@
     "codeasdoc/themes_formats_sizes.rst": [
       "STYLE-THEME-ACCESSIBLE",
       "STYLE-SIZE-CLASSROOM",
+      "STYLE-DEFAULTS-FIT-REGIONS",
       "STYLE-SKIN-AURORA-MOTION",
       "STYLE-SKIN-AURORA-CLASSIC-TWIN",
       "STYLE-SKIN-BLUEPRINT-3D",

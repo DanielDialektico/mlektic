@@ -830,6 +830,7 @@ def explain_lr_prediction(
     width=None,
     height=None,
     responsive=False,
+    fit_width=True,
     reduced_motion=False,
 ):
     """Build an auditable visual explanation for one linear prediction.
@@ -849,6 +850,7 @@ def explain_lr_prediction(
         width=width,
         height=height,
         responsive=responsive,
+        fit_width=fit_width,
         reduced_motion=reduced_motion,
     )
     _validate_prediction_options(

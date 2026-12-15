@@ -368,6 +368,9 @@ def attach_highlight(fig, *, theme: str | None = None):
     return attach_fluid_playback(fig)
 
 
+_RASTER_TRACES = frozenset({"contour", "heatmap", "histogram2d", "histogram2dcontour", "image"})
+
+
 def configure_animation(fig, frame_duration: int, transition_duration: int | None = None):
     """Configure transitions and redraw frames that modify layout mathematics."""
     if frame_duration < 0:
@@ -385,6 +388,12 @@ def configure_animation(fig, frame_duration: int, transition_duration: int | Non
         frame.layout is not None and bool(frame.layout.to_plotly_json())
         for frame in fig.frames or ()
     )
+    # Raster traces (contours, heatmaps) cannot be interpolated.  When a frame
+    # also moves scatter traces, Plotly's transition redraws each subplot with
+    # the frame's traces only, which erased static traces (data points) drawn
+    # beside a raster, so such figures step without a transition.
+    if any(getattr(trace, "type", "") in _RASTER_TRACES for trace in fig.data):
+        transition = 0
     requires_redraw = has_non_scatter_traces or has_layout_updates
     if has_layout_updates:
         fig.update_layout(transition=dict(ordering="traces first"))

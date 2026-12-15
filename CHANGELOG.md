@@ -4,7 +4,75 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed — new defaults
+These defaults change what an unmodified call draws. Each one can be turned
+back off with one argument.
+- **Figures fit their container** (`fit_width=True`, new on every figure
+  function). A figure keeps its pixel composition (1100 px wide by default)
+  and, where its container is narrower (a notebook pane, a side panel, a
+  page), scales down as a whole, never up, so the metric cards and the end of
+  the slider no longer scroll out of view. Hover, the slider, and the buttons
+  map to the right places (Plotly follows CSS transforms), the figure's box on
+  the page shrinks with it, and it re-measures when the container is resized.
+  `fit_width=False` keeps the exact width; `responsive=True` still hands the
+  size to Plotly instead. Renderers that run no figure scripts (JupyterLab's
+  and VS Code's Plotly renderers) show the exact width
+  (`mlektic.visualization.fit`; `layout.meta["mlektic_visual"]["fit_width"]`).
+- **Two-input multiclass logistic figures open in the regions view**:
+  `probability_view="auto"` (the new default) selects `"regions"` for
+  two-input multiclass models and `"surfaces"` elsewhere;
+  `probability_view="surfaces"` restores the 3D surfaces.
+- **Logistic figures show the log-loss panel and metric cards**
+  (`show_loss=True`), as linear figures always have; `show_loss=False` hides
+  them.
+- **One-input logistic figures mark the decision point `x*`** at every detail
+  level; the horizontal threshold line itself still appears with academic or
+  complete detail or a threshold other than 0.5.
+- **Linear figures with three or more inputs show the diagnostics band**
+  (coefficients, predicted against observed, residuals):
+  `show_diagnostics="auto"` (the new default) adds it exactly when there are
+  three or more inputs; `show_diagnostics=False` leaves it out.
+
 ### Added
+- Supervised lessons (`mlektic.api.lessons`): `visualize_regularization`
+  (Ridge/Lasso/ElasticNet paths down to the estimator's alpha, with the
+  penalty region touching the RSS contours for two inputs),
+  `visualize_bias_variance` (training and validation error per polynomial
+  degree), `visualize_threshold` (score histograms, ROC, precision–recall,
+  and confusion matrix at one moving threshold), `visualize_tree` (a fitted
+  tree cut at every depth with leaf impurity), `visualize_boosting`
+  (`staged_predict` stage by stage), `visualize_knn` (regions and
+  cross-validated accuracy as k grows), and `visualize_svm` (boundary,
+  margins, and support vectors as C rises to the estimator's).
+- More unsupervised lessons: `visualize_dbscan` (scikit-learn's expansion
+  order, ending on the estimator's labels), `visualize_hierarchical` (a
+  falling cut through the dendrogram), `visualize_tsne` (an exact t-SNE
+  reimplementation, labelled as one), and `visualize_autoencoder` (latent
+  codes and reconstruction error at every `TorchTrainingRecorder`
+  checkpoint).
+- Unsupervised lessons on two input features, each ending at the fitted
+  estimator's own result (`mlektic.visualization.unsupervised`):
+  - `visualize_kmeans` replays Lloyd's algorithm from scikit-learn's seeding
+    (k-means++, random, or the `init` array) as assignment and update frames,
+    with Voronoi cells, centre paths, and the inertia after every half-step;
+  - `visualize_pca` turns a direction from the second principal axis to the
+    first, with every projection and its distance to the line, and plots the
+    projected variance rising from `λ₂` to `λ₁`;
+  - `visualize_gmm` replays scikit-learn's own EM one warm-started iteration
+    at a time, with points by responsibility, 1σ/2σ ellipses for every
+    `covariance_type`, and the mean log-likelihood.
+  With `n_init=1` and an integer seed the K-Means and mixture replays
+  reproduce the fit exactly; `layout.meta` records whether they reached it.
+- `visualize_lr_descent` runs real gradient descent on the objective of a
+  one-input `LinearRegression`, `Ridge`, or `RidgeCV` (the mean squared error,
+  plus `(alpha/n)·θ₁²` for ridge) and animates the line in the data next to the
+  path of `θ = (θ₀, θ₁)` over the level curves of `J`, with the exact minimiser
+  `θ*` (the estimator's own solution) as a star. The step size defaults to
+  `1/L` (largest Hessian eigenvalue); `scale_features=True` runs on the
+  standardised input, where the level curves are circles; `batch_size` gives
+  stochastic mini-batches; a step above `2/L` diverges and the figure says so.
+  It is labelled as a simulation; `layout.meta["mlektic_descent"]` records the
+  run (`mlektic.visualization.linear.descent`).
 - ``visualize_lr(show_diagnostics=True)`` adds, for three or more inputs, a
   band of three animated panels below the equation and loss: the coefficients
   as bars (the ten largest ``|θ_j|`` beyond ten inputs), predicted against
@@ -157,6 +225,19 @@ All notable changes to this project will be documented in this file.
   colours travel with each figure (see Fixed).
 
 ### Fixed
+- Plotly's scatter transition wiped a static contour or heatmap sharing a
+  subplot with animated scatter traces; the shape conversion now covers
+  every figure that draws a raster, and converted open markers stay outlines.
+- Under Plotly's own playback (JupyterLab and VS Code, which run no figure
+  scripts), two-input multiclass figures with the loss panel lost their
+  regions and data points while playing: a frame that also moved scatter
+  traces made Plotly redraw the regions subplot with those traces only. In
+  linear and logistic figures whose frames update contours or heatmaps, the
+  moving parts of the loss panel (progress line, current-state markers) are now
+  layout shapes, so frames update only rasters and the layout, and these
+  figures step without a transition, which a raster cannot use
+  (`mlektic.visualization.raster_frames`;
+  `layout.meta["mlektic_raster_frames"]`).
 - ``explain_nn_prediction(size="compact")`` (or an explicit ``width``) with
   wide values: the derivation was clipped on the right and its rows overlapped,
   and the Input card's vector ran past the card. The explanation keeps its

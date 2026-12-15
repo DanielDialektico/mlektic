@@ -127,8 +127,9 @@ HTML export
 The default export inlines Plotly and loads MathJax from a CDN. Plotly is
 available offline, but equation rendering still requires network access. Pass
 ``include_mathjax=False`` only when preserving raw LaTeX without guaranteed
-rendering is acceptable. Current fixed figure dimensions remain the default;
-``responsive=True`` is explicit.
+rendering is acceptable. Figures keep their fixed pixel composition and scale
+down as a whole in a narrower page or pane (``fit_width=False`` turns this
+off); ``responsive=True`` is explicit.
 
 Next steps
 ==========

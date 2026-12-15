@@ -34,12 +34,13 @@ def _decision_labels(layout):
     return [annotation.text for annotation in layout.annotations or () if annotation.name == DECISION_POINT_UID]
 
 
-def test_classic_essential_figure_has_no_decision_point():
+def test_essential_figure_marks_the_decision_point_by_default():
     X, y = _data()
-    fig = ml.visualize_logistic(LogisticRegression().fit(X, y), X, y, steps=8)
-    assert not _decision_traces(fig.data)
-    assert "mlektic_decision_point" not in fig.layout.meta
-    assert all(not _decision_labels(frame.layout) for frame in fig.frames)
+    model = LogisticRegression().fit(X, y)
+    fig = ml.visualize_logistic(model, X, y, steps=8)
+    assert _decision_traces(fig.data)
+    assert fig.layout.meta["mlektic_decision_point"]["threshold"] == pytest.approx(0.5)
+    assert any(_decision_labels(frame.layout) for frame in fig.frames)
 
 
 @pytest.mark.parametrize(

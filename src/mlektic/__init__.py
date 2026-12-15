@@ -3,6 +3,16 @@
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _distribution_version
 
+from .api.lessons import (
+    visualize_bias_variance,
+    visualize_boosting,
+    visualize_knn,
+    visualize_regularization,
+    visualize_svm,
+    visualize_threshold,
+    visualize_tree,
+)
+from .api.linear import visualize_lr_descent
 from .api.neural import (
     TorchTrainingRecorder,
     build_nn_math_report,
@@ -28,6 +38,15 @@ from .api.neural import (
 from .api.optimize import (
     export_figure,
     show_optimized,
+)
+from .api.unsupervised import (
+    visualize_autoencoder,
+    visualize_dbscan,
+    visualize_gmm,
+    visualize_hierarchical,
+    visualize_kmeans,
+    visualize_pca,
+    visualize_tsne,
 )
 from .core import (
     build_lr_figure,
@@ -64,6 +83,21 @@ __all__ = [
     "build_plane_lr_figure",
     "build_multivar_lr_figure",
     "visualize_lr",
+    "visualize_lr_descent",
+    "visualize_regularization",
+    "visualize_bias_variance",
+    "visualize_threshold",
+    "visualize_tree",
+    "visualize_boosting",
+    "visualize_knn",
+    "visualize_svm",
+    "visualize_kmeans",
+    "visualize_pca",
+    "visualize_gmm",
+    "visualize_dbscan",
+    "visualize_hierarchical",
+    "visualize_tsne",
+    "visualize_autoencoder",
     "explain_lr_prediction",
     "build_logistic_figure",
     "fit_history_logistic",

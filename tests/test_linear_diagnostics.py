@@ -24,9 +24,10 @@ def _trace(traces, uid):
     return next(trace for trace in traces if trace.uid == uid)
 
 
-def test_default_figure_is_unchanged_and_has_no_panels():
+def test_diagnostics_are_on_by_default_and_can_be_turned_off():
     X, y = _data()
-    fig = ml.visualize_lr(Ridge().fit(X, y), X, y)
+    assert "mlektic_diagnostics" in ml.visualize_lr(Ridge().fit(X, y), X, y).layout.meta
+    fig = ml.visualize_lr(Ridge().fit(X, y), X, y, show_diagnostics=False)
     assert "mlektic_diagnostics" not in fig.layout.meta
     assert not [trace for trace in fig.data if trace.uid in DIAGNOSTIC_UIDS]
     assert fig.layout.height == 640
@@ -78,7 +79,7 @@ def test_panels_animate_the_exact_model_states():
 
 def test_composition_is_lifted_above_the_band():
     X, y = _data()
-    plain = ml.visualize_lr(Ridge().fit(X, y), X, y)
+    plain = ml.visualize_lr(Ridge().fit(X, y), X, y, show_diagnostics=False)
     fig = ml.visualize_lr(Ridge().fit(X, y), X, y, show_diagnostics=True)
     assert fig.layout.height > plain.layout.height
     band_top = max(fig.layout.yaxis3.domain[1], fig.layout.yaxis4.domain[1], fig.layout.yaxis5.domain[1])
