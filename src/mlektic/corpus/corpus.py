@@ -184,6 +184,7 @@ class MathCorpusRegistry:
         self,
         module: Any,
         *,
+        training: bool | None = None,
         inputs: Sequence[TensorMeta] = (),
         outputs: Sequence[TensorMeta] = (),
         call_index: int = 1,
@@ -193,6 +194,10 @@ class MathCorpusRegistry:
         hyperparams = module_hyperparameters(module)
         if not hyperparams:
             hyperparams = serializable_configuration(module)
+        hyperparams = dict(hyperparams)
+        hyperparams["training"] = getattr(module, "training", False) if training is None else training
+        if module_type.startswith("BatchNorm"):
+            hyperparams["batch_stats"] = hyperparams["training"] or module.running_mean is None
         definition = self._modules.get(module_type)
         if definition is not None:
             return (
@@ -224,11 +229,14 @@ class MathCorpusRegistry:
     def _lookup_operation(self, target: str) -> MathBlockDefinition | None:
         if target in self._operations:
             return self._operations[target]
-        short = target.rsplit(".", 1)[-1]
+        parts = target.split(".")
+        if len(parts) >= 3 and parts[-3] == "aten" and parts[-1] in {"Tensor", "Scalar", "default", "int"}:
+            return self._operations.get(parts[-2])
+        short = parts[-1]
         if short in self._operations:
             return self._operations[short]
         for key, definition in self._operations.items():
-            if target.endswith(f".{key}") or target.endswith(key):
+            if target.endswith(f".{key}"):
                 return definition
         return None
 
@@ -363,21 +371,39 @@ class MathCorpusRegistry:
         )
 
 
-def _linear_symbolic(module: Any, _ctx: Dict[str, Any]) -> str:
-    if getattr(module, "bias", None) is not None:
-        return r"\mathbf{y} = \mathbf{x}W^{\mathsf{T}} + \mathbf{b}"
-    return r"\mathbf{y} = \mathbf{x}W^{\mathsf{T}}"
+def _has_bias(module, ctx):
+    if isinstance(module, str):
+        return ctx["hyperparameters"].get("has_bias", len(ctx["inputs"]) >= 3)
+    return getattr(module, "bias", None) is not None
 
 
-def _linear_backward(module: Any, _ctx: Dict[str, Any]) -> str:
-    has_bias = getattr(module, "bias", None) is not None
+def _linear_symbolic(module, ctx):
+    bias = r" + \mathbf{b}" if _has_bias(module, ctx) else ""
+    return r"\mathbf{y} = \mathbf{x}W^{\mathsf{T}}" + bias
+
+
+def _linear_backward(module, ctx):
     base = (
-        r"\nabla_{\mathbf{x}}\mathcal{L} = (\nabla_{\mathbf{y}}\mathcal{L}) W,\quad "
-        r"\nabla_W\mathcal{L} = (\nabla_{\mathbf{y}}\mathcal{L})^{\mathsf{T}}\mathbf{x}"
+        r"G_x=G_yW,\quad G_W=\operatorname{reshape}(G_y,-1,K)^{\mathsf{T}}"
+        r"\operatorname{reshape}(x,-1,D)"
     )
-    if has_bias:
-        return base + r",\quad \nabla_{\mathbf{b}}\mathcal{L} = \sum_b \nabla_{\mathbf{y}_b}\mathcal{L}"
+    if _has_bias(module, ctx):
+        base += r",\quad G_b=\sum_i\operatorname{reshape}(G_y,-1,K)_{i,:}"
     return base
+
+
+def _conv_symbolic(module, ctx):
+    bias = r" + b_c" if _has_bias(module, ctx) else ""
+    return r"\mathbf{y}_c = \sum_{j\in\mathcal G(c)} (\mathbf{x}_j \star W_{c,j})" + bias
+
+
+def _embedding_backward(module, ctx):
+    hp = ctx["hyperparameters"]
+    hp.update(padding_idx=module.padding_idx, scale_grad_by_freq=module.scale_grad_by_freq)
+    mask = rf"\mathbf{{1}}[k\ne {module.padding_idx}]" if module.padding_idx is not None else ""
+    scale = r"\frac{1}{\max(1,\#\{t:x_t=k\})}" if module.scale_grad_by_freq else ""
+    return (rf"G_{{E[k]}}={mask}{scale}\sum_{{t:x_t=k}}G_{{y_t}},\quad "
+            r"\text{scatter-add, no gradient for integer indices}")
 
 
 def _linear_glossary(module: Any, _ctx: Dict[str, Any]) -> Dict[str, str]:
@@ -415,30 +441,60 @@ def _conv_instantiated(dims: int) -> SpecFactory:
         has_bias = getattr(module, "bias", None) is not None
         bias_tex = r" + b_c" if has_bias else ""
         return (
-            rf"\mathbf{{y}}_c = \sum_{{j=1}}^{{{c_in}}} (\mathbf{{x}}_j \star W_{{c,j}}){bias_tex},"
+            rf"\mathbf{{y}}_c = \sum_{{j\in\mathcal G(c)}} (\mathbf{{x}}_j \star W_{{c,j}}){bias_tex},"
             rf"\quad \mathrm{{Conv{dims}d}}(C_{{\mathrm{{in}}}}={c_in},\,C_{{\mathrm{{out}}}}={c_out},\,"
-            rf"k={k},\,s={s},\,p={p})"
+            rf"k={k},\,s={s},\,p={p},\,d={module.dilation},\,g={module.groups})"
         )
 
     return _factory
 
 
-def _leaky_relu_instantiated(module: Any, _ctx: Dict[str, Any]) -> str:
-    slope = getattr(module, "negative_slope", 0.01)
-    return (
-        rf"y_i = \max(x_i, {slope}\,x_i) = "
-        rf"\begin{{cases}} x_i & x_i \ge 0 \\ {slope}\,x_i & x_i < 0 \end{{cases}}"
-    )
+def _leaky_relu_instantiated(module, ctx):
+    slope = getattr(module, "negative_slope", ctx["hyperparameters"].get("negative_slope", 0.01))
+    return rf"y_i=\begin{{cases}}x_i & x_i>0 \\ {slope}x_i & x_i\le 0\end{{cases}}"
 
 
-def _dropout_instantiated(module: Any, _ctx: Dict[str, Any]) -> str:
-    p = getattr(module, "p", 0.5)
-    keep = round(1.0 - float(p), 6)
-    return (
-        rf"\mathbf{{y}} = \frac{{\mathbf{{m}} \odot \mathbf{{x}}}}{{{keep}}},"
-        rf"\quad m_i \sim \operatorname{{Bernoulli}}({keep})\;\text{{(train)}},"
-        r"\quad \mathbf{y}=\mathbf{x}\;\text{(eval)}"
-    )
+def _gelu(module, ctx, *, backward=False):
+    hp = ctx["hyperparameters"]
+    hp["approximate"] = getattr(module, "approximate", hp.get("approximate", "none"))
+    if hp["approximate"] == "tanh":
+        aux = r",\quad u=\sqrt{2/\pi}(x+0.044715x^3)"
+        if backward:
+            return (r"G_x=G_y\odot[(1+\tanh u)+x(1-\tanh^2 u)"
+                    r"\sqrt{2/\pi}(1+3\cdot0.044715x^2)]/2" + aux)
+        return r"y=x(1+\tanh u)/2" + aux
+    return r"G_x=G_y\odot(\Phi(x)+x\phi(x))" if backward else r"y=x\Phi(x)"
+
+
+def _dropout(module, ctx, *, backward=False):
+    hp = ctx["hyperparameters"]
+    p = getattr(module, "p", hp.get("p", 0.5))
+    hp.update(p=p, active=hp.get("training", True) and p > 0)
+    lhs, rhs = ("G_x", "G_y") if backward else ("y", "x")
+    if not hp["active"]:
+        return f"{lhs}={rhs}"
+    if p == 1:
+        return f"{lhs}=0"
+    return rf"{lhs}=m\odot {rhs}/(1-p),\quad m\sim\mathrm{{Bernoulli}}(1-p),\quad p={p}"
+
+
+def _batch_norm(module, ctx, *, backward=False):
+    hp = ctx["hyperparameters"]
+    batch = hp.setdefault("batch_stats", hp.get("training", False))
+    suffix = "batch" if batch else "run"
+    stats = rf"s_c=\sqrt{{v_{{{suffix},c}}+\varepsilon}},\quad \hat x=(x-\mu_{{{suffix},c}})/s_c"
+    if not getattr(module, "affine", True):
+        stats += r",\quad \gamma=1,\ \beta=0"
+    if not backward:
+        return r"y=\gamma_c\hat x+\beta_c,\quad " + stats
+    signal = r"(G_y-\overline{G_y}-\hat x\,\overline{G_y\hat x})" if batch else "G_y"
+    return r"G_x=\frac{\gamma_c}{s_c}" + signal + r",\quad " + stats
+
+
+_LAYER_BACKWARD = (
+    r"q=\gamma\odot G_y,\quad s=\sqrt{\sigma^2+\varepsilon},\quad "
+    r"G_x=(q-\bar q-\hat x\,\overline{q\odot\hat x})/s"
+)
 
 
 def _norm_instantiated(kind: str) -> SpecFactory:
@@ -495,25 +551,97 @@ def _mha_instantiated(module: Any, _ctx: Dict[str, Any]) -> str:
     return (
         rf"\operatorname{{MHA}}(Q,K,V)=\operatorname{{Concat}}(\mathrm{{head}}_1,\ldots,"
         rf"\mathrm{{head}}_{{{heads}}})W^O,\quad \mathrm{{head}}_i = "
-        rf"\operatorname{{softmax}}\!\left(\frac{{Q W_i^Q (K W_i^K)^{{\mathsf{{T}}}}}}{{\sqrt{{{d_k}}}}}\right)"
+        rf"\operatorname{{softmax}}\!\left(\frac{{Q W_i^Q (K W_i^K)^{{\mathsf{{T}}}}}}{{\sqrt{{{d_k}}}}}+M_i\right)"
         r" V W_i^V"
     )
 
 
-def _reduction_tex(name: str) -> str:
-    if name == "sum":
-        return r"\mathcal{L} = \sum_{n=1}^{N} \ell_n"
-    if name == "none":
-        return r"\mathcal{L} = (\ell_1,\ldots,\ell_N)"
-    return r"\mathcal{L} = \frac{1}{N}\sum_{n=1}^{N}\ell_n"
-
-
-def _loss_instantiated(core_expr: str) -> SpecFactory:
-    def _factory(loss_fn: Any, _ctx: Dict[str, Any]) -> str:
-        red = getattr(loss_fn, "reduction", "mean")
-        return rf"{_reduction_tex(str(red))},\quad \ell_n = {core_expr}"
-
-    return _factory
+def _loss_formula(loss, ctx, *, backward=False):
+    """Apply the same unreduced terms and reduction to both sides of the VJP."""
+    name = type(loss).__name__
+    red = loss.reduction
+    hp = ctx["hyperparameters"]
+    weighted = getattr(loss, "weight", None) is not None
+    hp.update(reduction=red, weighted=weighted)
+    definitions = []
+    denominator = r"\operatorname{numel}(\ell)"
+    index = "i"
+    if name in {"CrossEntropyLoss", "NLLLoss"}:
+        ce = name == "CrossEntropyLoss"
+        inputs = ctx["inputs"]
+        soft = ce and len(inputs) >= 2 and inputs[0].shape == inputs[1].shape
+        unknown = ce and len(inputs) < 2
+        hp.update(target_kind="unknown" if unknown else "probability" if soft else "index",
+                  ignore_index=loss.ignore_index)
+        weight = "w_c" if weighted else "1"
+        if not soft:
+            definitions.append(rf"m_i=\mathbf{{1}}[y_i\ne {loss.ignore_index}]")
+            denominator = r"\sum_{i:m_i=1}w_{y_i}" if weighted else r"\sum_i m_i"
+        if unknown:
+            definitions.append(r"t_i=e_{y_i}\ \text{(indices)},\quad t_i=y_i,\ m_i=1\ \text{(probabilities)}")
+            denominator = (
+                rf"\begin{{cases}}{denominator}&\text{{indices}}"
+                r"\\\operatorname{numel}(\ell)&\text{probabilities}\end{cases}"
+            )
+        else:
+            definitions.append(r"t_i=y_i" if soft else r"t_i=e_{y_i}")
+        if not soft:
+            definitions.append(r"a_i=0\ \text{on ignored sites}")
+        smoothing = getattr(loss, "label_smoothing", 0)
+        hp["label_smoothing"] = smoothing
+        t = r"t_{ic}"
+        if smoothing:
+            definitions.append(rf"\epsilon={smoothing}")
+            t = r"[(1-\epsilon)t_{ic}+\epsilon/C]"
+        definitions.append(rf"a_{{ic}}={weight}\,{t}\ \text{{on valid sites}}")
+        if ce:
+            definitions.append(r"p_i=\operatorname{softmax}(z_i)")
+            term = r"-\sum_c a_{ic}\log p_{ic}"
+            derivative = r"p_{ic}\sum_k a_{ik}-a_{ic}"
+        else:
+            term, derivative = r"-\sum_c a_{ic}z_{ic}", r"-a_{ic}"
+        index = "ic"
+    elif name in {"BCELoss", "BCEWithLogitsLoss"}:
+        logits = name == "BCEWithLogitsLoss"
+        positive = getattr(loss, "pos_weight", None) is not None
+        hp["pos_weighted"] = positive
+        w = "w_i" if weighted else ""
+        q = "q_i" if positive else ""
+        definitions.append(r"p_i=\sigma(z_i)" if logits else "p_i=z_i")
+        if positive:
+            definitions.append(r"q=\mathrm{pos\_weight}")
+        if logits:
+            term = rf"-{w}[{q}y_i\log p_i+(1-y_i)\log(1-p_i)]"
+            derivative = rf"{w}[(1-y_i)p_i-{q}y_i(1-p_i)]"
+        else:
+            definitions.append(r"b(u)=\max(\log u,-100)")
+            term = rf"-{w}[y_i b(p_i)+(1-y_i)b(1-p_i)]"
+            derivative = w + r"\frac{p_i-y_i}{\max(p_i(1-p_i),10^{-12})}"
+    elif name == "KLDivLoss":
+        definitions.append(r"t_i=e^{y_i}" if loss.log_target else "t_i=y_i")
+        term, derivative = r"t_i(\log t_i-z_i)", "-t_i"
+        if red == "batchmean":
+            denominator = r"\operatorname{size}(z,0)"
+    else:
+        definitions.append("r_i=z_i-y_i")
+        if name == "MSELoss":
+            term, derivative = "r_i^2", "2r_i"
+        elif name == "SmoothL1Loss" and loss.beta:
+            definitions.append(rf"\beta={loss.beta}")
+            term = r"\begin{cases}r_i^2/(2\beta)&|r_i|<\beta\\|r_i|-\beta/2&\text{otherwise}\end{cases}"
+            derivative = r"\operatorname{clip}(r_i/\beta,-1,1)"
+        else:
+            term, derivative = "|r_i|", r"\operatorname{sign}(r_i)"
+    if red == "none":
+        result, factor = r"\mathcal L_i=\ell_i", "g_i"
+    elif red == "sum":
+        result, factor = r"\mathcal L=\sum_i\ell_i", "g"
+    else:
+        definitions.append("D=" + denominator)
+        result, factor = r"\mathcal L=\frac{\sum_i\ell_i}{D}", r"\frac{g}{D}"
+    equation = (rf"G_{{z_{{{index}}}}}={factor}\left({derivative}\right)" if backward
+                else result + rf",\quad \ell_i={term}")
+    return r",\quad ".join([equation, *definitions])
 
 
 def _sgd_instantiated(opt: Any, ctx: Dict[str, Any]) -> str:
@@ -580,13 +708,15 @@ def _register_core_modules(reg: MathCorpusRegistry) -> None:
             MathBlockDefinition(
                 role="learnable",
                 label=f"Conv{dims}d",
-                symbolic=r"\mathbf{y}_c = \sum_j (\mathbf{x}_j \star W_{c,j}) + b_c",
+                symbolic=_conv_symbolic,
                 instantiated=_conv_instantiated(dims),
                 backward=(
                     r"\nabla_{\mathbf{x}}\mathcal{L} = \nabla_{\mathbf{y}}\mathcal{L} \star^{\mathsf{T}} W,\quad "
                     r"\nabla_W\mathcal{L} = \mathbf{x} \star \nabla_{\mathbf{y}}\mathcal{L}"
                 ),
-                glossary={r"\star": "Valid cross-correlation operator", r"W_{c,j}": "Convolution kernel"},
+                glossary={r"\star": "Cross-correlation with configured stride, padding and dilation",
+                          r"\mathcal G(c)": "Input channels in the group of output c",
+                          r"W_{c,j}": "Group-local convolution kernel"},
             ),
         )
         reg.register_module(
@@ -594,7 +724,10 @@ def _register_core_modules(reg: MathCorpusRegistry) -> None:
             MathBlockDefinition(
                 role="learnable",
                 label=f"ConvTranspose{dims}d",
-                symbolic=r"\mathbf{y}_c = \sum_j (\mathbf{x}_j \star^{\mathsf{T}} W_{j,c}) + b_c",
+                symbolic=lambda m, ctx: (
+                    r"\mathbf{y}_c = \sum_{j\in\mathcal G(c)} (\mathbf{x}_j \star^{\mathsf{T}} W_{j,c})"
+                    + (" + b_c" if _has_bias(m, ctx) else "")
+                ),
                 backward=r"\nabla_{\mathbf{x}}\mathcal{L} = \nabla_{\mathbf{y}}\mathcal{L} \star W",
                 glossary={r"\star^{\mathsf{T}}": "Transposed convolution operator"},
             ),
@@ -606,13 +739,8 @@ def _register_core_modules(reg: MathCorpusRegistry) -> None:
             MathBlockDefinition(
                 role="normalization",
                 label=norm_name,
-                symbolic=r"y_c = \gamma_c \frac{x_c - \mu_c}{\sqrt{\sigma_c^2 + \varepsilon}} + \beta_c",
-                instantiated=_norm_instantiated(norm_name),
-                backward=(
-                    r"\nabla_{x_i}\mathcal{L} = \frac{\gamma_c}{\sqrt{\sigma_c^2+\varepsilon}}"
-                    r"\left(\nabla_{y_i}\mathcal{L} - \overline{\nabla_{y}\mathcal{L}} - "
-                    r"\hat{x}_i\,\overline{\nabla_{y}\mathcal{L}\cdot\hat{x}}\right)"
-                ),
+                symbolic=_batch_norm,
+                backward=lambda m, ctx: _batch_norm(m, ctx, backward=True),
                 glossary={r"\mu_c,\sigma_c^2": "Channel mean and variance", r"\gamma_c,\beta_c": "Affine scale/shift"},
             ),
         )
@@ -639,11 +767,7 @@ def _register_core_modules(reg: MathCorpusRegistry) -> None:
                 r"\frac{\mathbf{x} - \mu}{\sqrt{\sigma^2 + \varepsilon}} + \boldsymbol{\beta}"
             ),
             instantiated=_norm_instantiated("LayerNorm"),
-            backward=(
-                r"\nabla_{\mathbf{x}}\mathcal{L} = \frac{1}{\sigma}\left(\mathbf{g} - \bar{\mathbf{g}} - "
-                r"\hat{\mathbf{x}}\langle\mathbf{g},\hat{\mathbf{x}}\rangle/d\right),\quad "
-                r"\mathbf{g}=\boldsymbol{\gamma}\odot\nabla_{\mathbf{y}}\mathcal{L}"
-            ),
+            backward=_LAYER_BACKWARD,
             glossary={
                 r"\mu,\sigma^2": "Mean and variance over normalized dims",
                 r"\boldsymbol{\gamma},\boldsymbol{\beta}": "Learnable affine parameters",
@@ -697,9 +821,8 @@ def _register_activations_and_structure(reg: MathCorpusRegistry) -> None:
         MathBlockDefinition(
             role="activation",
             label="LeakyReLU",
-            symbolic=r"y_i = \max(x_i, \alpha x_i)",
-            instantiated=_leaky_relu_instantiated,
-            backward=r"\frac{\partial y_i}{\partial x_i} = \begin{cases} 1 & x_i \ge 0 \\ \alpha & x_i < 0 \end{cases}",
+            symbolic=_leaky_relu_instantiated,
+            backward=r"G_{x_i}=G_{y_i}\begin{cases}1&x_i>0\\\alpha&x_i\le 0\end{cases}",
             glossary={r"\alpha": "Negative slope hyperparameter"},
         ),
     )
@@ -732,8 +855,8 @@ def _register_activations_and_structure(reg: MathCorpusRegistry) -> None:
         MathBlockDefinition(
             role="activation",
             label="GELU",
-            symbolic=r"\mathbf{y} = \mathbf{x} \odot \Phi(\mathbf{x})",
-            backward=r"\frac{\partial y_i}{\partial x_i} = \Phi(x_i) + x_i\,\phi(x_i)",
+            symbolic=_gelu,
+            backward=lambda m, ctx: _gelu(m, ctx, backward=True),
             glossary={r"\Phi": "Standard normal CDF", r"\phi": "Standard normal PDF"},
         ),
     )
@@ -813,12 +936,8 @@ def _register_activations_and_structure(reg: MathCorpusRegistry) -> None:
             MathBlockDefinition(
                 role="regularization",
                 label=drop_name,
-                symbolic=(
-                    r"\mathbf{y} = \frac{\mathbf{m}\odot\mathbf{x}}{1-p},"
-                    r"\quad m_i\sim\operatorname{Bernoulli}(1-p)"
-                ),
-                instantiated=_dropout_instantiated,
-                backward=r"\nabla_{\mathbf{x}}\mathcal{L} = \frac{\mathbf{m}}{1-p}\odot\nabla_{\mathbf{y}}\mathcal{L}",
+                symbolic=_dropout,
+                backward=lambda m, ctx: _dropout(m, ctx, backward=True),
             ),
         )
     reg.register_module(
@@ -827,7 +946,7 @@ def _register_activations_and_structure(reg: MathCorpusRegistry) -> None:
             role="embedding",
             label="Embedding",
             symbolic=r"\mathbf{y}_t = E[x_t],\quad E\in\mathbb{R}^{V\times d}",
-            backward=r"\nabla_{E[k]}\mathcal{L} = \sum_{t:\,x_t=k}\nabla_{\mathbf{y}_t}\mathcal{L}",
+            backward=_embedding_backward,
             glossary={r"E": "Embedding lookup matrix", r"x_t": "Discrete token index"},
         ),
     )
@@ -958,11 +1077,11 @@ def _register_recurrent_and_attention(reg: MathCorpusRegistry) -> None:
             label="MultiheadAttention",
             symbolic=(
                 r"\operatorname{MHA}(Q,K,V)=\operatorname{Concat}(\mathrm{head}_1,\ldots,\mathrm{head}_h)W^O,\quad "
-                r"\mathrm{head}_i=\operatorname{softmax}\!\left(\frac{QW_i^Q(KW_i^K)^{\mathsf{T}}}{\sqrt{d_k}}\right)VW_i^V"
+                r"\mathrm{head}_i=\operatorname{softmax}\!\left(\frac{QW_i^Q(KW_i^K)^{\mathsf{T}}}{\sqrt{d_k}}+M_i\right)VW_i^V"
             ),
             instantiated=_mha_instantiated,
             backward=(
-                r"\text{Chain rule through } W^O,\text{ softmax attention weights } A_i,"
+                r"\text{Chain rule through } W^O,\text{ masked softmax attention weights } A_i,"
                 r"\text{ and projections } W_i^Q,W_i^K,W_i^V"
             ),
             glossary={r"Q,K,V": "Query, Key, Value tensors", r"d_k": "Per-head dimension"},
@@ -995,44 +1114,58 @@ def _register_recurrent_and_attention(reg: MathCorpusRegistry) -> None:
     )
 
 
+def _binary_vjp(left, right, a="x_1", b="x_2"):
+    return (rf"G_{{{a}}}=R_{{{a}}}({left}),\quad G_{{{b}}}=R_{{{b}}}({right}),\quad "
+            r"R_x(u)=\operatorname{sum\_to\_shape}(u,\operatorname{shape}(x))")
+
+
+def _attention(_, ctx, *, backward=False):
+    hp = ctx["hyperparameters"]
+    scale = hp.get("scale") if hp.get("scale") is not None else r"1/\sqrt{d_k}"
+    p = hp.get("dropout_p", 0)
+    base = (rf"P=\operatorname{{softmax}}_{{row}}(aQK^{{\mathsf T}}+M),\quad a={scale},\quad "
+            + (rf"D=m/(1-{p}),\ m\sim\mathrm{{Bernoulli}}(1-{p})" if 0 < p < 1 else f"D={int(p == 0)}")
+            + r",\quad A=D\odot P")
+    if not backward:
+        return base + r",\quad O=AV"
+    return (base + r",\quad G_V=A^{\mathsf T}G_O,\quad G_P=D\odot(G_OV^{\mathsf T}),\quad "
+            r"G_S=P\odot(G_P-\operatorname{rowsum}(P\odot G_P)),\quad "
+            r"G_Q=aG_SK,\quad G_K=aG_S^{\mathsf T}Q")
+
+
+def _merge_backward(target, ctx):
+    dim = ctx["hyperparameters"].setdefault("dim", 0)
+    if target.split(".")[-1] == "stack":
+        return rf"G_{{x_k}}=\operatorname{{unstack}}_{{{dim}}}(G_y)_k"
+    return (rf"G_{{x_k}}=\operatorname{{slice}}_{{{dim}}}(G_y,s_k,s_k+n_k),\quad "
+            rf"s_k=\sum_{{j<k}}n_j,\quad n_j=\operatorname{{size}}(x_j,{dim})")
+
+
 def _register_operations(reg: MathCorpusRegistry) -> None:
     ops = {
         "add": MathBlockDefinition(
             "merge",
             "Add",
             r"\mathbf{y} = \mathbf{x}_1 + \mathbf{x}_2",
-            backward=(
-                r"\nabla_{\mathbf{x}_1}\mathcal{L} = \nabla_{\mathbf{y}}\mathcal{L},\quad "
-                r"\nabla_{\mathbf{x}_2}\mathcal{L} = \nabla_{\mathbf{y}}\mathcal{L}"
-            ),
+            backward=_binary_vjp(r"G_y", r"G_y"),
         ),
         "sub": MathBlockDefinition(
             "merge",
             "Subtract",
             r"\mathbf{y} = \mathbf{x}_1 - \mathbf{x}_2",
-            backward=(
-                r"\nabla_{\mathbf{x}_1}\mathcal{L} = \nabla_{\mathbf{y}}\mathcal{L},\quad "
-                r"\nabla_{\mathbf{x}_2}\mathcal{L} = -\nabla_{\mathbf{y}}\mathcal{L}"
-            ),
+            backward=_binary_vjp(r"G_y", r"-G_y"),
         ),
         "mul": MathBlockDefinition(
             "operation",
             "Multiply",
             r"\mathbf{y} = \mathbf{x}_1 \odot \mathbf{x}_2",
-            backward=(
-                r"\nabla_{\mathbf{x}_1}\mathcal{L} = \mathbf{x}_2 \odot \nabla_{\mathbf{y}}\mathcal{L},\quad "
-                r"\nabla_{\mathbf{x}_2}\mathcal{L} = \mathbf{x}_1 \odot \nabla_{\mathbf{y}}\mathcal{L}"
-            ),
+            backward=_binary_vjp(r"G_y\odot x_2", r"G_y\odot x_1"),
         ),
         "truediv": MathBlockDefinition(
             "operation",
             "Divide",
             r"\mathbf{y} = \mathbf{x}_1 \oslash \mathbf{x}_2",
-            backward=(
-                r"\nabla_{\mathbf{x}_1}\mathcal{L} = \frac{\nabla_{\mathbf{y}}\mathcal{L}}{\mathbf{x}_2},\quad "
-                r"\nabla_{\mathbf{x}_2}\mathcal{L} = "
-                r"-\frac{\mathbf{x}_1 \odot \nabla_{\mathbf{y}}\mathcal{L}}{\mathbf{x}_2^2}"
-            ),
+            backward=_binary_vjp(r"G_y/x_2", r"-G_y\odot x_1/x_2^2"),
         ),
         "pow": MathBlockDefinition(
             "operation",
@@ -1050,27 +1183,30 @@ def _register_operations(reg: MathCorpusRegistry) -> None:
             "operation",
             "MatMul",
             r"Y = A B",
-            backward=(
-                r"\nabla_A\mathcal{L} = (\nabla_Y\mathcal{L}) B^{\mathsf{T}},\quad "
-                r"\nabla_B\mathcal{L} = A^{\mathsf{T}}(\nabla_Y\mathcal{L})"
+            backward=_binary_vjp(r"G_Y B^{\mathsf T}", r"A^{\mathsf T}G_Y", "A", "B"),
+            notes=(
+                "Promote vector operands and the output gradient to matrix form before reducing, "
+                "then undo promotion.",
             ),
         ),
         "bmm": MathBlockDefinition(
             "operation",
             "BatchMatMul",
             r"Y_b = A_b B_b",
-            backward=(
-                r"\nabla_{A_b}\mathcal{L} = (\nabla_{Y_b}\mathcal{L}) B_b^{\mathsf{T}},\quad "
-                r"\nabla_{B_b}\mathcal{L} = A_b^{\mathsf{T}}(\nabla_{Y_b}\mathcal{L})"
+            backward=_binary_vjp(r"G_Y B^{\mathsf T}", r"A^{\mathsf T}G_Y", "A", "B"),
+            notes=(
+                "Promote vector operands and the output gradient to matrix form before reducing, "
+                "then undo promotion.",
             ),
         ),
         "mm": MathBlockDefinition(
             "operation",
             "MatMul",
             r"Y = A B",
-            backward=(
-                r"\nabla_A\mathcal{L} = (\nabla_Y\mathcal{L}) B^{\mathsf{T}},\quad "
-                r"\nabla_B\mathcal{L} = A^{\mathsf{T}}(\nabla_Y\mathcal{L})"
+            backward=_binary_vjp(r"G_Y B^{\mathsf T}", r"A^{\mathsf T}G_Y", "A", "B"),
+            notes=(
+                "Promote vector operands and the output gradient to matrix form before reducing, "
+                "then undo promotion.",
             ),
         ),
         "mv": MathBlockDefinition(
@@ -1091,26 +1227,23 @@ def _register_operations(reg: MathCorpusRegistry) -> None:
         "linear": MathBlockDefinition(
             "learnable",
             "Linear (F)",
-            r"\mathbf{y} = \mathbf{x}W^{\mathsf{T}} + \mathbf{b}",
-            backward=(
-                r"\nabla_{\mathbf{x}}\mathcal{L} = (\nabla_{\mathbf{y}}\mathcal{L})W,\quad "
-                r"\nabla_W\mathcal{L} = (\nabla_{\mathbf{y}}\mathcal{L})^{\mathsf{T}}\mathbf{x}"
-            ),
+            _linear_symbolic,
+            backward=_linear_backward,
         ),
         "conv1d": MathBlockDefinition(
             "learnable",
             "Conv1d (F)",
-            r"\mathbf{y}_c = \sum_j (\mathbf{x}_j \star W_{c,j}) + b_c",
+            _conv_symbolic,
         ),
         "conv2d": MathBlockDefinition(
             "learnable",
             "Conv2d (F)",
-            r"\mathbf{y}_c = \sum_j (\mathbf{x}_j \star W_{c,j}) + b_c",
+            _conv_symbolic,
         ),
         "conv3d": MathBlockDefinition(
             "learnable",
             "Conv3d (F)",
-            r"\mathbf{y}_c = \sum_j (\mathbf{x}_j \star W_{c,j}) + b_c",
+            _conv_symbolic,
         ),
         "relu": MathBlockDefinition(
             "activation",
@@ -1121,12 +1254,8 @@ def _register_operations(reg: MathCorpusRegistry) -> None:
                 r"\mathbf{1}_{\{\mathbf{x}>0\}} \odot \nabla_{\mathbf{y}}\mathcal{L}"
             ),
         ),
-        "gelu": MathBlockDefinition(
-            "activation",
-            "GELU",
-            r"\mathbf{y} = \mathbf{x}\odot\Phi(\mathbf{x})",
-            backward=r"\frac{\partial y_i}{\partial x_i} = \Phi(x_i) + x_i\phi(x_i)",
-        ),
+        "gelu": reg._modules["GELU"],
+        "leaky_relu": reg._modules["LeakyReLU"],
         "silu": MathBlockDefinition(
             "activation",
             "SiLU",
@@ -1172,41 +1301,34 @@ def _register_operations(reg: MathCorpusRegistry) -> None:
             "LayerNorm (F)",
             r"\mathbf{y} = \boldsymbol{\gamma}\odot"
             r"\frac{\mathbf{x}-\mu}{\sqrt{\sigma^2+\varepsilon}}+\boldsymbol{\beta}",
+            backward=_LAYER_BACKWARD,
         ),
         "batch_norm": MathBlockDefinition(
-            "normalization",
-            "BatchNorm (F)",
-            r"y_c = \gamma_c\frac{x_c-\mu_c}{\sqrt{\sigma_c^2+\varepsilon}}+\beta_c",
+            "normalization", "BatchNorm (F)", _batch_norm,
+            backward=lambda m, ctx: _batch_norm(m, ctx, backward=True),
         ),
         "dropout": MathBlockDefinition(
-            "regularization",
-            "Dropout (F)",
-            r"\mathbf{y} = \frac{\mathbf{m}\odot\mathbf{x}}{1-p}",
+            "regularization", "Dropout (F)", _dropout,
+            backward=lambda m, ctx: _dropout(m, ctx, backward=True),
         ),
         "scaled_dot_product_attention": MathBlockDefinition(
             "attention",
-            "Scaled Dot-Product Attention",
-            (
-                r"\operatorname{Attn}(Q,K,V) = "
-                r"\operatorname{softmax}\!\left(\frac{QK^{\mathsf{T}}}{\sqrt{d_k}} + M\right)V"
-            ),
-            backward=(
-                r"\nabla_V\mathcal{L} = P^{\mathsf{T}}\nabla_O\mathcal{L},\;"
-                r"\nabla_P\mathcal{L}=(\nabla_O\mathcal{L})V^{\mathsf{T}},\;"
-                r"\text{where } P=\operatorname{softmax}(QK^{\mathsf{T}}/\sqrt{d_k})"
-            ),
+            "Scaled Dot-Product Attention", _attention,
+            backward=lambda m, ctx: _attention(m, ctx, backward=True),
+            glossary={"M": "Additive mask (zero if absent, negative infinity for blocked or causal positions)",
+                      "D": "Same dropout multiplier in forward and backward"},
         ),
         "cat": MathBlockDefinition(
             "merge",
             "Concatenate",
             r"\mathbf{y} = [\mathbf{x}_1 \parallel \cdots \parallel \mathbf{x}_m]",
-            backward=r"\nabla_{\mathbf{x}_k}\mathcal{L} = \operatorname{slice}_k(\nabla_{\mathbf{y}}\mathcal{L})",
+            backward=_merge_backward,
         ),
         "stack": MathBlockDefinition(
             "merge",
             "Stack",
             r"\mathbf{y} = \operatorname{stack}(\mathbf{x}_1,\ldots,\mathbf{x}_m)",
-            backward=r"\nabla_{\mathbf{x}_k}\mathcal{L} = \operatorname{unstack}_k(\nabla_{\mathbf{y}}\mathcal{L})",
+            backward=_merge_backward,
         ),
         "split": MathBlockDefinition(
             "reshape",
@@ -1392,76 +1514,23 @@ def _register_operations(reg: MathCorpusRegistry) -> None:
             backward=r"\text{Scatter-add } \nabla_{\mathbf{y}}\mathcal{L} \text{ back to selected indices}",
         ),
     }
+    ops["div"] = ops["truediv"]
+    ops["concat"] = ops["concatenate"] = ops["cat"]
     for target, definition in ops.items():
         reg.register_operation(target, definition)
 
 
 def _register_losses_optimizers_schedulers(reg: MathCorpusRegistry) -> None:
-    losses = {
-        "MSELoss": MathBlockDefinition(
-            "loss",
-            "MSELoss",
-            r"\mathcal{L} = \frac{1}{N}\sum_{n=1}^{N}\|\hat{\mathbf{y}}_n - \mathbf{y}_n\|_2^2",
-            instantiated=_loss_instantiated(r"\|\hat{\mathbf{y}}_n - \mathbf{y}_n\|_2^2"),
-            backward=r"\nabla_{\hat{\mathbf{y}}_n}\mathcal{L} = \frac{2}{N}(\hat{\mathbf{y}}_n - \mathbf{y}_n)",
-        ),
-        "L1Loss": MathBlockDefinition(
-            "loss",
-            "L1Loss",
-            r"\mathcal{L} = \frac{1}{N}\sum_{n=1}^{N}|\hat{y}_n - y_n|",
-            instantiated=_loss_instantiated(r"|\hat{y}_n - y_n|"),
-            backward=r"\nabla_{\hat{y}_n}\mathcal{L} = \frac{1}{N}\operatorname{sign}(\hat{y}_n - y_n)",
-        ),
-        "SmoothL1Loss": MathBlockDefinition(
-            "loss",
-            "SmoothL1Loss",
-            (
-                r"\ell_n = \begin{cases} \frac{0.5(\hat{y}_n - y_n)^2}{\beta} & |\hat{y}_n - y_n| < \beta \\ "
-                r"|\hat{y}_n - y_n| - 0.5\beta & \text{otherwise} \end{cases}"
-            ),
-            backward=r"\text{Piecewise linear/constant gradient bounded by } \pm 1",
-        ),
-        "CrossEntropyLoss": MathBlockDefinition(
-            "loss",
-            "CrossEntropyLoss",
-            r"\mathcal{L} = -\frac{1}{N}\sum_{n=1}^{N}\log\frac{e^{z_{n,y_n}}}{\sum_{c=1}^{C} e^{z_{n,c}}}",
-            instantiated=_loss_instantiated(r"-\log\operatorname{softmax}(\mathbf{z}_n)_{y_n}"),
-            backward=(
-                r"\nabla_{\mathbf{z}_n}\mathcal{L} = "
-                r"\frac{1}{N}\left(\operatorname{softmax}(\mathbf{z}_n) - \mathbf{e}_{y_n}\right)"
-            ),
-            glossary={r"\mathbf{z}_n": "Unnormalized logits", r"\mathbf{e}_{y_n}": "One-hot target vector"},
-        ),
-        "NLLLoss": MathBlockDefinition(
-            "loss",
-            "NLLLoss",
-            r"\mathcal{L} = -\frac{1}{N}\sum_{n=1}^{N} \log p_{n,y_n}",
-            instantiated=_loss_instantiated(r"-\log p_{n, y_n}"),
-            backward=r"\nabla_{\log p_n}\mathcal{L} = -\frac{1}{N}\mathbf{e}_{y_n}",
-        ),
-        "BCELoss": MathBlockDefinition(
-            "loss",
-            "BCELoss",
-            r"\mathcal{L} = -\frac{1}{N}\sum_{n=1}^{N}\left[y_n\log\hat{y}_n + (1-y_n)\log(1-\hat{y}_n)\right]",
-            instantiated=_loss_instantiated(r"-[y_n\log\hat{y}_n + (1-y_n)\log(1-\hat{y}_n)]"),
-            backward=r"\nabla_{\hat{y}_n}\mathcal{L} = \frac{1}{N}\frac{\hat{y}_n - y_n}{\hat{y}_n(1-\hat{y}_n)}",
-        ),
-        "BCEWithLogitsLoss": MathBlockDefinition(
-            "loss",
-            "BCEWithLogitsLoss",
-            r"\mathcal{L} = -\frac{1}{N}\sum_{n=1}^{N}\left[y_n\log\sigma(z_n) + (1-y_n)\log(1-\sigma(z_n))\right]",
-            instantiated=_loss_instantiated(r"-[y_n\log\sigma(z_n) + (1-y_n)\log(1-\sigma(z_n))]"),
-            backward=r"\nabla_{z_n}\mathcal{L} = \frac{1}{N}(\sigma(z_n) - y_n)",
-        ),
-        "KLDivLoss": MathBlockDefinition(
-            "loss",
-            "KLDivLoss",
-            r"\mathcal{L} = \sum_n y_n(\log y_n - \hat{z}_n)",
-            backward=r"\nabla_{\hat{z}_n}\mathcal{L} = -y_n",
-        ),
-    }
-    for name, definition in losses.items():
-        reg.register_loss(name, definition)
+    for name in ("MSELoss", "L1Loss", "SmoothL1Loss", "CrossEntropyLoss", "NLLLoss",
+                 "BCELoss", "BCEWithLogitsLoss", "KLDivLoss"):
+        reg.register_loss(name, MathBlockDefinition(
+            "loss", name, _loss_formula,
+            backward=lambda loss, ctx: _loss_formula(loss, ctx, backward=True),
+            glossary={"z": "Prediction (log probabilities for NLL and KL)",
+                      "g": "Incoming gradient, 1 for a scalar objective",
+                      "i": "Element or classification site, including spatial axes",
+                      "w": "Class or element weight when supplied"},
+        ))
 
     reg.register_optimizer(
         "SGD",

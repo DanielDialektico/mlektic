@@ -216,11 +216,11 @@ def _tensor_metas(value: Any) -> Tuple[TensorMeta, ...]:
     )
 
 
-def _parameter_metas(module: Any) -> Tuple[ParameterMeta, ...]:
+def _parameter_metas(module: Any, *, recurse: bool = False) -> Tuple[ParameterMeta, ...]:
     if not hasattr(module, "named_parameters"):
         return ()
     specs: List[ParameterMeta] = []
-    for name, param in module.named_parameters(recurse=False):
+    for name, param in module.named_parameters(recurse=recurse):
         specs.append(
             ParameterMeta(
                 name=name,
@@ -231,7 +231,7 @@ def _parameter_metas(module: Any) -> Tuple[ParameterMeta, ...]:
                 numel=int(param.numel()),
             )
         )
-    for name, buf in module.named_buffers(recurse=False):
+    for name, buf in module.named_buffers(recurse=recurse):
         specs.append(
             ParameterMeta(
                 name=name,
@@ -243,6 +243,61 @@ def _parameter_metas(module: Any) -> Tuple[ParameterMeta, ...]:
             )
         )
     return tuple(specs)
+
+
+def _parameter_aliases(model: Any) -> Dict[str, str]:
+    canonical = {id(p): name for name, p in model.named_parameters()}
+    return {name: canonical[id(p)] for name, p in model.named_parameters(remove_duplicate=False)}
+
+
+def _operation_options(target, args, kwargs):
+    """Retain scalar arguments needed by functional formulas on both backends."""
+    names = {
+        "scaled_dot_product_attention": ("query", "key", "value", "attn_mask", "dropout_p", "is_causal"),
+        "dropout": ("input", "p", "training"),
+        "batch_norm": ("input", "running_mean", "running_var", "weight", "bias", "training"),
+        "gelu": ("input", "approximate"),
+        "leaky_relu": ("input", "negative_slope"),
+        "cat": ("tensors", "dim"),
+        "stack": ("tensors", "dim"),
+        "softmax": ("input", "dim"),
+        "log_softmax": ("input", "dim"),
+    }
+    op = target.split(".")[-1]
+    if op in {"concat", "concatenate"}:
+        op = "cat"
+    opts = dict(zip(names.get(op, ()), args))
+    if op in {"linear", "conv1d", "conv2d", "conv3d"}:
+        bias = kwargs.get("bias", args[2] if len(args) > 2 else None)
+        opts["has_bias"] = bias is not None
+    opts.update(kwargs)
+    return {k: v for k, v in opts.items() if isinstance(v, (int, float, bool, str))}
+
+
+def _ordered_kwargs(target, kwargs):
+    """Semantic operand order does not depend on the caller's keyword order."""
+    op = target.rsplit(".", 1)[-1]
+    if op in {"add", "sub", "mul", "div", "truediv", "pow", "matmul"}:
+        names = ("input", "other", "exponent")
+    elif op == "scaled_dot_product_attention":
+        names = ("query", "key", "value", "attn_mask")
+    else:
+        return kwargs
+    return {**{k: kwargs[k] for k in names if k in kwargs}, **kwargs}
+
+
+def _literal_ports(target, args, kwargs):
+    """Scalar operands occupy slots between tensor edges, unlike op options."""
+    if target.split(".")[-1] not in {"add", "sub", "mul", "div", "truediv", "pow", "__rsub__", "__rtruediv__"}:
+        return {}
+    values = [*args, *(kwargs[k] for k in ("input", "other") if k in kwargs)]
+    return {str(i): v for i, v in enumerate(values[:2]) if isinstance(v, (int, float))}
+
+
+def _operation_key(target: str) -> str:
+    """Unify FX operator names and equivalent live TorchFunctionMode calls."""
+    name = target.rsplit(".", 1)[-1]
+    return {"truediv": "div", "__truediv__": "div", "concat": "cat", "concatenate": "cat"}.get(name, name)
 
 
 def _target_name(target: Any) -> str:
@@ -452,19 +507,25 @@ def _attach_training_blocks(
     pred_metas = anchor_block.outputs if anchor_block and anchor_block.outputs else _tensor_metas(subject_outputs)
 
     if loss_fn is not None:
-        target_metas = _tensor_metas(targets) if targets is not None else ()
-        loss_inputs = (*pred_metas, *target_metas)
-        loss_outputs: Tuple[TensorMeta, ...] = (TensorMeta(shape=(1,), dtype="float32"),)
+        loss_outputs: Tuple[TensorMeta, ...] = ()
         if targets is not None and subject_outputs is not None:
             torch = _require_torch()
             try:
                 with torch.no_grad():
-                    pred_val = subject_outputs[0] if isinstance(subject_outputs, (tuple, list)) else subject_outputs
-                    loss_val = loss_fn(pred_val, targets)
+                    pred = subject_outputs[0] if isinstance(subject_outputs, (tuple, list)) else subject_outputs
+                    if isinstance(pred, torch.Tensor):
+                        if isinstance(targets, torch.Tensor):
+                            targets = targets.to(pred.device)
+                        elif isinstance(targets, (np.ndarray, list, int, float)):
+                            targets = torch.as_tensor(targets, device=pred.device)
+                    loss_val = loss_fn(pred, targets)
                     if isinstance(loss_val, torch.Tensor):
                         loss_outputs = (_tensor_meta(loss_val),)
             except Exception:
+                # A custom objective may require additional training-only inputs.
                 pass
+        target_metas = _tensor_metas(targets) if targets is not None else ()
+        loss_inputs = (*pred_metas[:1], *target_metas)
         role, label, spec = CORPUS_REGISTRY.describe_loss(loss_fn, inputs=loss_inputs, outputs=loss_outputs)
         loss_id = "training_loss"
         blocks.append(
@@ -599,7 +660,7 @@ def _capture_hierarchical_fx(
                 node.meta["mlektic_scope_stack"] = tuple(dict(s) for s in _STATE.active_scopes)
             return node
 
-    was_training = model.training
+    modes = {m: m.training for m in model.modules()}
     try:
         model.eval()
         tracer = _DepthAwareTracer()
@@ -621,7 +682,8 @@ def _capture_hierarchical_fx(
         with torch.no_grad():
             sample_output = model(*args, **kwargs)
     finally:
-        model.train(was_training)
+        for module, training in modes.items():
+            module.training = training
 
     root_id = "root"
     blocks_by_id: Dict[str, MathBlock] = {
@@ -638,14 +700,15 @@ def _capture_hierarchical_fx(
             op="root",
             target=model.__class__.__name__,
             module_type=model.__class__.__name__,
-            parameters=_parameter_metas(model),
+            parameters=_parameter_metas(model, recurse=True),
+            metadata={"parameter_aliases": _parameter_aliases(model)},
         )
     }
     children_map: Dict[str, List[str]] = defaultdict(list)
     edges: List[MathEdge] = []
     input_ids: List[str] = []
     output_ids: List[str] = []
-    call_counts: Dict[str, int] = defaultdict(int)
+    call_counts: Dict[Any, int] = defaultdict(int)
     container_by_path: Dict[str, str] = {}
     scope_by_key: Dict[Tuple[str, ...], str] = {}
     fx_to_block_id: Dict[str, str] = {}
@@ -721,7 +784,8 @@ def _capture_hierarchical_fx(
     for fx_node in traced.graph.nodes:
         target = _target_name(fx_node.target)
         out_specs = _meta_specs(fx_node.meta.get("tensor_meta"))
-        dependencies = [*_fx_dependencies(fx_node.args), *_fx_dependencies(fx_node.kwargs)]
+        ordered_kwargs = _ordered_kwargs(target, fx_node.kwargs)
+        dependencies = [*_fx_dependencies(fx_node.args), *_fx_dependencies(ordered_kwargs)]
         in_specs = tuple(
             spec
             for dep in dependencies
@@ -820,7 +884,7 @@ def _capture_hierarchical_fx(
         if scope_stack:
             parent_id, depth = ensure_scope(scope_stack, parent_id, depth)
 
-        call_key = str(fx_node.target)
+        call_key = (fx_node.op, target) if fx_node.op in {"get_attr", "call_module"} else _operation_key(target)
         call_counts[call_key] += 1
         call_index = call_counts[call_key]
 
@@ -829,6 +893,7 @@ def _capture_hierarchical_fx(
             submod = traced.get_submodule(module_path)
             role, label, math_spec = CORPUS_REGISTRY.describe_module(
                 submod,
+                training=False,
                 inputs=in_specs,
                 outputs=out_specs,
                 call_index=call_index,
@@ -851,7 +916,7 @@ def _capture_hierarchical_fx(
                 module_type=submod.__class__.__name__,
                 inputs=in_specs,
                 outputs=out_specs,
-                parameters=_parameter_metas(submod),
+                parameters=_parameter_metas(submod, recurse=True),
                 math=math_spec,
             )
             children_map[parent_id].append(bid)
@@ -884,6 +949,7 @@ def _capture_hierarchical_fx(
         else:
             role, label, math_spec = CORPUS_REGISTRY.describe_operation(
                 target,
+                hyperparameters=_operation_options(target, fx_node.args, fx_node.kwargs),
                 inputs=in_specs,
                 outputs=out_specs,
                 call_index=call_index,
@@ -904,6 +970,7 @@ def _capture_hierarchical_fx(
                 depth=depth,
                 call_index=call_index,
                 op=fx_node.op,
+                metadata={"literal_ports": _literal_ports(target, fx_node.args, fx_node.kwargs)},
                 target=target,
                 inputs=in_specs,
                 outputs=out_specs,
@@ -973,7 +1040,8 @@ class _DispatchSession:
                 op="root",
                 target=subject_name,
                 module_type=subject.__class__.__name__ if is_module else None,
-                parameters=_parameter_metas(subject) if is_module else (),
+                parameters=_parameter_metas(subject, recurse=True) if is_module else (),
+                metadata={"parameter_aliases": _parameter_aliases(subject)} if is_module else {},
             )
         }
         self.children_map: Dict[str, List[str]] = defaultdict(list)
@@ -985,7 +1053,7 @@ class _DispatchSession:
         self.in_internal: bool = False
         self.producer_by_id: Dict[int, Tuple[str, int]] = {}
         self.keepalive: List[Any] = []
-        self.call_counts: Dict[str, int] = defaultdict(int)
+        self.call_counts: Dict[Any, int] = defaultdict(int)
         self._node_seq = 0
 
     def next_id(self, prefix: str) -> str:
@@ -1107,6 +1175,7 @@ class _DispatchSession:
         if not out_tensors:
             return
 
+        kwargs = _ordered_kwargs(_target_name(func), kwargs)
         in_items = [*_walk_values(args, "args"), *_walk_values(kwargs, "kwargs")]
         in_tensors = [
             item
@@ -1119,14 +1188,16 @@ class _DispatchSession:
         parent_id = self.scope_stack[-1]
         depth = len(self.scope_stack)
         target = _target_name(func)
-        self.call_counts[target] += 1
-        call_index = self.call_counts[target]
+        op_key = ("op", _operation_key(target))
+        self.call_counts[op_key] += 1
+        call_index = self.call_counts[op_key]
         bid = self.next_id("op")
 
         in_metas = self._connect_inputs(bid, in_items)
         out_metas = tuple(m for t in out_tensors if (m := _tensor_meta(t)) is not None)
         role, label, math_spec = CORPUS_REGISTRY.describe_operation(
             target,
+            hyperparameters=_operation_options(target, args, kwargs),
             inputs=in_metas,
             outputs=out_metas,
             call_index=call_index,
@@ -1145,6 +1216,7 @@ class _DispatchSession:
             depth=depth,
             call_index=call_index,
             op="call_function",
+            metadata={"literal_ports": _literal_ports(target, args, kwargs)},
             target=target,
             inputs=in_metas,
             outputs=out_metas,
@@ -1289,7 +1361,7 @@ def _capture_dispatch(
                             target=q_name,
                             module_type=mod.__class__.__name__,
                             inputs=in_metas,
-                            parameters=_parameter_metas(mod),
+                            parameters=_parameter_metas(mod, recurse=treat_as_leaf),
                         )
                         session.children_map[parent_id].append(bid)
                         session.scope_stack.append(bid)
@@ -1361,7 +1433,7 @@ def _capture_dispatch(
             hooks.append(module.register_forward_hook(post_h, with_kwargs=True))
 
     _STATE.sessions.append(session)
-    was_training = subject.training if is_module else False
+    modes = {m: m.training for m in subject.modules()} if is_module else {}
     try:
         if is_module:
             subject.eval()
@@ -1373,7 +1445,8 @@ def _capture_dispatch(
         for h in hooks:
             h.remove()
         if is_module:
-            subject.train(was_training)
+            for module, training in modes.items():
+                module.training = training
 
     session.finalize_output(output)
     notes = ["Captured live execution via TorchFunctionMode and hierarchical module hooks."]

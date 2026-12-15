@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
-from typing import Any, Dict, List, Sequence, Tuple
+from typing import Any, Dict, List, Sequence
 
 from .corpus import CORPUS_REGISTRY, build_domain_map
 from .ir import GlobalMathSummary, MathBlock, MathGraph, MathSpec
@@ -119,7 +119,7 @@ def compose_block_math(block: MathBlock, graph: MathGraph) -> MathSpec:
             math_status="generic",
         )
 
-    # Check if sequential pipeline (single chain) of <= 5 steps
+    # Project nested operations onto their direct child blocks.
     child_ids = {c.id for c in children}
     block_map = graph.block_map()
 
@@ -134,40 +134,71 @@ def compose_block_math(block: MathBlock, graph: MathGraph) -> MathSpec:
             curr = b.parent_id if b is not None else None
         return None
 
-    incoming: Dict[str, List[str]] = defaultdict(list)
+    # Deduplicate only for sorting. Each argument occurrence contributes a VJP.
+    incoming = defaultdict(list)
+    external = {}
+    if block.id == graph.root_id:
+        external = {(bid, 0): rf"\mathbf{{x}}_{{{i}}}" for i, bid in enumerate(graph.input_ids, 1)}
+    exits = []
     for edge in graph.edges:
         if edge.kind != "data":
             continue
-        s = _direct_child(edge.source)
-        t = _direct_child(edge.target)
-        if s and t and s != t and s not in incoming[t]:
-            incoming[t].append(s)
+        src, dst = _direct_child(edge.source), _direct_child(edge.target)
+        if src and not dst:
+            exits.append((edge.target_port, src, edge.source_port))
+        if not dst or src == dst:
+            continue
+        if src is None:
+            key = (edge.source, edge.source_port)
+            src = external.setdefault(key, rf"\mathbf{{x}}_{{{len(external)+1}}}")
+        incoming[dst].append((edge.target_port, src, edge.source_port))
 
-    is_chain = len(children) <= 5 and all(
-        (idx == 0 and len(incoming[c.id]) == 0)
-        or (idx > 0 and incoming[c.id] == [children[idx - 1].id])
-        for idx, c in enumerate(children)
+    args = {}
+    for child in children:
+        operands = []
+        for _, src, port in sorted(incoming[child.id], key=lambda item: item[0]):
+            if len(external) == 1 and src in external.values():
+                src = r"\mathbf{x}"
+            operands.append((src, port))
+        for slot, value in child.metadata.get("literal_ports", {}).items():
+            operands.insert(int(slot), (str(value), 0))
+        args[child.id] = operands
+
+    is_chain = (
+        len(external) <= 1 and len(exits) <= 1
+        and (not exits or exits[0][1:] == (children[-1].id, 0))
+        and children[0].op != "get_attr"
+        and args[children[0].id] in ([], [(r"\mathbf{x}", 0)])
+        and all(args[c.id] == [(children[i-1].id, 0)] for i, c in enumerate(children) if i)
     )
-
-    if is_chain:
+    if is_chain and len(children) <= 5:
         expr = r"\mathbf{x}"
         for idx, child in enumerate(children, start=1):
             sym = _short_symbol(child, idx)
             expr = rf"{sym}\!\left({expr}\right)"
         symbolic = rf"\mathbf{{y}} = {expr}"
     else:
-        lines: List[str] = []
-        var_by_id: Dict[str, str] = {}
-        for idx, child in enumerate(children, start=1):
-            var_name = r"\mathbf{y}" if idx == len(children) else rf"\mathbf{{h}}_{{{idx}}}"
-            var_by_id[child.id] = var_name
-            preds = [var_by_id[p] for p in incoming.get(child.id, []) if p in var_by_id]
-            arg_str = ", ".join(preds) if preds else r"\mathbf{x}"
-            if child.role == "merge" and child.label == "Add" and len(preds) == 2:
-                lines.append(rf"{var_name} &= {preds[0]} + {preds[1]}")
+        lines = []
+        names = {c.id: rf"\mathbf{{h}}_{{{i}}}" for i, c in enumerate(children, 1)}
+
+        def operand(src, port):
+            name = names.get(src, src)
+            if src in names and (port or len(block_map[src].outputs) > 1):
+                return rf"({name})_{{{port}}}"
+            return name
+
+        for idx, child in enumerate(children, 1):
+            preds = [operand(*pair) for pair in args[child.id]]
+            if child.op == "get_attr":
+                expr = rf"\text{{{_escape_tex_text(child.target)}}}"
+            elif child.label in {"Add", "Subtract"} and len(preds) == 2:
+                expr = (" + " if child.label == "Add" else " - ").join(preds)
             else:
-                sym = _short_symbol(child, idx)
-                lines.append(rf"{var_name} &= {sym}\!\left({arg_str}\right)")
+                arg_str = ", ".join(preds) if preds else r"\mathbf{x}"
+                expr = rf"{_short_symbol(child, idx)}\!\left({arg_str}\right)"
+            lines.append(rf"{names[child.id]} &= {expr}")
+        results = [operand(src, port) for _, src, port in sorted(exits, key=lambda x: x[0])]
+        lines.append(r"\mathbf{y} &= " + (", ".join(results) or names[children[-1].id]))
         symbolic = r"\begin{aligned} " + r" \\ ".join(lines) + r" \end{aligned}"
 
     stage_defs = []
@@ -181,23 +212,19 @@ def compose_block_math(block: MathBlock, graph: MathGraph) -> MathSpec:
         + r" \end{aligned}"
     )
 
-    param_names = []
-    for child in children:
-        for p in child.parameters:
-            param_names.append(p.name)
-        for desc_id in graph.descendants_of(child.id):
-            desc = block_map.get(desc_id)
-            if desc:
-                for p in desc.parameters:
-                    param_names.append(p.name)
-    backward = (
-        rf"\nabla_{{\mathbf{{x}}}}\mathcal{{L}} = \prod_{{k={len(children)}}}^{{1}} "
-        r"J_k^{\mathsf{T}} \nabla_{\mathbf{y}}\mathcal{L}"
-        + (rf",\quad \text{{updates }} {len(param_names)} \text{{ tensors}}" if param_names else "")
-    )
+    if is_chain:
+        factors = " ".join(rf"J_{{{i}}}^{{\mathsf{{T}}}}" for i in range(1, len(children)+1))
+        backward = rf"\nabla_x\mathcal{{L}} = {factors} \nabla_y\mathcal{{L}}"
+    else:
+        backward = (
+            r"\bar h_i=\sum_{(j,p):\,a_{j,p}=h_i}"
+            r"\left(\frac{\partial h_j}{\partial a_{j,p}}\right)^{\mathsf{T}}\bar h_j,"
+            r"\quad \bar y=\nabla_y\mathcal{L}"
+        )
     glossary = {
         r"\mathbf{x}": f"Input to {block.label}",
         r"\mathbf{y}": f"Output of {block.label}",
+        r"a_{j,p}": "Argument at port p of operation j (one term per occurrence)",
         r"J_k": "Jacobian of sub-block k",
     }
     return MathSpec(
@@ -268,12 +295,16 @@ def build_global_math(
     total_params = 0
     trainable_params = 0
     inventory: List[Dict[str, Any]] = []
-    seen_param_keys: set[Tuple[str, str]] = set()
-    for block in graph.blocks:
+    aliases = root.metadata.get("parameter_aliases") if root else None
+    seen_param_keys = set()
+    # Prefer a concrete call site, then include unused parameters from the root.
+    for block in sorted(graph.blocks, key=lambda b: b.id == graph.root_id):
         for param in block.parameters:
             if param.kind != "parameter":
                 continue
-            key = (block.qualified_name, param.name)
+            path = "" if block is root or block.target == "<root>" else (block.target or block.qualified_name)
+            name = f"{path}.{param.name}" if path else param.name
+            key = aliases.get(name, name) if aliases is not None else name
             if key in seen_param_keys:
                 continue
             seen_param_keys.add(key)
@@ -288,6 +319,7 @@ def build_global_math(
                 trainable_params += numel
             inventory.append(
                 {
+                    "canonical_name": key,
                     "block_id": block.id,
                     "block_path": block.qualified_name,
                     "name": param.name,

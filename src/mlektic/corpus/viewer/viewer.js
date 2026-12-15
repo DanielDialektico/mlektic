@@ -124,61 +124,69 @@
   }
 
   function inlineNodeMath(blk, backwardMode) {
-    const lbl = String(blk.label || blk.module_type || "").toLowerCase();
-    const nm = String(blk.name || "").toLowerCase();
-    const hasBias = (blk.parameters || []).some((p) => p.name === "bias");
-
-    if (backwardMode) {
-      if (lbl.includes("linear")) return "\u2207\u2093L = (\u2207\u1d67L)W";
-      if (lbl.includes("embedding")) return "\u2207_E L = scatter(\u2207\u1d67L)";
-      if (lbl.includes("layernorm") || lbl.includes("layer_norm")) return "\u2207\u2093L = (\u03b3/\u03c3)\u00b7P\u22a5(\u2207\u1d67L)";
-      if (lbl.includes("batchnorm")) return "\u2207\u2093L = (\u03b3/\u03c3)\u00b7(\u2207\u1d67L \u2212 \u03bc\u0302)";
-      if (lbl.includes("dropout")) return "\u2207\u2093L = m\u2299\u2207\u1d67L / (1\u2212p)";
-      if (lbl.includes("leaky")) return "\u2207\u2093L = (x>0 ? 1 : \u03b1)\u2207\u1d67L";
-      if (lbl.includes("relu")) return "\u2207\u2093L = 1_{x>0} \u2299 \u2207\u1d67L";
-      if (lbl.includes("gelu")) return "\u2207\u2093L = \u03a6'(x) \u2299 \u2207\u1d67L";
-      if (lbl.includes("silu") || lbl.includes("swish")) return "\u2207\u2093L = (\u03c3+x\u03c3') \u2299 \u2207\u1d67L";
-      if (lbl.includes("sigmoid")) return "\u2207\u2093L = y(1\u2212y) \u2299 \u2207\u1d67L";
-      if (lbl.includes("tanh")) return "\u2207\u2093L = (1\u2212y\u00b2) \u2299 \u2207\u1d67L";
-      if (lbl.includes("softmax")) return "\u2207_z L = p \u2299 (g \u2212 p\u00b7g)";
-      if (lbl.includes("matmul") || lbl.includes("bmm")) return "\u2207_A = \u2207\u1d67B\u1d40, \u2207_B = A\u1d40\u2207\u1d67";
-      if (lbl.includes("masked_fill")) return "\u2207\u2093L = (\u00acmask) \u2299 \u2207\u1d67L";
-      if (lbl.includes("truediv") || nm === "div") return "\u2207\u2093L = (1/s) \u00b7 \u2207\u1d67L";
-      if (lbl.includes("mul")) return "\u2207\u2093L = s \u2299 \u2207\u1d67L";
-      if (lbl.includes("add") || blk.role === "merge") return "\u2207\u2093\u2081L = \u2207\u1d67L, \u2207\u2093\u2082L = \u2207\u1d67L";
-      if (lbl.includes("crossentropy")) return "\u2202L/\u2202z = p \u2212 y";
-      if (lbl.includes("mse")) return "\u2202L/\u2202\u0177 = (2/N)(\u0177 \u2212 y)";
-      if (lbl.includes("attention")) return "\u2207Q,K,V \u2190 (\u2202Attn/\u2202\u00b7)\u1d40\u2207\u1d67";
-      if (blk.role === "loss") return "\u2207_L L = 1 (seed)";
-      if (blk.role === "input") return "\u2207\u2093L accumulated";
-      if (blk.role === "output") return "\u2207\u1d67L = \u2202L/\u2202y";
-      return "\u2207\u2093L = (\u2202y/\u2202x)\u1d40 \u2207\u1d67L";
+    const op = (blk.module_type || blk.label || "").replace(/ \(F\)$/, "");
+    const hp = blk.math?.hyperparameters || {};
+    const select = (forward, backward) => backwardMode ? backward : forward;
+    const dim = hp.dim ?? 0;
+    if (blk.role === "loss") {
+      const reduction = hp.reduction;
+      if (!reduction) return select("L = ℓ(ŷ,y)", "Gŷ = Jℓᵀg");
+      const factor = reduction === "none" ? "gᵢ" : reduction === "sum" ? "g" : "g/D";
+      if (op === "MSELoss") {
+        const scale = reduction === "mean" ? "g/numel(ℓ)" : factor;
+        return select(reduction + "((ŷ−y)²)", "Gŷ = 2(ŷ−y)·" + scale);
+      }
+      return select(reduction + "(ℓ)", "Gzᵢ = (" + factor + ")·∂ℓᵢ/∂zᵢ");
     }
-
-    if (lbl.includes("linear")) return hasBias ? "y = xW\u1d40 + b" : "y = xW\u1d40";
-    if (lbl.includes("embedding")) return "y = E[x]";
-    if (lbl.includes("layernorm") || lbl.includes("layer_norm")) return "y = \u03b3\u2299(x\u2212\u03bc)/\u03c3 + \u03b2";
-    if (lbl.includes("batchnorm")) return "y = \u03b3\u2299x\u0302 + \u03b2";
-    if (lbl.includes("dropout")) return "y = (m \u2299 x)/(1\u2212p)";
-    if (lbl.includes("leaky")) return "y = max(\u03b1x, x)";
-    if (lbl.includes("relu")) return "y = max(0, x)";
-    if (lbl.includes("gelu")) return "y = x \u03a6(x)";
-    if (lbl.includes("silu") || lbl.includes("swish")) return "y = x \u03c3(x)";
-    if (lbl.includes("sigmoid")) return "y = 1 / (1 + e\u207b\u02e3)";
-    if (lbl.includes("tanh")) return "y = tanh(x)";
-    if (lbl.includes("softmax")) return "p\u1d62 = exp(z\u1d62)/\u03a3exp(z\u2c7c)";
-    if (lbl.includes("matmul") || lbl.includes("bmm")) return "Y = A \u00b7 B";
-    if (lbl.includes("masked_fill")) return "Y = x \u2298 (mask \u2192 \u2212\u221e)";
-    if (lbl.includes("truediv") || nm === "div") return "Y = x / \u221ad_k";
-    if (lbl.includes("mul")) return "Y = x \u2299 s";
-    if (lbl.includes("crossentropy")) return "L = \u2212\u03a3 y\u1d62 log p\u1d62";
-    if (lbl.includes("mse")) return "L = mean((\u0177 \u2212 y)\u00b2)";
-    if (lbl.includes("adam")) return "\u03b8 \u2190 \u03b8 \u2212 \u03b7 m\u0302/(\u221av\u0302+\u03b5)";
-    if (lbl.includes("sgd")) return "\u03b8 \u2190 \u03b8 \u2212 \u03b7 \u2207L";
-    if (lbl.includes("attention")) return "softmax(QK\u1d40/\u221ad_k) V";
-    if (lbl.includes("mlp") || nm === "mlp") return "y = W\u2082 \u03c3(W\u2081x)";
-    if (blk.role === "input") return "x \u2208 \u211d^{...}";
-    if (blk.role === "output") return "\u0177 = f(x; \u03b8)";
+    switch (op) {
+      case "Linear":
+        return select((hp.has_bias ?? (blk.parameters || []).some(p => p.name === "bias")) ? "y = xWᵀ + b" : "y = xWᵀ", "Gx = Gy W");
+      case "Embedding": {
+        const mask = hp.padding_idx == null ? "" : "1[k≠pad]·";
+        const reduce = hp.scale_grad_by_freq ? "mean" : "sum";
+        return select("y = E[x]", "GEₖ=" + mask + reduce + "(gₜ:xₜ=k)");
+      }
+      case "LayerNorm": return select("y = γ⊙x̂ + β", "q=γ⊙g; Gx=(q−q̄−x̂·avg(qx̂))/s");
+      case "BatchNorm": case "BatchNorm1d": case "BatchNorm2d": case "BatchNorm3d":
+        return hp.batch_stats
+          ? select("y = γ⊙x̂batch + β", "Gx=γ(g−ḡ−x̂·avg(gx̂))/s")
+          : select("y = γ⊙x̂run + β", "Gx = γ⊙g/√(v_run+ε)");
+      case "Dropout": case "Dropout1d": case "Dropout2d": case "Dropout3d":
+        if (!hp.active) return select("y = x", "Gx = Gy");
+        if (hp.p === 1) return select("y = 0", "Gx = 0");
+        return select("y = m⊙x/(1−p)", "Gx = m⊙Gy/(1−p)");
+      case "LeakyReLU": return select("y = x>0 ? x : αx", "Gx = (x>0 ? 1 : α)g");
+      case "ReLU": return select("y = max(0,x)", "Gx = 1{x>0}⊙g");
+      case "GELU": return hp.approximate === "tanh"
+        ? select("y = GELU_tanh(x)", "Gx = GELU_tanh′(x)⊙g")
+        : select("y = xΦ(x)", "Gx = (Φ(x)+xφ(x))⊙g");
+      case "SiLU": return select("y = xσ(x)", "Gx = (σ+xσ′)⊙g");
+      case "Sigmoid": return select("y = σ(x)", "Gx = y(1−y)⊙g");
+      case "Tanh": return select("y = tanh(x)", "Gx = (1−y²)⊙g");
+      case "LogSoftmax": return select("y = log softmax(x)", "Gx = g−exp(y)·Σg");
+      case "Softmax": return select("p = softmax(x)", "Gx = p⊙(g−p·g)");
+      case "Add": return select("y = a+b", "Ga=Rₐ(g), Gb=Rᵦ(g)");
+      case "Subtract": return select("y = a−b", "Ga=Rₐ(g), Gb=Rᵦ(−g)");
+      case "Multiply": return select("y = a⊙b", "Ga=Rₐ(g⊙b), Gb=Rᵦ(g⊙a)");
+      case "Divide": return select("y = a/b", "Ga=Rₐ(g/b), Gb=Rᵦ(−ga/b²)");
+      case "MatMul": case "BatchMatMul": return select("Y = AB", "GA=R_A(gBᵀ), GB=R_B(Aᵀg)");
+      case "Concatenate": return select("cat(x, dim="+dim+")", "Gxᵢ = sliceᵢ(g, dim="+dim+")");
+      case "Stack": return select("stack(x, dim="+dim+")", "Gxᵢ = unstackᵢ(g, dim="+dim+")");
+      case "Scaled Dot-Product Attention":
+        return select("D(softmax(aQKᵀ+M))V", "GV = D(softmax(aQKᵀ+M))ᵀg");
+      case "MultiheadAttention": return select("y = MHA(Q,K,V,M)", "G = J_MHAᵀ g");
+      case "Masked Fill": case "MaskedFill": return select("y = where(mask,v,x)", "Gx = (¬mask)⊙g");
+    }
+    if (!backwardMode) {
+      const lbl = op.toLowerCase();
+      const nm = String(blk.name || "").toLowerCase();
+      if (lbl.includes("adam")) return "\u03b8 \u2190 \u03b8 \u2212 \u03b7 m\u0302/(\u221av\u0302+\u03b5)";
+      if (lbl.includes("sgd")) return "\u03b8 \u2190 \u03b8 \u2212 \u03b7 \u2207L";
+      if (lbl.includes("mlp") || nm === "mlp") return "y = W\u2082 \u03c3(W\u2081x)";
+    }
+    if (blk.role === "input") return select("x ∈ ℝ^{...}", "Gx accumulated");
+    if (blk.role === "output") return select("ŷ = f(x; θ)", "Gy = ∂L/∂y");
+    if (backwardMode) return "Gx = (∂y/∂x)ᵀ Gy";
     if (blk.children_ids && blk.children_ids.length) {
       return `f(x) \u00b7 ${blk.children_ids.length} sub-blocks`;
     }
@@ -505,7 +513,7 @@
       const d = blockParamDelta(blk.id, base, snap);
       if (d != null && scales.maxDelta > 0) return heatColor(d / scales.maxDelta);
     }
-    return "var(--border-strong)";
+    return "var(--muted)";
   }
 
   function activationGlyphSvg(blk, x, y) {
@@ -730,7 +738,7 @@
         const id = row[i];
         const sz = cardSize(BLOCK_MAP[id]);
         const y = curY + (rowHeights[r] - sz.h) / 2;
-        pos[id] = { x: curX, y, w: sz.w, h: sz.h, isMerge: sz.isMerge, rank: r };
+        pos[id] = { x: curX, y, w: sz.w, h: sz.h, isMerge: sz.isMerge, isInline: sz.isInline, rank: r };
         if (i + 1 < row.length) {
           const curP = BLOCK_MAP[id].parent_id;
           const nxtP = BLOCK_MAP[row[i + 1]].parent_id;
@@ -828,7 +836,7 @@
           `<rect class="container-header-hit" x="${r.x}" y="${r.y}" width="${r.w}" height="26" data-id="${esc(cont.id)}" />` +
           `<text class="compound-title ${isSel}" x="${r.x + 12}" y="${r.y + 17}" data-id="${esc(cont.id)}">${esc(titleLabel)}</text>` +
           `<text class="compound-sub-count" x="${r.x + r.w - 36}" y="${r.y + 16}" text-anchor="end">${subCount} ops</text>` +
-          `<rect class="node-toggle-bg" x="${r.x + r.w - 28}" y="${r.y + 2}" width="22" height="19" rx="1" data-toggle="${esc(cont.id)}" />` +
+          `<rect class="node-toggle-bg" x="${r.x + r.w - 28}" y="${r.y + 2}" width="22" height="19" rx="3" data-toggle="${esc(cont.id)}" />` +
           `<text class="node-toggle-txt" x="${r.x + r.w - 17}" y="${r.y + 15}" text-anchor="middle">-</text>` +
         `</g>`
       );
@@ -928,6 +936,11 @@
 
       const heatTint = useHeatColor ? resolveNodeStroke(blk, scales) : null;
       const inkAccent = isSelBool ? "var(--accent)" : (heatTint || "var(--border-strong)");
+      // Role / heat indicator dot (7px). Replaces the former vertical left spine bar.
+      const dotTint = heatTint || roleVar(blk.role);
+      const dotStyle = !isSelBool ? `style="fill:${dotTint}"` : "";
+      const roleDot = (dx, dy) =>
+        `<circle class="node-role-dot" cx="${dx}" cy="${dy}" r="3.5" ${dotStyle} />`;
 
       if (r.isMerge) {
         const cx = r.x + r.w / 2;
@@ -935,9 +948,9 @@
         const rad = r.w / 2 - 3;
         parts.push(
           `<g class="${clsStr}" data-id="${esc(blk.id)}">` +
-            `<circle class="medallion-circle" cx="${cx}" cy="${cy}" r="${rad}" ${heatTint && !isSelBool ? `style="stroke:${heatTint}"` : ""} />` +
-            `<circle class="medallion-inner" cx="${cx}" cy="${cy}" r="${rad - 4}" />` +
+            `<circle class="medallion-circle merge-disc" cx="${cx}" cy="${cy}" r="${rad}" />` +
             `<text class="merge-symbol" x="${cx}" y="${cy + 7}" text-anchor="middle">${mergeSymbolText(blk)}</text>` +
+            (heatTint ? roleDot(cx + rad * 0.72, cy - rad * 0.72) : "") +
             `<text class="node-sub" x="${cx - rad - 7}" y="${cy + 3}" text-anchor="end">${esc(blk.label)}</text>` +
           `</g>`
         );
@@ -958,7 +971,7 @@
       const gradStamp = isBackward && bm && bm.gradL2 != null ? `|\u2207| ${fmtNum(bm.gradL2, 3)}` : "";
       const rightMeta = gradStamp || (paramTotal > 0 ? `${paramTotal.toLocaleString()}p` : "");
 
-      // Silhouette A: Engraved Circular Medallion for Activations
+      // Silhouette A: Flat Circular Medallion for Activations (single solid disc, no rings/rules)
       if (blk.role === "activation" && !hasChildren) {
         const cx = r.x + 28;
         const cy = r.y + r.h / 2;
@@ -966,76 +979,78 @@
         parts.push(
           `<g class="${clsStr}" data-id="${esc(blk.id)}">` +
             `<rect fill="transparent" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" />` +
-            `<circle class="medallion-circle" cx="${cx}" cy="${cy}" r="${rad}" ${heatTint && !isSelBool ? `style="stroke:${heatTint}"` : ""} />` +
-            `<circle class="medallion-inner" cx="${cx}" cy="${cy}" r="${rad - 4}" />` +
+            `<circle class="medallion-circle" cx="${cx}" cy="${cy}" r="${rad}" />` +
             activationGlyphSvg(blk, cx - 17, cy - 11) +
-            `<line class="node-rule-bottom" x1="${r.x + 56}" y1="${cy - 4}" x2="${r.x + r.w - 4}" y2="${cy - 4}" />` +
+            roleDot(r.x + r.w - 10, cy - 14) +
             `<text class="node-title" x="${r.x + 58}" y="${cy - 10}">${esc(titleText)}</text>` +
             `<text class="node-eq-preview ${isBackward ? "grad-eq" : ""}" x="${r.x + 58}" y="${cy + 12}">${esc(eqText)}</text>` +
-            `<text class="node-shape" x="${r.x + 58}" y="${cy + 27}">${esc(shapeStr || blk.qualified_name)}</text>` +
+            `<text class="node-shape" x="${r.x + 58}" y="${Math.min(cy + 27, r.y + r.h - 7)}">${esc(shapeStr || blk.qualified_name)}</text>` +
           `</g>`
         );
         continue;
       }
 
-      // Silhouette B: Double-Ruled Epigraph for Input / Output / Loss / Optimizer
+      // Silhouette B: Flat Terminal Plate for Input / Output / Loss / Optimizer
       if (["input", "output", "loss", "optimizer", "scheduler"].includes(blk.role) && !hasChildren) {
-        const styleStroke = heatTint && !isSelBool ? `style="stroke:${heatTint}"` : "";
+        const yShapeB = r.y + r.h - 9;
         parts.push(
           `<g class="${clsStr}" data-id="${esc(blk.id)}">` +
-            `<rect class="node-sheet-wash" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" />` +
-            `<line class="terminal-double-rule" x1="${r.x}" y1="${r.y}" x2="${r.x + r.w}" y2="${r.y}" ${styleStroke} />` +
-            `<line class="terminal-double-rule" x1="${r.x}" y1="${r.y + 3}" x2="${r.x + r.w}" y2="${r.y + 3}" opacity="0.55" ${styleStroke} />` +
-            `<line class="terminal-double-rule" x1="${r.x}" y1="${r.y + r.h - 3}" x2="${r.x + r.w}" y2="${r.y + r.h - 3}" opacity="0.55" ${styleStroke} />` +
-            `<line class="terminal-double-rule" x1="${r.x}" y1="${r.y + r.h}" x2="${r.x + r.w}" y2="${r.y + r.h}" ${styleStroke} />` +
+            `<rect class="node-plate node-plate--terminal" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="3" />` +
+            roleDot(r.x + r.w - 10, r.y + 12) +
             `<text class="node-title" x="${r.x + 12}" y="${r.y + 21}">${esc(titleText)}</text>` +
-            `<text class="node-sub" x="${r.x + r.w - 10}" y="${r.y + 20}" text-anchor="end">${esc(blk.role)}</text>` +
+            `<text class="node-sub" x="${r.x + r.w - 20}" y="${r.y + 20}" text-anchor="end">${esc(blk.role)}</text>` +
             `<text class="node-eq-preview ${isBackward ? "grad-eq" : ""}" x="${r.x + 12}" y="${r.y + 42}">${esc(eqText)}</text>` +
-            `<text class="node-shape" x="${r.x + 12}" y="${r.y + 62}">${esc(shapeStr || shortPath)}</text>` +
-            (rightMeta ? `<text class="node-meta-stamp" x="${r.x + r.w - 10}" y="${r.y + 62}" text-anchor="end">${esc(rightMeta)}</text>` : "") +
+            `<text class="node-shape" x="${r.x + 12}" y="${yShapeB}">${esc(shapeStr || shortPath)}</text>` +
+            (rightMeta ? `<text class="node-meta-stamp" x="${r.x + r.w - 10}" y="${yShapeB}" text-anchor="end">${esc(rightMeta)}</text>` : "") +
           `</g>`
         );
         continue;
       }
 
-      // Silhouette C: Quiet Frameless Inline Mathematical Op
+      // Silhouette C: Compact Inline Op (OP_H = 58) on a solid inline plate.
+      // Text baselines y+19 / y+36 / y+h-7 keep the shape label (e.g. "1 x 6" for Attr (pos_ids)) inside the box.
       if (r.isInline) {
+        const yShapeC = r.y + r.h - 7;
         parts.push(
           `<g class="${clsStr}" data-id="${esc(blk.id)}">` +
-            `<rect fill="transparent" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" />` +
-            `<circle class="plumbing-dot" cx="${r.x + 10}" cy="${r.y + 18}" r="4.5" />` +
-            `<line class="plumbing-underline" x1="${r.x + 18}" y1="${r.y + 24}" x2="${r.x + r.w - 6}" y2="${r.y + 24}" />` +
+            `<rect class="node-plate node-plate--inline" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="3" />` +
+            `<circle class="plumbing-dot" cx="${r.x + 11}" cy="${r.y + 15}" r="3.5" ${dotStyle} />` +
             `<text class="node-title" x="${r.x + 21}" y="${r.y + 19}">${esc(titleText)}</text>` +
-            `<text class="node-eq-preview ${isBackward ? "grad-eq" : ""}" x="${r.x + 21}" y="${r.y + 40}">${esc(eqText)}</text>` +
-            `<text class="node-shape" x="${r.x + 21}" y="${r.y + 53}">${esc(shapeStr || shortPath)}</text>` +
+            `<text class="node-eq-preview ${isBackward ? "grad-eq" : ""}" x="${r.x + 21}" y="${r.y + 36}">${esc(eqText)}</text>` +
+            `<text class="node-shape" x="${r.x + 21}" y="${yShapeC}">${esc(shapeStr || shortPath)}</text>` +
           `</g>`
         );
         continue;
       }
 
-      // Silhouette D: Ruled Specimen Sheet (Learnable / Attention / Norm / Collapsed Composite)
+      // Silhouette D: Flat Specimen Plate (Learnable / Attention / Norm / Collapsed Composite).
+      // No rules, no vertical spine: role/heat is shown as a 7px dot. Bottom lines are anchored to r.h.
       const foldSize = 15;
-      const spineFill = heatTint && !isSelBool ? `style="fill:${heatTint}"` : "";
+      const yShape = r.y + r.h - 9;
+      const showPath = r.h >= 72;
+      const yEq = showPath ? r.y + 53 : r.y + 36;
+      const stackMarkup = hasChildren
+        ? `<rect class="node-plate-stack" x="${r.x + 4}" y="${r.y + 4}" width="${r.w}" height="${r.h}" rx="3" />`
+        : "";
       const foldMarkup = hasChildren
-        ? `<line class="node-stack-rule" x1="${r.x + 6}" y1="${r.y + r.h + 3}" x2="${r.x + r.w - 2}" y2="${r.y + r.h + 3}" />` +
-          `<polygon class="folio-fold" points="${r.x + r.w - foldSize},${r.y} ${r.x + r.w},${r.y + foldSize} ${r.x + r.w - foldSize},${r.y + foldSize}" />` +
-          `<rect class="node-toggle-bg" x="${r.x + r.w - 38}" y="${r.y + 6}" width="20" height="18" rx="1" data-toggle="${esc(blk.id)}" />` +
+        ? `<polygon class="folio-fold" points="${r.x + r.w - foldSize},${r.y} ${r.x + r.w},${r.y + foldSize} ${r.x + r.w - foldSize},${r.y + foldSize}" />` +
+          `<rect class="node-toggle-bg" x="${r.x + r.w - 38}" y="${r.y + 6}" width="20" height="18" rx="3" data-toggle="${esc(blk.id)}" />` +
           `<text class="node-toggle-txt" x="${r.x + r.w - 28}" y="${r.y + 19}" text-anchor="middle">+</text>`
         : "";
+      const dotX = hasChildren ? r.x + r.w - 48 : r.x + r.w - 12;
 
       parts.push(
         `<g class="${clsStr}" data-id="${esc(blk.id)}">` +
-          `<rect class="node-sheet-wash" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" />` +
-          `<line class="node-rule-top" x1="${r.x}" y1="${r.y}" x2="${r.x + (hasChildren ? r.w - foldSize : r.w)}" y2="${r.y}" />` +
-          `<line class="node-rule-bottom" x1="${r.x}" y1="${r.y + r.h}" x2="${r.x + r.w}" y2="${r.y + r.h}" />` +
-          `<rect class="node-spine" x="${r.x}" y="${r.y}" width="3.5" height="${r.h}" ${spineFill} />` +
+          stackMarkup +
+          `<rect class="node-plate" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="3" />` +
           foldMarkup +
+          roleDot(dotX, r.y + 13) +
           `<text class="node-title" x="${r.x + 12}" y="${r.y + 20}">${esc(titleText)}</text>` +
-          `<text class="node-sub" x="${r.x + 12}" y="${r.y + 36}">${esc(shortPath)}</text>` +
-          `<text class="node-eq-preview ${isBackward ? "grad-eq" : ""}" x="${r.x + 12}" y="${r.y + 53}">${esc(eqText)}</text>` +
-          `<text class="node-shape" x="${r.x + 12}" y="${r.y + 69}">${esc(shapeStr || blk.role)}</text>` +
+          (showPath ? `<text class="node-sub" x="${r.x + 12}" y="${r.y + 36}">${esc(shortPath)}</text>` : "") +
+          `<text class="node-eq-preview ${isBackward ? "grad-eq" : ""}" x="${r.x + 12}" y="${yEq}">${esc(eqText)}</text>` +
+          `<text class="node-shape" x="${r.x + 12}" y="${yShape}">${esc(shapeStr || blk.role)}</text>` +
           (rightMeta
-            ? `<text class="node-meta-stamp" x="${r.x + r.w - 9}" y="${r.y + 69}" text-anchor="end" ${inkAccent && !isSelBool ? `fill="${inkAccent}"` : ""}>${esc(rightMeta)}</text>`
+            ? `<text class="node-meta-stamp" x="${r.x + r.w - 9}" y="${yShape}" text-anchor="end" ${inkAccent && !isSelBool ? `fill="${inkAccent}"` : ""}>${esc(rightMeta)}</text>`
             : "") +
         `</g>`
       );
@@ -1266,11 +1281,11 @@
         : "";
     if (state.colorMode === "role") {
       el.innerHTML =
-        `<span class="legend-item"><span style="display:inline-block;width:3px;height:11px;background:var(--border-strong)"></span> Learnable</span>` +
-        `<span class="legend-item"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;border:1.3px solid var(--border-strong)"></span> Activation</span>` +
-        `<span class="legend-item"><span style="display:inline-block;width:9px;height:9px;border-top:2px solid var(--border-strong);border-bottom:2px solid var(--border-strong)"></span> Terminal</span>` +
-        `<span class="legend-item"><span style="display:inline-block;width:9px;height:9px;background:var(--surface-2);border:1px solid var(--border-strong)"></span> Composite Fold</span>` +
-        `<span class="legend-item"><span style="display:inline-block;width:10px;height:2px;background:var(--accent)"></span> Active / &nabla;L</span>` +
+        `<span class="legend-item"><span class="legend-glyph legend-glyph--plate"></span> Learnable</span>` +
+        `<span class="legend-item"><span class="legend-glyph legend-glyph--disc"></span> Activation</span>` +
+        `<span class="legend-item"><span class="legend-glyph legend-glyph--terminal"></span> Terminal</span>` +
+        `<span class="legend-item"><span class="legend-glyph legend-glyph--fold"></span> Composite Fold</span>` +
+        `<span class="legend-item"><span class="legend-glyph legend-glyph--accent"></span> Active / &nabla;L</span>` +
         absNote;
     } else {
       const maxVal =
