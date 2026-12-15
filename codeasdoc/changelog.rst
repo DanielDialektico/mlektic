@@ -34,6 +34,11 @@ Added
 - unsupervised lessons ``visualize_dbscan``, ``visualize_hierarchical``,
   ``visualize_tsne`` (an exact reimplementation, labelled as one), and
   ``visualize_autoencoder`` (see :doc:`unsupervised_lesson`);
+- ``visualize_calibration``, ``visualize_gaussian_classifier``,
+  ``visualize_perceptron``, and ``visualize_svm_lift`` (see
+  :doc:`supervised_lessons`); ``visualize_kmeans_selection``,
+  ``visualize_pca_reconstruction``, and ``visualize_umap``, a labelled UMAP
+  reimplementation (see :doc:`unsupervised_lesson`);
 - unsupervised lessons on two input features: ``visualize_kmeans`` (Lloyd's
   assignment and update steps with Voronoi cells and inertia),
   ``visualize_pca`` (a direction turning to the largest projected variance),

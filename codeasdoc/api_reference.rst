@@ -30,6 +30,8 @@ Public supervised lessons
 
 .. autofunction:: mlektic.api.lessons.visualize_threshold
 
+.. autofunction:: mlektic.api.lessons.visualize_calibration
+
 .. autofunction:: mlektic.api.lessons.visualize_tree
 
 .. autofunction:: mlektic.api.lessons.visualize_boosting
@@ -38,6 +40,12 @@ Public supervised lessons
 
 .. autofunction:: mlektic.api.lessons.visualize_svm
 
+.. autofunction:: mlektic.api.lessons.visualize_svm_lift
+
+.. autofunction:: mlektic.api.lessons.visualize_gaussian_classifier
+
+.. autofunction:: mlektic.api.lessons.visualize_perceptron
+
 Public unsupervised lessons
 ===========================
 
@@ -45,7 +53,11 @@ Public unsupervised lessons
 
 .. autofunction:: mlektic.api.unsupervised.visualize_kmeans
 
+.. autofunction:: mlektic.api.unsupervised.visualize_kmeans_selection
+
 .. autofunction:: mlektic.api.unsupervised.visualize_pca
+
+.. autofunction:: mlektic.api.unsupervised.visualize_pca_reconstruction
 
 .. autofunction:: mlektic.api.unsupervised.visualize_gmm
 
@@ -54,6 +66,8 @@ Public unsupervised lessons
 .. autofunction:: mlektic.api.unsupervised.visualize_hierarchical
 
 .. autofunction:: mlektic.api.unsupervised.visualize_tsne
+
+.. autofunction:: mlektic.api.unsupervised.visualize_umap
 
 .. autofunction:: mlektic.api.unsupervised.visualize_autoencoder
 
