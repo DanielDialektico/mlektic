@@ -3,7 +3,15 @@
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _distribution_version
 
-from .api.lessons import visualize_bias_variance, visualize_regularization, visualize_threshold
+from .api.lessons import (
+    visualize_bias_variance,
+    visualize_boosting,
+    visualize_knn,
+    visualize_regularization,
+    visualize_svm,
+    visualize_threshold,
+    visualize_tree,
+)
 from .api.linear import visualize_lr_descent
 from .api.neural import (
     TorchTrainingRecorder,
@@ -71,6 +79,10 @@ __all__ = [
     "visualize_regularization",
     "visualize_bias_variance",
     "visualize_threshold",
+    "visualize_tree",
+    "visualize_boosting",
+    "visualize_knn",
+    "visualize_svm",
     "visualize_kmeans",
     "visualize_pca",
     "visualize_gmm",

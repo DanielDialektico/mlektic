@@ -118,9 +118,14 @@ def _trace_shapes(trace: dict, line_slots: int, marker_slots: int) -> list[dict]
                 "line": {"color": line.get("color"), "width": line.get("width", 2), "dash": line.get("dash", "solid")},
             }
         )
+    colors = marker.get("color")
+    symbol = marker.get("symbol")
+    hollow = isinstance(symbol, str) and symbol.endswith("-open")
     for slot in range(marker_slots):
         point = markers[slot] if slot < len(markers) else None
         x, y = point if point is not None else (0.0, 0.0)
+        # A per-point colour list colours each circle; an open symbol is an outline only.
+        fill = colors[slot % len(colors)] if isinstance(colors, (list, tuple)) and colors else colors
         shapes.append(
             {
                 "type": "circle",
@@ -137,10 +142,10 @@ def _trace_shapes(trace: dict, line_slots: int, marker_slots: int) -> list[dict]
                 "y1": radius,
                 "layer": "above",
                 "opacity": opacity,
-                "fillcolor": marker.get("color"),
+                "fillcolor": "rgba(0,0,0,0)" if hollow else fill,
                 "line": {
-                    "color": outline.get("color", marker.get("color")),
-                    "width": outline.get("width", 0),
+                    "color": fill if hollow else outline.get("color", fill),
+                    "width": outline.get("width", 1.5 if hollow else 0),
                     "dash": "solid",
                 },
             }

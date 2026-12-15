@@ -7,7 +7,15 @@ import pytest
 from sklearn.linear_model import ElasticNet, Lasso, LinearRegression, LogisticRegression, Ridge
 from sklearn.svm import LinearSVC
 
-from mlektic import visualize_bias_variance, visualize_regularization, visualize_threshold
+from mlektic import (
+    visualize_bias_variance,
+    visualize_boosting,
+    visualize_knn,
+    visualize_regularization,
+    visualize_svm,
+    visualize_threshold,
+    visualize_tree,
+)
 from mlektic.visualization.supervised.regularization import Penalty
 from mlektic.visualization.supervised.threshold import rates
 
@@ -115,3 +123,78 @@ def test_rates_count_every_row():
     scores = np.array([0.1, 0.4, 0.6, 0.9])
     counts = rates(scores, np.array([False, True, False, True]), 0.5)
     assert (counts["tp"], counts["fp"], counts["fn"], counts["tn"]) == (1, 1, 1, 1)
+
+
+@pytest.fixture
+def three_blobs():
+    rng = np.random.default_rng(0)
+    X = np.vstack([rng.normal(c, 0.9, (50, 2)) for c in [(0, 0), (3, 1), (1.5, 3)]])
+    return X, np.repeat([0, 1, 2], 50)
+
+
+def test_tree_depths_lower_the_leaf_impurity_and_end_at_the_fitted_tree(three_blobs):
+    from sklearn.tree import DecisionTreeClassifier
+
+    X, y = three_blobs
+    model = DecisionTreeClassifier(max_depth=3, random_state=0).fit(X, y)
+    figure = visualize_tree(model, X, y)
+    meta = figure.layout.meta["mlektic_tree"]
+    assert meta["depths"] == [0, 1, 2, 3]
+    assert np.all(np.diff(meta["leaf_impurity"]) <= 1e-12)
+    assert meta["training_accuracy"][-1] == pytest.approx(model.score(X, y))
+    assert meta["training_accuracy"][0] == pytest.approx(np.max(np.bincount(y)) / len(y))
+
+
+def test_regression_tree_steps_match_the_fitted_tree():
+    from sklearn.tree import DecisionTreeRegressor
+
+    rng = np.random.default_rng(1)
+    x = np.sort(rng.uniform(-3, 3, 60)).reshape(-1, 1)
+    y = np.sin(x[:, 0]) + 0.2 * rng.normal(size=60)
+    model = DecisionTreeRegressor(max_depth=3).fit(x, y)
+    meta = visualize_tree(model, x, y).layout.meta["mlektic_tree"]
+    assert meta["training_MSE"][-1] == pytest.approx(np.mean((model.predict(x) - y) ** 2))
+
+
+def test_boosting_frames_are_the_staged_predictions(three_blobs):
+    from sklearn.ensemble import AdaBoostClassifier, GradientBoostingRegressor
+
+    X, y = three_blobs
+    model = AdaBoostClassifier(n_estimators=30, random_state=0).fit(X, y)
+    meta = visualize_boosting(model, X, y, max_frames=10).layout.meta["mlektic_boosting"]
+    assert meta["stages"] == 30 and meta["displayed_stages"][-1] == 30
+    assert meta["training_error_rate"][-1] == pytest.approx(1 - model.score(X, y))
+    rng = np.random.default_rng(2)
+    x = rng.uniform(-3, 3, (60, 1))
+    t = np.sin(x[:, 0])
+    regressor = GradientBoostingRegressor(n_estimators=40, max_depth=2).fit(x, t)
+    figure = visualize_boosting(regressor, x, t, max_frames=12)
+    meta = figure.layout.meta["mlektic_boosting"]
+    assert meta["training_MSE"][-1] == pytest.approx(np.mean((regressor.predict(x) - t) ** 2))
+    assert np.all(np.diff(meta["training_MSE"]) <= 1e-12)
+
+
+def test_knn_training_accuracy_is_perfect_at_k_one(three_blobs):
+    from sklearn.neighbors import KNeighborsClassifier
+
+    X, y = three_blobs
+    meta = visualize_knn(KNeighborsClassifier(5).fit(X, y), X, y, ks=[1, 3, 5, 9]).layout.meta["mlektic_knn"]
+    assert meta["training_accuracy"][0] == 1.0
+    assert meta["best_k"] in [1, 3, 5, 9] and meta["estimator_k"] == 5
+    with pytest.raises(ValueError, match="ks"):
+        visualize_knn(KNeighborsClassifier(5).fit(X, y), X, y, ks=[0])
+
+
+def test_svm_margin_narrows_as_c_rises_and_ends_at_the_estimator(three_blobs):
+    from sklearn.svm import SVC
+
+    X, y = three_blobs
+    binary = (y > 0).astype(int)
+    model = SVC(kernel="linear", C=1.0).fit(X, binary)
+    meta = visualize_svm(model, X, binary, frames=6).layout.meta["mlektic_svm"]
+    assert meta["Cs"][-1] == pytest.approx(1.0)
+    assert meta["final_matches_estimator"] is True
+    assert meta["margin_width"][0] > meta["margin_width"][-1]
+    assert meta["support_vectors"][0] >= meta["support_vectors"][-1]
+    with pytest.raises(ValueError, match="binary"):
+        visualize_svm(SVC().fit(X, y), X, y)

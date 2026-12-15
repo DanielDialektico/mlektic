@@ -405,7 +405,7 @@ def apply_visual_system(fig: Any, spec: VisualSpec, *, family: str) -> Any:
     _keep_active_button_readable(fig)
     # After painting, so the shapes copy the final colours.  Neural lessons
     # read their moving traces back (fold lines, readouts) and keep them.
-    if family in {"linear", "logistic"}:
+    if family in {"linear", "logistic", "lesson", "unsupervised"}:
         draw_animated_scatter_as_shapes(fig)
 
     metadata = dict(fig.layout.meta or {}) if isinstance(fig.layout.meta, dict) else {}

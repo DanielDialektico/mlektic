@@ -8,8 +8,10 @@ import numpy as np
 
 from ..visualization.design import default_theme
 from ..visualization.supervised.bias_variance import build_bias_variance_figure
+from ..visualization.supervised.neighbors import build_knn_figure, build_svm_figure
 from ..visualization.supervised.regularization import build_regularization_figure, penalty_of
 from ..visualization.supervised.threshold import build_threshold_figure
+from ..visualization.supervised.trees import build_boosting_figure, build_tree_figure
 from ._lesson import check_count, finish_lesson
 
 _VISUAL = (
@@ -255,4 +257,305 @@ def visualize_threshold(
     return finish_lesson(fig, family="lesson", **_visual(locals()))
 
 
-__all__ = ["visualize_bias_variance", "visualize_regularization", "visualize_threshold"]
+def _two_column_classifier(trained_estimator, X, y, function):
+    matrix, target = _matrix(X, y)
+    if matrix.shape[1] != 2:
+        raise ValueError(f"{function} draws decision regions, so X must have exactly two columns.")
+    if not hasattr(trained_estimator, "classes_"):
+        raise TypeError(f"{function} expects a fitted classifier.")
+    return matrix, target
+
+
+def visualize_tree(
+    trained_estimator,
+    X,
+    y,
+    *,
+    dec=3,
+    frame_duration=900,
+    transition_duration=None,
+    title=None,
+    theme=None,
+    format="dashboard",
+    density=None,
+    size="default",
+    width=None,
+    height=None,
+    responsive=False,
+    fit_width=True,
+    reduced_motion=False,
+):
+    """Animate a fitted decision tree grown one depth at a time.
+
+    Every frame is the fitted tree cut at one depth. For a classifier on two
+    inputs the left panel shades each leaf's rectangle with its majority
+    class; for a regressor on one input it draws the step function. The right
+    panel plots the weighted impurity of the leaves and the training score per
+    depth, and the state line names the best new split of each level and its
+    impurity decrease.
+
+    Args:
+        trained_estimator: Fitted ``DecisionTreeClassifier`` (two inputs) or
+            ``DecisionTreeRegressor`` (one input).
+        X: Input matrix.
+        y: Targets or labels.
+        dec: Decimal places in the state equation.
+        frame_duration: Display time per frame in milliseconds.
+        transition_duration: Visual interpolation between frames, or ``None``.
+        title: Optional figure title.
+        theme: Theme or skin name; ``None`` uses the default theme.
+        format: ``"dashboard"``, ``"compact"``, or ``"report"``.
+        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        size: Canvas preset, as in :func:`mlektic.visualize_lr`.
+        width: Explicit width in pixels, overriding ``size``.
+        height: Explicit height in pixels, overriding ``size``.
+        responsive: Let Plotly resize the figure with its container.
+        fit_width: Scale the figure down, never up, in a narrower container.
+        reduced_motion: Show the final state without animation controls.
+    """
+    kind = type(trained_estimator).__name__
+    if kind not in {"DecisionTreeClassifier", "DecisionTreeRegressor"}:
+        raise TypeError(f"visualize_tree expects a fitted DecisionTreeClassifier or DecisionTreeRegressor; got {kind}.")
+    matrix, target = _matrix(X, y)
+    expected = 2 if kind == "DecisionTreeClassifier" else 1
+    if matrix.shape[1] != expected:
+        raise ValueError(f"visualize_tree draws a {kind} on {expected} input column(s).")
+    if trained_estimator.n_outputs_ != 1:
+        raise ValueError("visualize_tree supports one output.")
+    _check_dec(dec)
+    fig = build_tree_figure(
+        trained_estimator,
+        matrix,
+        target if expected == 2 else target.astype(float),
+        feature_names=_names(X, matrix.shape[1]),
+        title=title if title is not None else "Decision tree, one depth at a time",
+        dec=dec,
+        frame_duration=int(frame_duration),
+        theme=default_theme(theme),
+    )
+    return finish_lesson(fig, family="lesson", **_visual(locals()))
+
+
+def visualize_boosting(
+    trained_estimator,
+    X,
+    y,
+    *,
+    max_frames=40,
+    dec=3,
+    frame_duration=250,
+    transition_duration=None,
+    title=None,
+    theme=None,
+    format="dashboard",
+    density=None,
+    size="default",
+    width=None,
+    height=None,
+    responsive=False,
+    fit_width=True,
+    reduced_motion=False,
+):
+    """Animate a boosting ensemble stage by stage from its recorded staged predictions.
+
+    ``staged_predict`` is scikit-learn's own record of the ensemble after each
+    stage, so every frame is a genuine state of the fitted model. A regressor
+    (one input) shows the prediction curve and its residuals; a classifier
+    (two inputs) shows its decision regions. The right panel plots the
+    training error per stage on a log axis. Frames are spaced geometrically,
+    so early stages, which change the most, get more of them.
+
+    Args:
+        trained_estimator: Fitted ``GradientBoostingRegressor``,
+            ``GradientBoostingClassifier``, ``AdaBoostRegressor``, or
+            ``AdaBoostClassifier``.
+        X: Input matrix.
+        y: Targets or labels.
+        max_frames: Most stages shown.
+        dec: Decimal places in the state equation.
+        frame_duration: Display time per frame in milliseconds.
+        transition_duration: Visual interpolation between frames, or ``None``.
+        title: Optional figure title.
+        theme: Theme or skin name; ``None`` uses the default theme.
+        format: ``"dashboard"``, ``"compact"``, or ``"report"``.
+        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        size: Canvas preset, as in :func:`mlektic.visualize_lr`.
+        width: Explicit width in pixels, overriding ``size``.
+        height: Explicit height in pixels, overriding ``size``.
+        responsive: Let Plotly resize the figure with its container.
+        fit_width: Scale the figure down, never up, in a narrower container.
+        reduced_motion: Show the final state without animation controls.
+    """
+    if not hasattr(trained_estimator, "staged_predict"):
+        raise TypeError("visualize_boosting expects a fitted ensemble with staged_predict.")
+    matrix, target = _matrix(X, y)
+    classifier = hasattr(trained_estimator, "classes_")
+    expected = 2 if classifier else 1
+    if matrix.shape[1] != expected:
+        shape = "a classifier on two input columns" if classifier else "a regressor on one input column"
+        raise ValueError(f"visualize_boosting draws {shape}.")
+    check_count("max_frames", max_frames, minimum=2)
+    _check_dec(dec)
+    fig = build_boosting_figure(
+        trained_estimator,
+        matrix,
+        target if classifier else target.astype(float),
+        feature_names=_names(X, matrix.shape[1]),
+        max_frames=max_frames,
+        title=title if title is not None else f"{type(trained_estimator).__name__}, stage by stage",
+        dec=dec,
+        frame_duration=int(frame_duration),
+        theme=default_theme(theme),
+    )
+    return finish_lesson(fig, family="lesson", **_visual(locals()))
+
+
+def visualize_knn(
+    trained_estimator,
+    X,
+    y,
+    *,
+    ks=None,
+    dec=3,
+    frame_duration=500,
+    transition_duration=None,
+    title=None,
+    theme=None,
+    format="dashboard",
+    density=None,
+    size="default",
+    width=None,
+    height=None,
+    responsive=False,
+    fit_width=True,
+    reduced_motion=False,
+):
+    """Animate k-nearest-neighbour decision regions as k grows.
+
+    Every frame refits a clone of the estimator with another ``k``. The left
+    panel shows the decision regions over the training points; the right
+    panel compares training accuracy (1 at ``k = 1``) with five-fold
+    cross-validated accuracy, and stars the estimator's own ``k``.
+
+    Args:
+        trained_estimator: Fitted ``KNeighborsClassifier`` on two inputs.
+        X: Input matrix with two columns.
+        y: Labels.
+        ks: Values of ``k`` in order; ``None`` uses 1 to ``max(15, 2k)``.
+        dec: Decimal places in the state equation.
+        frame_duration: Display time per frame in milliseconds.
+        transition_duration: Visual interpolation between frames, or ``None``.
+        title: Optional figure title.
+        theme: Theme or skin name; ``None`` uses the default theme.
+        format: ``"dashboard"``, ``"compact"``, or ``"report"``.
+        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        size: Canvas preset, as in :func:`mlektic.visualize_lr`.
+        width: Explicit width in pixels, overriding ``size``.
+        height: Explicit height in pixels, overriding ``size``.
+        responsive: Let Plotly resize the figure with its container.
+        fit_width: Scale the figure down, never up, in a narrower container.
+        reduced_motion: Show the final state without animation controls.
+    """
+    if type(trained_estimator).__name__ != "KNeighborsClassifier":
+        raise TypeError("visualize_knn expects a fitted KNeighborsClassifier.")
+    matrix, target = _two_column_classifier(trained_estimator, X, y, "visualize_knn")
+    if ks is None:
+        k_values = list(range(1, max(15, 2 * int(trained_estimator.n_neighbors)) + 1))
+    else:
+        k_values = [int(k) for k in ks]
+    if not k_values or min(k_values) < 1 or max(k_values) > len(target) - 1:
+        raise ValueError("ks must be integers from 1 to the number of rows minus one.")
+    _check_dec(dec)
+    fig = build_knn_figure(
+        trained_estimator,
+        matrix,
+        target,
+        ks=k_values,
+        feature_names=_names(X, 2),
+        title=title if title is not None else "k-nearest neighbours as k grows",
+        dec=dec,
+        frame_duration=int(frame_duration),
+        theme=default_theme(theme),
+    )
+    return finish_lesson(fig, family="lesson", **_visual(locals()))
+
+
+def visualize_svm(
+    trained_estimator,
+    X,
+    y,
+    *,
+    frames=20,
+    dec=3,
+    frame_duration=400,
+    transition_duration=None,
+    title=None,
+    theme=None,
+    format="dashboard",
+    density=None,
+    size="default",
+    width=None,
+    height=None,
+    responsive=False,
+    fit_width=True,
+    reduced_motion=False,
+):
+    """Animate a support-vector classifier's margin as C rises to the estimator's.
+
+    Every frame refits a clone of the estimator with a larger ``C``, from 1/100
+    of the estimator's to its own. The left panel shades ``f(x)``, draws the
+    boundary ``f(x) = 0`` and the margins ``f(x) = ±1``, and circles the
+    support vectors; the right panel plots the fraction of support vectors and
+    the training accuracy. With a linear kernel the state line also gives the
+    margin width ``2/‖w‖``.
+
+    Args:
+        trained_estimator: Fitted binary ``SVC`` on two inputs.
+        X: Input matrix with two columns.
+        y: Labels.
+        frames: Number of ``C`` values.
+        dec: Decimal places in the state equation.
+        frame_duration: Display time per frame in milliseconds.
+        transition_duration: Visual interpolation between frames, or ``None``.
+        title: Optional figure title.
+        theme: Theme or skin name; ``None`` uses the default theme.
+        format: ``"dashboard"``, ``"compact"``, or ``"report"``.
+        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        size: Canvas preset, as in :func:`mlektic.visualize_lr`.
+        width: Explicit width in pixels, overriding ``size``.
+        height: Explicit height in pixels, overriding ``size``.
+        responsive: Let Plotly resize the figure with its container.
+        fit_width: Scale the figure down, never up, in a narrower container.
+        reduced_motion: Show the final state without animation controls.
+    """
+    if type(trained_estimator).__name__ != "SVC":
+        raise TypeError("visualize_svm expects a fitted SVC.")
+    matrix, target = _two_column_classifier(trained_estimator, X, y, "visualize_svm")
+    if len(trained_estimator.classes_) != 2:
+        raise ValueError("visualize_svm draws one margin, so the SVC must be binary.")
+    check_count("frames", frames, minimum=2)
+    _check_dec(dec)
+    C = float(trained_estimator.C)
+    fig = build_svm_figure(
+        trained_estimator,
+        matrix,
+        target,
+        Cs=np.geomspace(C / 100.0, C, frames),
+        feature_names=_names(X, 2),
+        title=title if title is not None else f"Support-vector margin ({trained_estimator.kernel} kernel)",
+        dec=dec,
+        frame_duration=int(frame_duration),
+        theme=default_theme(theme),
+    )
+    return finish_lesson(fig, family="lesson", **_visual(locals()))
+
+
+__all__ = [
+    "visualize_bias_variance",
+    "visualize_boosting",
+    "visualize_knn",
+    "visualize_regularization",
+    "visualize_svm",
+    "visualize_threshold",
+    "visualize_tree",
+]
