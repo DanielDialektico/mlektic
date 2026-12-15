@@ -8,6 +8,12 @@ records what it drew in ``fig.layout.meta``. They take the visual-system
 options of the other figures (theme, format, size, ``fit_width``,
 ``reduced_motion``).
 
+Every lesson below runs in ``notebooks/learn/learn_07_supervised_lessons.ipynb``
+(cases ``LEARN-SUP-REGULARIZATION``, ``LEARN-SUP-BIAS-THRESHOLD``,
+``LEARN-SUP-TREES-BOOSTING``, ``LEARN-SUP-KNN-SVM``, ``LEARN-SUP-SVM-LIFT``,
+``LEARN-SUP-CALIBRATION``, and ``LEARN-SUP-GAUSSIAN-PERCEPTRON``); the
+gradient-descent lesson for linear models is in :doc:`linear_lesson`.
+
 Regularization paths
 ====================
 
