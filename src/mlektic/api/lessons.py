@@ -8,7 +8,11 @@ import numpy as np
 
 from ..visualization.design import default_theme
 from ..visualization.supervised.bias_variance import build_bias_variance_figure
+from ..visualization.supervised.calibration import build_calibration_figure
+from ..visualization.supervised.generative import KINDS, balanced_order, build_gaussian_figure
+from ..visualization.supervised.kernel_lift import build_svm_lift_figure
 from ..visualization.supervised.neighbors import build_knn_figure, build_svm_figure
+from ..visualization.supervised.perceptron import build_perceptron_figure, replay_perceptron
 from ..visualization.supervised.regularization import build_regularization_figure, penalty_of
 from ..visualization.supervised.threshold import build_threshold_figure
 from ..visualization.supervised.trees import build_boosting_figure, build_tree_figure
@@ -550,12 +554,323 @@ def visualize_svm(
     return finish_lesson(fig, family="lesson", **_visual(locals()))
 
 
+def visualize_calibration(
+    trained_estimator,
+    X,
+    y,
+    *,
+    n_bins=10,
+    strategy="uniform",
+    dec=3,
+    frame_duration=700,
+    transition_duration=None,
+    title=None,
+    theme=None,
+    format="dashboard",
+    density=None,
+    size="default",
+    width=None,
+    height=None,
+    responsive=False,
+    fit_width=True,
+    reduced_motion=False,
+):
+    """Build a binary classifier's reliability diagram one probability bin at a time.
+
+    The predicted probabilities of the positive class are binned (``uniform``
+    or ``quantile``, as in ``sklearn.calibration.calibration_curve``); every
+    frame adds one bin's point (mean predicted probability against observed
+    fraction of positives) and its share of the expected calibration error.
+    The right panel is the histogram of the probabilities with the current bin
+    highlighted. Points above the diagonal are under-confident, below it
+    over-confident.
+
+    Args:
+        trained_estimator: Fitted binary classifier with ``predict_proba``.
+        X: Input matrix (for example a held-out test set).
+        y: True labels.
+        n_bins: Number of bins.
+        strategy: ``"uniform"`` (equal widths) or ``"quantile"`` (equal counts).
+        dec: Decimal places in the state equation.
+        frame_duration: Display time per frame in milliseconds.
+        transition_duration: Visual interpolation between frames, or ``None``.
+        title: Optional figure title.
+        theme: Theme or skin name; ``None`` uses the default theme.
+        format: ``"dashboard"``, ``"compact"``, or ``"report"``.
+        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        size: Canvas preset, as in :func:`mlektic.visualize_lr`.
+        width: Explicit width in pixels, overriding ``size``.
+        height: Explicit height in pixels, overriding ``size``.
+        responsive: Let Plotly resize the figure with its container.
+        fit_width: Scale the figure down, never up, in a narrower container.
+        reduced_motion: Show the final state without animation controls.
+    """
+    if not hasattr(trained_estimator, "predict_proba") or not hasattr(trained_estimator, "classes_"):
+        raise TypeError("visualize_calibration expects a fitted classifier with predict_proba.")
+    if len(trained_estimator.classes_) != 2:
+        raise ValueError("visualize_calibration supports binary classifiers.")
+    if strategy not in ("uniform", "quantile"):
+        raise ValueError('strategy must be "uniform" or "quantile".')
+    check_count("n_bins", n_bins, minimum=2)
+    _check_dec(dec)
+    target = np.asarray(y).ravel()
+    probabilities = np.asarray(trained_estimator.predict_proba(X))[:, 1]
+    if probabilities.shape[0] != target.shape[0]:
+        raise ValueError("X and y must have the same number of rows.")
+    fig = build_calibration_figure(
+        probabilities,
+        (target == trained_estimator.classes_[1]).astype(float),
+        n_bins=int(n_bins),
+        strategy=strategy,
+        title=title if title is not None else "Calibration: does a predicted 0.7 come true 70% of the time?",
+        dec=dec,
+        frame_duration=int(frame_duration),
+        theme=default_theme(theme),
+    )
+    return finish_lesson(fig, family="lesson", **_visual(locals()))
+
+
+def visualize_gaussian_classifier(
+    trained_estimator,
+    X,
+    y,
+    *,
+    frames=20,
+    random_state=0,
+    dec=3,
+    frame_duration=400,
+    transition_duration=None,
+    title=None,
+    theme=None,
+    format="dashboard",
+    density=None,
+    size="default",
+    width=None,
+    height=None,
+    responsive=False,
+    fit_width=True,
+    reduced_motion=False,
+):
+    """Show how LDA, QDA, or Gaussian naive Bayes estimates its class Gaussians from more and more points.
+
+    All three classify with Bayes' rule over one Gaussian per class and differ
+    in the covariance they allow: one shared matrix (LDA, linear boundaries),
+    one per class (QDA, quadratic boundaries), or a diagonal one per class
+    (naive Bayes). Every frame refits a clone on the first ``m`` points of a
+    class-balanced shuffled order and draws the class means, the 1σ and 2σ
+    ellipses, and the predicted regions; the last frame uses every point,
+    which is the estimator's own fit. The right panel compares accuracy on the
+    points used with accuracy on all of them.
+
+    Args:
+        trained_estimator: Fitted ``LinearDiscriminantAnalysis``,
+            ``QuadraticDiscriminantAnalysis``, or ``GaussianNB`` on two inputs.
+        X: Input matrix with two columns (the data the estimator was fitted on).
+        y: Labels.
+        frames: Number of sample sizes ``m``.
+        random_state: Seed of the order in which points are added.
+        dec: Decimal places in the state equation.
+        frame_duration: Display time per frame in milliseconds.
+        transition_duration: Visual interpolation between frames, or ``None``.
+        title: Optional figure title.
+        theme: Theme or skin name; ``None`` uses the default theme.
+        format: ``"dashboard"``, ``"compact"``, or ``"report"``.
+        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        size: Canvas preset, as in :func:`mlektic.visualize_lr`.
+        width: Explicit width in pixels, overriding ``size``.
+        height: Explicit height in pixels, overriding ``size``.
+        responsive: Let Plotly resize the figure with its container.
+        fit_width: Scale the figure down, never up, in a narrower container.
+        reduced_motion: Show the final state without animation controls.
+    """
+    if type(trained_estimator).__name__ not in KINDS:
+        raise TypeError("visualize_gaussian_classifier expects a fitted LinearDiscriminantAnalysis, "
+                        "QuadraticDiscriminantAnalysis, or GaussianNB.")
+    matrix, target = _two_column_classifier(trained_estimator, X, y, "visualize_gaussian_classifier")
+    check_count("frames", frames, minimum=2)
+    _check_dec(dec)
+    classes = len(trained_estimator.classes_)
+    # QDA needs three points per class to estimate a 2 × 2 covariance; start where every model can.
+    start = min(len(matrix), 3 * classes)
+    if np.min(np.unique(target, return_counts=True)[1]) < 3:
+        raise ValueError("visualize_gaussian_classifier needs at least three points of every class.")
+    sizes = sorted(set(np.round(np.geomspace(start, len(matrix), frames)).astype(int).tolist()))
+    fig = build_gaussian_figure(
+        trained_estimator,
+        matrix,
+        target,
+        sizes=sizes,
+        order=balanced_order(target, random_state),
+        feature_names=_names(X, 2),
+        title=title if title is not None else f"{KINDS[type(trained_estimator).__name__]}: Gaussian class models",
+        dec=dec,
+        frame_duration=int(frame_duration),
+        theme=default_theme(theme),
+    )
+    return finish_lesson(fig, family="lesson", **_visual(locals()))
+
+
+def visualize_perceptron(
+    estimator,
+    X,
+    y,
+    *,
+    epochs=10,
+    max_frames=60,
+    random_state=0,
+    dec=3,
+    frame_duration=350,
+    transition_duration=None,
+    title=None,
+    theme=None,
+    format="dashboard",
+    density=None,
+    size="default",
+    width=None,
+    height=None,
+    responsive=False,
+    fit_width=True,
+    reduced_motion=False,
+):
+    """Replay the perceptron rule one mistake at a time.
+
+    A clone of the estimator is fed one point at a time with ``partial_fit``,
+    so every update is scikit-learn's own: a misclassified point moves the
+    boundary towards itself, ``w ← w + η yᵢ xᵢ``. Each frame is one update:
+    the boundary before and after, the point that caused it, the predicted
+    half-plane, and the points still misclassified; the right panel counts
+    them. The replay stops after an epoch without updates (on separable data
+    it always does) or after ``epochs`` epochs.
+
+    Args:
+        estimator: A ``Perceptron`` (fitted or not; only its settings are used).
+        X: Input matrix with two columns.
+        y: Binary labels.
+        epochs: Most passes over the data.
+        max_frames: Most updates shown; longer runs are subsampled evenly.
+        random_state: Seed of the order of each epoch when the estimator shuffles.
+        dec: Decimal places in the state equation.
+        frame_duration: Display time per frame in milliseconds.
+        transition_duration: Visual interpolation between frames, or ``None``.
+        title: Optional figure title.
+        theme: Theme or skin name; ``None`` uses the default theme.
+        format: ``"dashboard"``, ``"compact"``, or ``"report"``.
+        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        size: Canvas preset, as in :func:`mlektic.visualize_lr`.
+        width: Explicit width in pixels, overriding ``size``.
+        height: Explicit height in pixels, overriding ``size``.
+        responsive: Let Plotly resize the figure with its container.
+        fit_width: Scale the figure down, never up, in a narrower container.
+        reduced_motion: Show the final state without animation controls.
+    """
+    if type(estimator).__name__ != "Perceptron":
+        raise TypeError("visualize_perceptron expects a Perceptron.")
+    matrix, target = _matrix(X, y)
+    if matrix.shape[1] != 2:
+        raise ValueError("visualize_perceptron draws the input plane, so X must have exactly two columns.")
+    if len(np.unique(target)) != 2:
+        raise ValueError("visualize_perceptron draws one boundary, so y must have exactly two classes.")
+    check_count("epochs", epochs, minimum=1)
+    check_count("max_frames", max_frames, minimum=2)
+    _check_dec(dec)
+    run = replay_perceptron(estimator, matrix, target, epochs=int(epochs), random_state=random_state)
+    fig = build_perceptron_figure(
+        run,
+        matrix,
+        target,
+        eta=float(estimator.eta0),
+        max_frames=int(max_frames),
+        feature_names=_names(X, 2),
+        title=title if title is not None else "Perceptron: learning from mistakes",
+        dec=dec,
+        frame_duration=int(frame_duration),
+        theme=default_theme(theme),
+    )
+    return finish_lesson(fig, family="lesson", **_visual(locals()))
+
+
+def visualize_svm_lift(
+    trained_estimator,
+    X,
+    y,
+    *,
+    lift_frames=25,
+    turn_frames=25,
+    dec=3,
+    frame_duration=120,
+    transition_duration=None,
+    title=None,
+    theme=None,
+    format="dashboard",
+    density=None,
+    size="default",
+    width=None,
+    height=None,
+    responsive=False,
+    fit_width=True,
+    reduced_motion=False,
+):
+    """Lift a kernel SVM's inputs to the height ``f(x)`` so its curved boundary becomes a flat cut.
+
+    The points and the decision surface ``z = f(x)`` rise from the input plane
+    to their heights; then the camera turns to a low side view. The boundary
+    is where the surface crosses the plane ``f = 0`` and the margins where it
+    crosses ``f = ±1``; support vectors are drawn larger. 3D frames redraw
+    WebGL, so they play more slowly than the 2D lessons.
+
+    Args:
+        trained_estimator: Fitted binary ``SVC`` on two inputs.
+        X: Input matrix with two columns.
+        y: Labels.
+        lift_frames: Frames that raise the points from height 0 to ``f(x)``.
+        turn_frames: Frames that turn the camera afterwards (0 for none).
+        dec: Decimal places in the state equation.
+        frame_duration: Display time per frame in milliseconds.
+        transition_duration: Visual interpolation between frames, or ``None``.
+        title: Optional figure title.
+        theme: Theme or skin name; ``None`` uses the default theme.
+        format: ``"dashboard"``, ``"compact"``, or ``"report"``.
+        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        size: Canvas preset, as in :func:`mlektic.visualize_lr`.
+        width: Explicit width in pixels, overriding ``size``.
+        height: Explicit height in pixels, overriding ``size``.
+        responsive: Let Plotly resize the figure with its container.
+        fit_width: Scale the figure down, never up, in a narrower container.
+        reduced_motion: Show the final state without animation controls.
+    """
+    if type(trained_estimator).__name__ != "SVC":
+        raise TypeError("visualize_svm_lift expects a fitted SVC.")
+    matrix, target = _two_column_classifier(trained_estimator, X, y, "visualize_svm_lift")
+    if len(trained_estimator.classes_) != 2:
+        raise ValueError("visualize_svm_lift draws one surface, so the SVC must be binary.")
+    check_count("lift_frames", lift_frames, minimum=2)
+    check_count("turn_frames", turn_frames, minimum=0)
+    _check_dec(dec)
+    fig = build_svm_lift_figure(
+        trained_estimator,
+        matrix,
+        target,
+        lift_frames=int(lift_frames),
+        turn_frames=int(turn_frames),
+        feature_names=_names(X, 2),
+        title=title if title is not None else f"Kernel lift: the {trained_estimator.kernel} SVM in 3D",
+        dec=dec,
+        frame_duration=int(frame_duration),
+        theme=default_theme(theme),
+    )
+    return finish_lesson(fig, family="lesson", **_visual(locals()))
+
+
 __all__ = [
     "visualize_bias_variance",
     "visualize_boosting",
+    "visualize_calibration",
+    "visualize_gaussian_classifier",
     "visualize_knn",
+    "visualize_perceptron",
     "visualize_regularization",
     "visualize_svm",
+    "visualize_svm_lift",
     "visualize_threshold",
     "visualize_tree",
 ]

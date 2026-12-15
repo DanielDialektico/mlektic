@@ -198,3 +198,85 @@ def test_svm_margin_narrows_as_c_rises_and_ends_at_the_estimator(three_blobs):
     assert meta["support_vectors"][0] >= meta["support_vectors"][-1]
     with pytest.raises(ValueError, match="binary"):
         visualize_svm(SVC().fit(X, y), X, y)
+
+
+def test_calibration_bins_are_scikit_learns(two_inputs):
+    from sklearn.calibration import calibration_curve
+
+    from mlektic import visualize_calibration
+
+    X, y = two_inputs
+    labels = (y > 0).astype(int)
+    model = LogisticRegression().fit(X, labels)
+    probabilities = model.predict_proba(X)[:, 1]
+    for strategy in ("uniform", "quantile"):
+        meta = visualize_calibration(model, X, labels, n_bins=8, strategy=strategy).layout.meta["mlektic_calibration"]
+        observed, predicted = calibration_curve(labels, probabilities, n_bins=8, strategy=strategy)
+        np.testing.assert_allclose(meta["fraction_positive"], observed)
+        np.testing.assert_allclose(meta["mean_predicted"], predicted)
+        assert sum(meta["counts"]) == len(X)
+        gaps = np.abs(np.asarray(meta["mean_predicted"]) - meta["fraction_positive"])
+        assert meta["ece"] == pytest.approx(float(np.sum(np.asarray(meta["counts"]) / len(X) * gaps)))
+    with pytest.raises(ValueError, match="strategy"):
+        visualize_calibration(model, X, labels, strategy="kmeans")
+
+
+@pytest.mark.parametrize("kind", ["LDA", "QDA", "NB"])
+def test_gaussian_classifier_ends_on_the_estimators_fit(kind):
+    from sklearn.discriminant_analysis import LinearDiscriminantAnalysis, QuadraticDiscriminantAnalysis
+    from sklearn.naive_bayes import GaussianNB
+
+    from mlektic import visualize_gaussian_classifier
+
+    rng = np.random.default_rng(1)
+    X = np.vstack([rng.normal(c, 0.8, (40, 2)) for c in [(0, 0), (3, 1), (1, 3)]])
+    y = np.repeat([0, 1, 2], 40)
+    model = {"LDA": LinearDiscriminantAnalysis(), "QDA": QuadraticDiscriminantAnalysis(), "NB": GaussianNB()}[kind]
+    model.fit(X, y)
+    figure = visualize_gaussian_classifier(model, X, y, frames=8)
+    meta = figure.layout.meta["mlektic_gaussian_classifier"]
+    assert meta["final_matches_estimator"] is True
+    assert meta["sizes"][-1] == len(X) and meta["sizes"][0] == 9
+    assert meta["accuracy_all"][-1] == pytest.approx(model.score(X, y))
+    with pytest.raises(TypeError, match="LinearDiscriminantAnalysis"):
+        visualize_gaussian_classifier(LogisticRegression().fit(X, y), X, y)
+
+
+def test_perceptron_replay_uses_scikit_learns_updates():
+    from sklearn.linear_model import Perceptron
+
+    from mlektic import visualize_perceptron
+    from mlektic.visualization.supervised.perceptron import replay_perceptron
+
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(60, 2))
+    y = (X[:, 0] - X[:, 1] > 0).astype(int)
+    X[y == 1] += [0.2, -0.2]
+    run = replay_perceptron(Perceptron(), X, y, epochs=50, random_state=0)
+    assert run["converged"] and run["updates_per_epoch"][-1] == 0
+    assert run["updates"][-1]["mistakes"] == 0
+    # Every update is w ← w + η yᵢ xᵢ for the point that triggered it.
+    for before, after in zip(run["updates"], run["updates"][1:]):
+        sign = 1.0 if y[after["point"]] == 1 else -1.0
+        np.testing.assert_allclose(after["w"] - before["w"], sign * X[after["point"]])
+    np.testing.assert_allclose(run["model"].coef_[0], run["updates"][-1]["w"])
+    meta = visualize_perceptron(Perceptron(), X, y, max_frames=5).layout.meta["mlektic_perceptron"]
+    assert len(meta["frames"]) == 5 and meta["frames"][0] == 0 and meta["frames"][-1] == meta["updates"]
+
+
+def test_svm_lift_heights_are_the_decision_function():
+    from sklearn.datasets import make_circles
+    from sklearn.svm import SVC
+
+    from mlektic import visualize_svm_lift
+
+    X, y = make_circles(80, noise=0.1, factor=0.4, random_state=0)
+    model = SVC(kernel="rbf", C=3).fit(X, y)
+    figure = visualize_svm_lift(model, X, y, lift_frames=4, turn_frames=2)
+    meta = figure.layout.meta["mlektic_svm_lift"]
+    np.testing.assert_allclose(meta["heights"], model.decision_function(X))
+    assert meta["support_vectors"] == len(model.support_)
+    assert len(figure.frames) == 6
+    assert figure.frames[-1].layout.scene.camera.eye.z < figure.frames[0].layout.scene.camera.eye.z
+    with pytest.raises(TypeError, match="SVC"):
+        visualize_svm_lift(LinearSVC().fit(X, y), X, y)
