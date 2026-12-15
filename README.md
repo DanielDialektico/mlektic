@@ -108,6 +108,23 @@ fig.show()
 
 Binary views connect the linear score, sigmoid probability, fitted class order, and decision. Multiclass views resolve supported Softmax or normalized one-vs-rest probability semantics and retain the estimator's `classes_` ordering.
 
+## Unsupervised lessons
+
+Three lessons animate how an unsupervised estimator reaches its solution on two input features, and end at the fitted estimator's own result:
+
+```python
+from sklearn.cluster import KMeans
+from sklearn.decomposition import PCA
+from sklearn.mixture import GaussianMixture
+from mlektic import visualize_gmm, visualize_kmeans, visualize_pca
+
+visualize_kmeans(KMeans(3, n_init=1, random_state=7).fit(X2), X2)   # assign / update, Voronoi cells, inertia
+visualize_pca(PCA().fit(X2), X2)                                    # a direction turning to the largest variance
+visualize_gmm(GaussianMixture(3, random_state=0).fit(X2), X2)       # EM: responsibilities, 1σ/2σ ellipses, log-likelihood
+```
+
+K-Means replays Lloyd's algorithm from scikit-learn's own seeding and the mixture replays scikit-learn's own EM one iteration at a time; with `n_init=1` and an integer `random_state` both reproduce the fit exactly, and `layout.meta` records whether the replay reached the estimator's result.
+
 ## Academic mathematical detail
 
 The default `detail="essential"` keeps the compact main figure and full machine-readable contract. Use `"academic"` for a fitted-model derivation or `"complete"` for objective, metrics, preprocessing, regularization, and optimizer caveats:

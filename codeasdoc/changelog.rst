@@ -27,6 +27,12 @@ off with one argument:
 Added
 -----
 
+- unsupervised lessons on two input features: ``visualize_kmeans`` (Lloyd's
+  assignment and update steps with Voronoi cells and inertia),
+  ``visualize_pca`` (a direction turning to the largest projected variance),
+  and ``visualize_gmm`` (scikit-learn's own EM with 1σ/2σ ellipses and the
+  log-likelihood), each ending at the estimator's result (see
+  :doc:`unsupervised_lesson`);
 - ``visualize_lr_descent``: simulated gradient descent on a one-input linear
   model's objective, with the line in the data and the path of
   :math:`(\theta_0,\theta_1)` over the level curves of :math:`J`, ending at the

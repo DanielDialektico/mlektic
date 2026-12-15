@@ -19,6 +19,17 @@ Public tabular visualization
 
 .. autofunction:: mlektic.api.logistic.explain_logistic_prediction
 
+Public unsupervised lessons
+===========================
+
+.. module:: mlektic.api.unsupervised
+
+.. autofunction:: mlektic.api.unsupervised.visualize_kmeans
+
+.. autofunction:: mlektic.api.unsupervised.visualize_pca
+
+.. autofunction:: mlektic.api.unsupervised.visualize_gmm
+
 History services
 ================
 

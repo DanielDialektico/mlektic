@@ -2167,6 +2167,67 @@ x=torch.randn(2,4)"""
         ],
         "learn_04_neural_architectures.ipynb",
     )
+    lesson_common(
+        "Learn 06 — unsupervised learning",
+        "Watch K-Means, PCA, and a Gaussian mixture reach the estimator's own solution, step by step.",
+        [
+            code(
+                "from sklearn.cluster import KMeans\nfrom sklearn.decomposition import PCA\n"
+                "from sklearn.mixture import GaussianMixture\n"
+                "from mlektic import visualize_gmm, visualize_kmeans, visualize_pca\n"
+                "rng=np.random.default_rng(0)\n"
+                "X=np.vstack([rng.normal(c,0.9,(70,2)) for c in [(0,0),(3,1),(1.5,3)]])"
+            ),
+            markdown(
+                "## K-Means: assign, then update\n\nEach assignment step colours every point by its nearest centre "
+                "(the shaded cells); each update step moves every centre to the mean of its points. "
+                "The inertia never increases."
+            ),
+            *case(
+                "LEARN-UNSUP-KMEANS",
+                "Lloyd's replay from scikit-learn's k-means++ start reaches the estimator's centres; "
+                "inertia never increases; cells match the assignments",
+                "km=KMeans(3,n_init=1,random_state=7).fit(X)\n"
+                "f=visualize_kmeans(km,X)\n"
+                "m=f.layout.meta['mlektic_kmeans']\n"
+                "print(m['matches_estimator'], m['iterations'], round(m['inertia'][-1],3), round(km.inertia_,3))\n"
+                "display(f)",
+            ),
+            markdown(
+                "## PCA: the direction of largest variance\n\nA direction turns from the second principal axis "
+                "to the first; the variance of the projections rises from λ₂ to λ₁ while the squared distances "
+                "to the line fall by the same amount."
+            ),
+            *case(
+                "LEARN-UNSUP-PCA",
+                "the sweep ends on PC1 with variance equal to explained_variance_[0]",
+                "Z=rng.multivariate_normal([2,1],[[3,1.6],[1.6,1.4]],150)\n"
+                "p=PCA().fit(Z)\n"
+                "f=visualize_pca(p,Z)\n"
+                "print(f.layout.meta['mlektic_pca']['matches_estimator'], p.explained_variance_.round(3))\n"
+                "display(f)",
+            ),
+            markdown(
+                "## Gaussian mixture: expectation–maximisation\n\nThe E step shares every point among the "
+                "components (faded points are shared); the M step refits each component to its share. "
+                "The mean log-likelihood never decreases."
+            ),
+            *case(
+                "LEARN-UNSUP-GMM",
+                "scikit-learn's own EM replayed state for state; log-likelihood monotone; ellipses at 1σ and 2σ",
+                "g=GaussianMixture(3,init_params='random_from_data',random_state=0).fit(X)\n"
+                "f=visualize_gmm(g,X)\n"
+                "m=f.layout.meta['mlektic_gmm']\n"
+                "print(m['exact_replay'], m['monotone'], m['iterations'], g.n_iter_)\n"
+                "display(f)",
+            ),
+            markdown(
+                "## Reflection\n\nK-Means and EM both alternate two steps that each improve one objective. "
+                "Why can both stop at a local optimum, and what does `n_init` do about it?"
+            ),
+        ],
+        "learn_06_unsupervised.ipynb",
+    )
 
 
 def build_realistic_scenarios() -> None:
@@ -3002,6 +3063,7 @@ def build_manifest() -> None:
             "STYLE-DEFAULTS-FIT-REGIONS",
             "LEARN-LINEAR-DESCENT",
         ],
+        "codeasdoc/unsupervised_lesson.rst": ["LEARN-UNSUP-KMEANS", "LEARN-UNSUP-PCA", "LEARN-UNSUP-GMM"],
         "codeasdoc/logistic_lesson.rst": [
             "LEARN-LOGISTIC-BINARY",
             "LEARN-LOGISTIC-MULTI",

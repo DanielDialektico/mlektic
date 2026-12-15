@@ -34,6 +34,19 @@ back off with one argument.
   three or more inputs; `show_diagnostics=False` leaves it out.
 
 ### Added
+- Unsupervised lessons on two input features, each ending at the fitted
+  estimator's own result (`mlektic.visualization.unsupervised`):
+  - `visualize_kmeans` replays Lloyd's algorithm from scikit-learn's seeding
+    (k-means++, random, or the `init` array) as assignment and update frames,
+    with Voronoi cells, centre paths, and the inertia after every half-step;
+  - `visualize_pca` turns a direction from the second principal axis to the
+    first, with every projection and its distance to the line, and plots the
+    projected variance rising from `λ₂` to `λ₁`;
+  - `visualize_gmm` replays scikit-learn's own EM one warm-started iteration
+    at a time, with points by responsibility, 1σ/2σ ellipses for every
+    `covariance_type`, and the mean log-likelihood.
+  With `n_init=1` and an integer seed the K-Means and mixture replays
+  reproduce the fit exactly; `layout.meta` records whether they reached it.
 - `visualize_lr_descent` runs real gradient descent on the objective of a
   one-input `LinearRegression`, `Ridge`, or `RidgeCV` (the mean squared error,
   plus `(alpha/n)·θ₁²` for ridge) and animates the line in the data next to the

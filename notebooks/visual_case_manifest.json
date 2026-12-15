@@ -1141,6 +1141,18 @@
     "REAL-NN-BRANCH-ATTENTION": {
       "notebook": "notebooks/learn/learn_05_realistic_scenarios_with_neural.ipynb",
       "cell_index": 62
+    },
+    "LEARN-UNSUP-KMEANS": {
+      "notebook": "notebooks/learn/learn_06_unsupervised.ipynb",
+      "cell_index": 6
+    },
+    "LEARN-UNSUP-PCA": {
+      "notebook": "notebooks/learn/learn_06_unsupervised.ipynb",
+      "cell_index": 9
+    },
+    "LEARN-UNSUP-GMM": {
+      "notebook": "notebooks/learn/learn_06_unsupervised.ipynb",
+      "cell_index": 12
     }
   },
   "documents": {
@@ -1160,6 +1172,11 @@
       "LR-ND-DIAGNOSTICS",
       "STYLE-DEFAULTS-FIT-REGIONS",
       "LEARN-LINEAR-DESCENT"
+    ],
+    "codeasdoc/unsupervised_lesson.rst": [
+      "LEARN-UNSUP-KMEANS",
+      "LEARN-UNSUP-PCA",
+      "LEARN-UNSUP-GMM"
     ],
     "codeasdoc/logistic_lesson.rst": [
       "LEARN-LOGISTIC-BINARY",
