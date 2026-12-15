@@ -26,6 +26,7 @@ the actual training process.
    supervised_lessons
    unsupervised_lesson
    neural_execution_graphs
+   torch_corpus
    history_semantics
    mathematical_parity
    mathematical_conventions

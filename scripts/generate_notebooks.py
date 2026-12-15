@@ -1374,6 +1374,20 @@ values, captions, cards, curves, and colour bars must stay readable.
             "3-D slice and synchronized top view of the same projected path",
             "display(visualize_nn_loss_landscape(blob_model,blob_X,blob_y,blob_loss,blob_history,grid_size=31,theme='chalkboard'))",
         ),
+        (
+            "NN-CORPUS-CODEX",
+            "hierarchical PyTorch mathematical corpus HTML codex in the default Da Vinci skin",
+            "from mlektic.corpus import build_math_corpus, display_corpus_html\n"
+            "corpus_doc=build_math_corpus(blob_model,blob_X[:4],targets=blob_y[:4],loss_fn=blob_loss,depth='all',title='Neural Mathematical Codex',theme='davinci')\n"
+            "display(display_corpus_html(corpus_doc,theme='davinci'))",
+        ),
+        (
+            "NN-CORPUS-RECORDER",
+            "multi-snapshot mathematical corpus reconstructed from TorchTrainingRecorder history",
+            "from mlektic.corpus import display_corpus_html, snapshots_from_recorder\n"
+            "rec_doc=snapshots_from_recorder(blob_model,blob_X[:4],blob_history,depth='all',title='Recorded Training Corpus',theme='editorial')\n"
+            "display(display_corpus_html(rec_doc,theme='editorial'))",
+        ),
     ]
     for item in geometry_cases:
         cells.extend(case(*item))
@@ -3334,6 +3348,10 @@ def build_manifest() -> None:
             "NN-LARGE-BACKPROPAGATION",
             "NN-LARGE-LOSS-LANDSCAPE",
             "MOTION-OUTPUT-STAGE-PRECISION",
+        ],
+        "codeasdoc/torch_corpus.rst": [
+            "NN-CORPUS-CODEX",
+            "NN-CORPUS-RECORDER",
         ],
         "codeasdoc/history_semantics.rst": [
             "MOTION-NATIVE-SLOW",
