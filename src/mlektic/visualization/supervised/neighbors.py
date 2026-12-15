@@ -133,7 +133,8 @@ def build_knn_figure(
         frame_duration=frame_duration,
         feature_names=feature_names[:2],
         left_ranges=box,
-        right_axes={"x": dict(title="k (neighbours)"), "y": dict(title="accuracy", range=[0, 1.04])},
+        right_axes={"x": dict(title="k (neighbours)", range=[min(ks) - 0.5, max(ks) + 0.5]),
+                    "y": dict(title="accuracy", range=[0, 1.04])},
         equal_scale=False,
         theme=theme,
     )
@@ -240,7 +241,8 @@ def build_svm_figure(
         frame_duration=frame_duration,
         feature_names=feature_names[:2],
         left_ranges=box,
-        right_axes={"x": dict(title="C", type="log"), "y": dict(title="value", range=[0, 1.04])},
+        right_axes={"x": dict(title="C", type="log", range=[float(np.log10(Cs[0])) - 0.1, float(np.log10(Cs[-1])) + 0.1]),
+                    "y": dict(title="value", range=[0, 1.04])},
         equal_scale=kernel == "linear",
         theme=theme,
     )

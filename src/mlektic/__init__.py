@@ -39,7 +39,15 @@ from .api.optimize import (
     export_figure,
     show_optimized,
 )
-from .api.unsupervised import visualize_gmm, visualize_kmeans, visualize_pca
+from .api.unsupervised import (
+    visualize_autoencoder,
+    visualize_dbscan,
+    visualize_gmm,
+    visualize_hierarchical,
+    visualize_kmeans,
+    visualize_pca,
+    visualize_tsne,
+)
 from .core import (
     build_lr_figure,
     build_multivar_lr_figure,
@@ -86,6 +94,10 @@ __all__ = [
     "visualize_kmeans",
     "visualize_pca",
     "visualize_gmm",
+    "visualize_dbscan",
+    "visualize_hierarchical",
+    "visualize_tsne",
+    "visualize_autoencoder",
     "explain_lr_prediction",
     "build_logistic_figure",
     "fit_history_logistic",
