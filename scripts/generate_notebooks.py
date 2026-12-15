@@ -164,7 +164,7 @@ from notebooks._support import case_heading, linear_case, binary_case, multiclas
         (
             "SMOKE-LOG-MULTI-2D",
             "three class-probability surfaces",
-            "c=multiclass_case(2)\ndisplay(visualize_logistic(c.model,c.X,c.y,steps=8,max_frames=6,show_loss=True))",
+            "c=multiclass_case(2)\ndisplay(visualize_logistic(c.model,c.X,c.y,steps=8,max_frames=6,show_loss=True,probability_view='surfaces'))",
         ),
         (
             "SMOKE-LOG-MULTI-ND",
@@ -234,6 +234,18 @@ from notebooks._support import case_heading, linear_case, polynomial_linear_case
             "LR-MANY-FEATURES",
             "wrapped contribution mathematics for ten named features",
             "c=linear_case(10)\nnames=[f'feature_{i+1}_with_long_name' for i in range(10)]\ndisplay(visualize_lr(c.model,c.X,c.y,steps=8,max_frames=5,detail='complete',feature_names=names,sample_index=3,size='wide'))",
+        ),
+        (
+            "LR-ND-DIAGNOSTICS",
+            "three-or-more-input diagnostics band below the equation and loss: coefficient bars, predicted vs "
+            "observed with the identity line, and residuals around zero, all moving with the slider; the "
+            "equation and loss panel keep their size and nothing overlaps; with twenty inputs only the ten "
+            "largest fitted coefficients are drawn and the titles say so",
+            "c=linear_case(5)\n"
+            "display(visualize_lr(c.model,c.X,c.y,steps=12,max_frames=8,show_diagnostics=True))\n"
+            "c=linear_case(20)\n"
+            "fig=visualize_lr(c.model,c.X,c.y,steps=12,max_frames=8,show_diagnostics=True,theme='editorial')\n"
+            "print(fig.layout.meta['mlektic_diagnostics'])\ndisplay(fig)",
         ),
         (
             "LR-PRED-IN-RANGE",
@@ -455,6 +467,21 @@ from notebooks._support import case_heading, binary_case, multiclass_case, scale
             "c=binary_case(2)\ndisplay(visualize_logistic(c.model,c.X,c.y,steps=10,max_frames=6,threshold=0.7,detail='academic'))",
         ),
         (
+            "LOG-BINARY-DECISION-POINT",
+            "one-input decision point: a dotted line and a dot where the curve crosses the threshold, labelled "
+            "x* = value, move with the curve; none while the starting curve stays flat; the label sits below "
+            "the crossing on the side the curve leaves free; with a polynomial model both crossings are marked",
+            "c=binary_case(1)\n"
+            "display(visualize_logistic(c.model,c.X,c.y,steps=12,max_frames=8,threshold=0.7,show_loss=True))\n"
+            "import numpy as np\nfrom sklearn.linear_model import LogisticRegression\n"
+            "from sklearn.pipeline import make_pipeline\n"
+            "from sklearn.preprocessing import PolynomialFeatures\n"
+            "Xq=np.linspace(-3,3,150).reshape(-1,1); yq=(np.abs(Xq[:,0])<1.2).astype(int)\n"
+            "mq=make_pipeline(PolynomialFeatures(2),LogisticRegression(C=10)).fit(Xq,yq)\n"
+            "fig=visualize_logistic(mq,Xq,yq,steps=12,max_frames=8,detail='academic')\n"
+            "print(fig.layout.meta['mlektic_decision_point'])\ndisplay(fig)",
+        ),
+        (
             "LOG-THRESHOLD-METRICS",
             "Accuracy and F1 cards use the drawn threshold tau=0.8, not 0.5",
             "c=binary_case(1)\ndisplay(visualize_logistic(c.model,c.X,c.y,steps=10,max_frames=6,threshold=0.8,show_loss=True))",
@@ -487,7 +514,7 @@ from notebooks._support import case_heading, binary_case, multiclass_case, scale
         (
             "LOG-MULTI-FOCUS",
             "one selected class surface while preserving fitted order",
-            "c=multiclass_case(2,string_labels=True)\ndisplay(visualize_logistic(c.model,c.X,c.y,steps=10,max_frames=6,class_focus='group-1',show_class_labels=True,show_loss=True,detail='academic'))",
+            "c=multiclass_case(2,string_labels=True)\ndisplay(visualize_logistic(c.model,c.X,c.y,steps=10,max_frames=6,class_focus='group-1',show_class_labels=True,show_loss=True,detail='academic',probability_view='surfaces'))",
         ),
         (
             "LOG-MULTI-OVR",
@@ -641,8 +668,8 @@ from mlektic import (TorchTrainingRecorder, explain_nn_prediction,
                      visualize_nn_architecture, visualize_nn_blocks,
                      visualize_nn_backpropagation, visualize_nn_graph,
                      visualize_nn_hyperparameters,
-                     visualize_nn_loss_landscape, visualize_nn_training,
-                     visualize_nn_weights)
+                     visualize_nn_loss_landscape, visualize_nn_representation,
+                     visualize_nn_training, visualize_nn_weights)
 from notebooks._support import case_heading, torch_xor_case
 
 torch.manual_seed(17)
@@ -962,6 +989,43 @@ rule and scales the backward paths by genuine recorded layer-gradient norms.
             "NN-BACKPROP-XOR",
             "forward equations, backward chain rule, and globally comparable recorded gradient norms",
             "display(visualize_nn_backpropagation(xor_model,xor_history,input_sample=xor_X[:1],max_frames=None,frame_duration=1100,math_font_scale=1.2,size='wide'))",
+        )
+    )
+    cells.extend(
+        case(
+            "NN-READABLE-GRAPH-SLICE-COMPACT",
+            "graph edges on a symmetric square-root scale with a short header and buttons on the slider row; "
+            "projected representation stages that fill both axes with the boundary kept inside the data; an "
+            "automatic 41-point loss slice; and a compact explanation that fits its width",
+            """\
+rng = np.random.default_rng(3)
+torch.manual_seed(3)
+blob_X = torch.tensor(rng.normal(0, 1, (120, 2)), dtype=torch.float32)
+blob_y = ((blob_X[:, 0] * blob_X[:, 1]) > 0).float().unsqueeze(1)
+blob_model = torch.nn.Sequential(torch.nn.Linear(2, 8), torch.nn.Tanh(), torch.nn.Linear(8, 1))
+blob_loss = torch.nn.BCEWithLogitsLoss()
+blob_optimizer = torch.optim.Adam(blob_model.parameters(), lr=0.03)
+recorder = TorchTrainingRecorder(blob_model, optimizer=blob_optimizer, loss_fn=blob_loss, record_every=5)
+for step in range(200):
+    blob_optimizer.zero_grad()
+    logits = blob_model(blob_X)
+    loss = blob_loss(logits, blob_y)
+    loss.backward()
+    blob_optimizer.step()
+    recorder.record(step=step + 1, loss=loss, predictions=logits, targets=blob_y, task='classification')
+recorder.close()
+blob_history = recorder.to_history()
+graph = visualize_nn_graph(blob_model,blob_X[0],blob_history,max_frames=12,show_loss_panel=True)
+print(graph.layout.meta['mlektic_neural_evolution']['edge_scale'], graph.layout.margin.t)
+display(graph)
+representation = visualize_nn_representation(blob_model,blob_X,blob_history,targets=blob_y)
+print(representation.layout.meta['mlektic_neural_representation']['projections'])
+display(representation)
+landscape = visualize_nn_loss_landscape(blob_model,blob_X,blob_y,blob_loss,blob_history,max_frames=8)
+print({k: landscape.layout.meta['mlektic_neural_loss_slice'][k] for k in ('grid_size','grid_mode')})
+display(landscape)
+wide = torch.nn.Sequential(torch.nn.Linear(3, 4), torch.nn.ReLU(), torch.nn.Linear(4, 1))
+display(explain_nn_prediction(wide,torch.tensor([163.8,182.9,163.2]),size='compact'))""",
         )
     )
 
@@ -1329,7 +1393,10 @@ values, captions, cards, curves, and colour bars must stay readable.
 def build_motion() -> None:
     imports = """\
 from IPython.display import HTML, display
-from mlektic import export_figure, fit_history, show_optimized, visualize_logistic, visualize_lr, visualize_nn
+from mlektic import (
+    explain_lr_prediction, explain_nn_prediction, export_figure, fit_history, show_optimized,
+    visualize_logistic, visualize_lr, visualize_nn,
+)
 from notebooks._support import case_heading, binary_case, linear_case, multiclass_case, torch_xor_case
 linear = linear_case(1,estimator='sgd')
 logistic = binary_case(1,estimator='sgd')
@@ -1388,6 +1455,38 @@ complete composition and its temporal controls.
             "print({k:h['metadata']['source_detail'][k] for k in ('initial_state','replayed_epochs','epoch_source')})\n"
             "display(visualize_lr(linear.model,linear.X,linear.y,steps=30,smooth='ema',detail='complete'))",
         ),
+        (
+            "MOTION-CONTROL-ORDER-TICKS",
+            "Play, Pause, then Step in every figure (a heavy multiclass figure keeps the order with a full-size "
+            "Step), and loss-axis ticks at labels the slider shows plus the final state",
+            """\
+replay = visualize_lr(linear.model,linear.X,linear.y,steps=40,max_frames=None)
+heavy_case = multiclass_case(5)
+heavy = visualize_logistic(heavy_case.model,heavy_case.X,heavy_case.y,steps=12)
+for figure in (replay, heavy):
+    print(figure.layout.meta['mlektic_visual']['step_control'])
+    print([menu.buttons[0].label for menu in figure.layout.updatemenus])
+labels = [step.label for step in replay.layout.sliders[0].steps]
+print('loss-axis ticks:', replay.layout.xaxis2.ticktext)
+print('every tick is a slider step:', all(labels[i] == t for i, t in zip(replay.layout.xaxis2.tickvals, replay.layout.xaxis2.ticktext)))
+display(replay)
+display(heavy)""",
+        ),
+        (
+            "MOTION-OUTPUT-STAGE-PRECISION",
+            "prediction explanations open on the Output stage with every card filled (Reset clears them), and "
+            "every number, the metric cards included, prints `dec` decimals",
+            """\
+plane = linear_case(2)
+explanation = explain_lr_prediction(plane.model,plane.X,plane.y,x_query=[[0.5,-1.0]])
+print('active stage:', explanation.layout.updatemenus[0].buttons[explanation.layout.updatemenus[0].active].label)
+display(explanation)
+xor_model,xor_X,xor_history = torch_xor_case(steps=20)
+neural = explain_nn_prediction(xor_model,xor_X[0],history=xor_history)
+print('initial stage:', neural.layout.meta['mlektic_neural_prediction']['section_layout']['initial_stage'])
+display(neural)
+display(visualize_lr(linear.model,linear.X,linear.y,steps=20,dec=3,detail='complete'))""",
+        ),
     ]
     for item in cases:
         cells.extend(case(*item))
@@ -1418,7 +1517,7 @@ fluid_multiclass = visualize_logistic(multiclass.model,multiclass.X,multiclass.y
 multiclass_5d = multiclass_case(5)
 fluid_multiclass_5d = visualize_logistic(multiclass_5d.model,multiclass_5d.X,multiclass_5d.y,steps=60,max_frames=60,frame_duration=80)
 multiclass_3d = multiclass_case(2)
-fluid_multiclass_3d = visualize_logistic(multiclass_3d.model,multiclass_3d.X,multiclass_3d.y,steps=60,max_frames=60,frame_duration=80)
+fluid_multiclass_3d = visualize_logistic(multiclass_3d.model,multiclass_3d.X,multiclass_3d.y,steps=60,max_frames=60,frame_duration=80,probability_view='surfaces')
 """)
     )
     fluid_cases = [
@@ -1609,7 +1708,7 @@ over Play/Pause in each: the label must stay readable.
             "STYLE-SKIN-BLUEPRINT-3D",
             "scene walls, grid backdrop, and class surfaces in a 3D probability view",
             "mc2=multiclass_case(2)\n"
-            "display(visualize_logistic(mc2.model,mc2.X,mc2.y,steps=12,max_frames=12,theme='blueprint'))",
+            "display(visualize_logistic(mc2.model,mc2.X,mc2.y,steps=12,max_frames=12,theme='blueprint',probability_view='surfaces'))",
         ),
         (
             "STYLE-SKIN-EDITORIAL-NEURAL",
@@ -1633,7 +1732,7 @@ over Play/Pause in each: the label must stay readable.
             "STYLE-SKIN-DAVINCI-3D",
             "parchment backdrop with sepia text and class surfaces shaded in the skin palette",
             "mc2=multiclass_case(2)\n"
-            "display(visualize_logistic(mc2.model,mc2.X,mc2.y,steps=12,max_frames=12,theme='davinci'))",
+            "display(visualize_logistic(mc2.model,mc2.X,mc2.y,steps=12,max_frames=12,theme='davinci',probability_view='surfaces'))",
         ),
         (
             "STYLE-SKIN-DUSK-BINARY",
@@ -1646,6 +1745,24 @@ over Play/Pause in each: the label must stay readable.
             "classic colours with warm light, glow, trail, and residual segments on a binary sigmoid",
             "from notebooks._support import binary_case\nb1=binary_case(1)\n"
             "display(visualize_logistic(b1.model,b1.X,b1.y,steps=20,max_frames=20,show_loss=True,theme='lumen'))",
+        ),
+        (
+            "STYLE-DEFAULTS-FIT-REGIONS",
+            "the new defaults: a narrow pane scales the figure down whole (hover and slider still aligned); "
+            "two-input multiclass opens on regions with the loss panel and keeps regions and points while playing; "
+            "one-input logistic shows loss, metric cards and x*; three-input linear shows the diagnostics band",
+            "from IPython.display import HTML\n"
+            "from mlektic.visualization.playback import figure_scripts\n"
+            "from notebooks._support import binary_case\n"
+            "mc2=multiclass_case(2)\n"
+            "regions=visualize_logistic(mc2.model,mc2.X,mc2.y,steps=20,max_frames=20)\n"
+            "print(regions.layout.meta['mlektic_visual']['fit_width'], regions.layout.meta['mlektic_raster_frames']['converted_traces'])\n"
+            "display(HTML('<div style=\"width:720px;overflow-x:auto;border:1px dashed #888\">'"
+            "+regions.to_html(full_html=False,include_plotlyjs='cdn',include_mathjax='cdn',post_script=figure_scripts(regions))+'</div>'))\n"
+            "b1=binary_case(1)\n"
+            "display(visualize_logistic(b1.model,b1.X,b1.y,steps=20,max_frames=20))\n"
+            "lin3=linear_case(3)\n"
+            "display(visualize_lr(lin3.model,lin3.X,lin3.y,steps=20,max_frames=20))",
         ),
         (
             "STYLE-SKIN-DAVINCI-EXPLAINER",
@@ -1845,7 +1962,7 @@ def build_learning() -> None:
         "Connect coefficients, geometry, empirical error metrics, and original/transformed feature spaces.",
         [
             code(
-                "from mlektic import explain_lr_prediction, visualize_lr\nfrom notebooks._support import linear_case, polynomial_linear_case\nc=linear_case(2)"
+                "from mlektic import explain_lr_prediction, visualize_lr, visualize_lr_descent\nfrom notebooks._support import linear_case, polynomial_linear_case\nc=linear_case(2)"
             ),
             markdown("## Linear form\n\nFor two features, $\\hat y=\\theta_0+\\theta_1x_1+\\theta_2x_2$ is a plane."),
             *case(
@@ -1858,6 +1975,24 @@ def build_learning() -> None:
                 "LEARN-LINEAR-POLY",
                 "polynomial features produce a curve but remain linear in theta",
                 "p=polynomial_linear_case()\ndisplay(visualize_lr(p.model,p.X,p.y,steps=12,max_frames=7,detail='complete'))",
+            ),
+            markdown(
+                "## Gradient descent on the same objective\n\n"
+                "`LinearRegression` has no trajectory; `visualize_lr_descent` runs gradient descent on its squared error "
+                "and ends at the estimator's own solution. Compare the raw input, the standardised input, and mini-batches."
+            ),
+            *case(
+                "LEARN-LINEAR-DESCENT",
+                "simulated descent ends at the estimator's solution; scaling makes the level curves circles; "
+                "mini-batches zigzag; a step above 2/L diverges and says so",
+                "d=linear_case(1)\n"
+                "raw=visualize_lr_descent(d.model,d.X,d.y)\n"
+                "m=raw.layout.meta['mlektic_descent']\n"
+                "print(m['estimator_matches_optimum'], round(m['final_distance_to_optimum'],4), m['diverged'])\n"
+                "display(raw)\n"
+                "display(visualize_lr_descent(d.model,d.X,d.y,scale_features=True,steps=10))\n"
+                "display(visualize_lr_descent(d.model,d.X,d.y,batch_size=8,steps=80))\n"
+                "print(visualize_lr_descent(d.model,d.X,d.y,learning_rate=1.5,steps=30).layout.meta['mlektic_descent']['diverged'])",
             ),
             markdown(
                 "## Reflection\n\nExplain why interpolation MSE is not an optimizer loss and why the fitted endpoint is nevertheless exact."
@@ -2031,6 +2166,256 @@ x=torch.randn(2,4)"""
             ),
         ],
         "learn_04_neural_architectures.ipynb",
+    )
+    lesson_common(
+        "Learn 06 — unsupervised learning",
+        "Watch K-Means, PCA, and a Gaussian mixture reach the estimator's own solution, step by step.",
+        [
+            code(
+                "from sklearn.cluster import KMeans\nfrom sklearn.decomposition import PCA\n"
+                "from sklearn.mixture import GaussianMixture\n"
+                "from mlektic import (visualize_autoencoder, visualize_dbscan, visualize_gmm, visualize_hierarchical,\n"
+                "    visualize_kmeans, visualize_pca, visualize_tsne)\n"
+                "rng=np.random.default_rng(0)\n"
+                "X=np.vstack([rng.normal(c,0.9,(70,2)) for c in [(0,0),(3,1),(1.5,3)]])"
+            ),
+            markdown(
+                "## K-Means: assign, then update\n\nEach assignment step colours every point by its nearest centre "
+                "(the shaded cells); each update step moves every centre to the mean of its points. "
+                "The inertia never increases."
+            ),
+            *case(
+                "LEARN-UNSUP-KMEANS",
+                "Lloyd's replay from scikit-learn's k-means++ start reaches the estimator's centres; "
+                "inertia never increases; cells match the assignments",
+                "km=KMeans(3,n_init=1,random_state=7).fit(X)\n"
+                "f=visualize_kmeans(km,X)\n"
+                "m=f.layout.meta['mlektic_kmeans']\n"
+                "print(m['matches_estimator'], m['iterations'], round(m['inertia'][-1],3), round(km.inertia_,3))\n"
+                "display(f)",
+            ),
+            markdown(
+                "## PCA: the direction of largest variance\n\nA direction turns from the second principal axis "
+                "to the first; the variance of the projections rises from λ₂ to λ₁ while the squared distances "
+                "to the line fall by the same amount."
+            ),
+            *case(
+                "LEARN-UNSUP-PCA",
+                "the sweep ends on PC1 with variance equal to explained_variance_[0]",
+                "Z=rng.multivariate_normal([2,1],[[3,1.6],[1.6,1.4]],150)\n"
+                "p=PCA().fit(Z)\n"
+                "f=visualize_pca(p,Z)\n"
+                "print(f.layout.meta['mlektic_pca']['matches_estimator'], p.explained_variance_.round(3))\n"
+                "display(f)",
+            ),
+            markdown(
+                "## Gaussian mixture: expectation–maximisation\n\nThe E step shares every point among the "
+                "components (faded points are shared); the M step refits each component to its share. "
+                "The mean log-likelihood never decreases."
+            ),
+            *case(
+                "LEARN-UNSUP-GMM",
+                "scikit-learn's own EM replayed state for state; log-likelihood monotone; ellipses at 1σ and 2σ",
+                "g=GaussianMixture(3,init_params='random_from_data',random_state=0).fit(X)\n"
+                "f=visualize_gmm(g,X)\n"
+                "m=f.layout.meta['mlektic_gmm']\n"
+                "print(m['exact_replay'], m['monotone'], m['iterations'], g.n_iter_)\n"
+                "display(f)",
+            ),
+            markdown(
+                "## DBSCAN and agglomerative clustering\n\nDBSCAN grows clusters through the ε-balls of core points "
+                "and leaves the rest as noise; agglomerative clustering merges the closest clusters, and cutting "
+                "its dendrogram lower leaves fewer of them."
+            ),
+            *case(
+                "LEARN-UNSUP-DBSCAN-HIERARCHY",
+                "DBSCAN ends on the estimator's labels (core points larger, noise as ×); "
+                "the dendrogram cut falls to the estimator's clusters",
+                "from sklearn.cluster import DBSCAN, AgglomerativeClustering\n"
+                "from sklearn.datasets import make_moons\n"
+                "M,_=make_moons(200,noise=0.07,random_state=0)\n"
+                "M=np.vstack([M,rng.uniform(-1.5,2.5,(15,2))])\n"
+                "db=DBSCAN(eps=0.2,min_samples=5).fit(M)\n"
+                "f=visualize_dbscan(db,M)\n"
+                "print(f.layout.meta['mlektic_dbscan']['matches_estimator'])\n"
+                "display(f)\n"
+                "h=visualize_hierarchical(AgglomerativeClustering(3).fit(X),X)\n"
+                "print(h.layout.meta['mlektic_hierarchy']['agreement_with_estimator'])\n"
+                "display(h)",
+            ),
+            markdown(
+                "## t-SNE and autoencoders\n\nt-SNE is a reimplementation (scikit-learn keeps no intermediate "
+                "embeddings); the autoencoder lesson reloads every checkpoint a recorder captured."
+            ),
+            *case(
+                "LEARN-UNSUP-TSNE-AUTOENCODER",
+                "t-SNE separates the digits after early exaggeration and the KL divergence drops; "
+                "autoencoder codes spread out while the reconstruction error falls",
+                "from sklearn.datasets import load_digits\n"
+                "import torch\n"
+                "from mlektic import TorchTrainingRecorder\n"
+                "d=load_digits()\n"
+                "idx=rng.choice(len(d.data),300,replace=False)\n"
+                "D=d.data[idx]/16\n"
+                "display(visualize_tsne(D,d.target[idx]))\n"
+                "torch.manual_seed(0)\n"
+                "enc=torch.nn.Sequential(torch.nn.Linear(64,16),torch.nn.Tanh(),torch.nn.Linear(16,2))\n"
+                "ae=torch.nn.Sequential(enc,torch.nn.Sequential(torch.nn.Linear(2,16),torch.nn.Tanh(),torch.nn.Linear(16,64)))\n"
+                "T=torch.tensor(D,dtype=torch.float32)\n"
+                "opt=torch.optim.Adam(ae.parameters(),lr=0.01)\n"
+                "loss_fn=torch.nn.MSELoss()\n"
+                "rec=TorchTrainingRecorder(ae,optimizer=opt,loss_fn=loss_fn,record_every=10)\n"
+                "for step in range(401):\n"
+                "    opt.zero_grad(); loss=loss_fn(ae(T),T); loss.backward(); opt.step(); rec.record(step,loss=loss)\n"
+                "display(visualize_autoencoder(ae,enc,D,rec.to_history(),d.target[idx]))",
+            ),
+            markdown(
+                "## How many clusters, how many components\n\nInertia always falls with k; the silhouette does "
+                "not. Reconstruction error with k components is the variance of the components left out."
+            ),
+            *case(
+                "LEARN-UNSUP-SELECTION",
+                "the elbow and the best silhouette fall on the true number of blobs; digits sharpen as k grows "
+                "and the reconstruction error equals the variance left out",
+                "from sklearn.cluster import KMeans\n"
+                "from sklearn.decomposition import PCA\n"
+                "from mlektic import visualize_kmeans_selection, visualize_pca_reconstruction\n"
+                "s=visualize_kmeans_selection(KMeans(3,n_init=10,random_state=0).fit(X),X)\n"
+                "m=s.layout.meta['mlektic_kmeans_selection']\n"
+                "print(m['elbow_k'], m['best_silhouette_k'])\n"
+                "display(s)\n"
+                "p=visualize_pca_reconstruction(PCA().fit(d.data),d.data,rows=[0,1,2,3,4],image_shape=(8,8))\n"
+                "r=p.layout.meta['mlektic_pca_reconstruction']\n"
+                "print(np.allclose(r['reconstruction_mse'],r['variance_left_out']))\n"
+                "display(p)",
+            ),
+            markdown(
+                "## UMAP\n\nA reimplementation, like t-SNE: the fuzzy neighbour graph, a and b fitted to "
+                "min_dist, a spectral start, attraction along edges and repulsion from random pairs."
+            ),
+            *case(
+                "LEARN-UNSUP-UMAP",
+                "a and b match UMAP's for min_dist 0.1 (about 1.58 and 0.90); the digits separate and the share "
+                "of preserved neighbours rises after the first epochs",
+                "from mlektic import visualize_umap\n"
+                "u=visualize_umap(D,d.target[idx])\n"
+                "m=u.layout.meta['mlektic_umap']\n"
+                "print(round(m['a'],2), round(m['b'],2), round(m['neighbour_preservation'][-1],3))\n"
+                "display(u)",
+            ),
+            markdown(
+                "## Reflection\n\nK-Means and EM both alternate two steps that each improve one objective. "
+                "Why can both stop at a local optimum, and what does `n_init` do about it?"
+            ),
+        ],
+        "learn_06_unsupervised.ipynb",
+    )
+    lesson_common(
+        "Learn 07 — supervised lessons",
+        "Regularization, bias and variance, thresholds, trees, boosting, neighbours, and margins, one idea per figure.",
+        [
+            code(
+                "from sklearn.ensemble import GradientBoostingRegressor\n"
+                "from sklearn.linear_model import Lasso, LogisticRegression, Ridge\n"
+                "from sklearn.model_selection import train_test_split\n"
+                "from sklearn.neighbors import KNeighborsClassifier\n"
+                "from sklearn.svm import SVC\n"
+                "from sklearn.tree import DecisionTreeClassifier\n"
+                "from mlektic import (visualize_bias_variance, visualize_boosting, visualize_knn,\n"
+                "    visualize_regularization, visualize_svm, visualize_threshold, visualize_tree)\n"
+                "rng=np.random.default_rng(0)\n"
+                "X2=rng.normal(size=(80,2))@np.array([[1,0.6],[0,0.8]])\n"
+                "y2=3*X2[:,0]-1.5*X2[:,1]+rng.normal(0,1,80)\n"
+                "C=np.vstack([rng.normal(c,0.9,(60,2)) for c in [(0,0),(3,1),(1.5,3)]])\n"
+                "labels=np.repeat([0,1,2],60)\n"
+                "x1=np.sort(rng.uniform(-3,3,80))\n"
+                "t1=np.sin(x1)+0.25*rng.normal(size=80)"
+            ),
+            markdown("## Regularization paths\n\nThe contour through θ(α) touches the penalty region."),
+            *case(
+                "LEARN-SUP-REGULARIZATION",
+                "Lasso's diamond meets the contours at a corner (a zero coefficient); Ridge's circle does not; "
+                "both paths end at the estimator's coefficients",
+                "f=visualize_regularization(Lasso(alpha=0.3).fit(X2,y2),X2,y2)\n"
+                "m=f.layout.meta['mlektic_regularization']\n"
+                "print(m['final_matches_estimator'], m['zero_counts'][0], m['zero_counts'][-1])\n"
+                "display(f)\n"
+                "display(visualize_regularization(Ridge(alpha=20).fit(X2,y2),X2,y2))",
+            ),
+            markdown("## Bias, variance, and the decision threshold"),
+            *case(
+                "LEARN-SUP-BIAS-THRESHOLD",
+                "validation error is U-shaped in the degree; the threshold point runs the ROC from (0,0) to (1,1) "
+                "and the confusion matrix shifts rows",
+                "display(visualize_bias_variance(x1,t1,degrees=range(1,13)))\n"
+                "yb=(C[:,0]+0.6*C[:,1]+rng.normal(0,0.8,180)>2).astype(int)\n"
+                "a,b,c,d=train_test_split(C,yb,random_state=0)\n"
+                "display(visualize_threshold(LogisticRegression().fit(a,c),b,d))",
+            ),
+            markdown("## Trees and boosting"),
+            *case(
+                "LEARN-SUP-TREES-BOOSTING",
+                "leaf impurity falls with depth and each level names its best split; boosting frames are "
+                "scikit-learn's staged predictions and the residuals shrink",
+                "display(visualize_tree(DecisionTreeClassifier(max_depth=4,random_state=0).fit(C,labels),C,labels))\n"
+                "g=GradientBoostingRegressor(n_estimators=150,max_depth=2).fit(x1.reshape(-1,1),t1)\n"
+                "display(visualize_boosting(g,x1.reshape(-1,1),t1))",
+            ),
+            markdown("## Neighbours and margins"),
+            *case(
+                "LEARN-SUP-KNN-SVM",
+                "k = 1 has training accuracy 1 and a jagged boundary; small C gives wide margins and many "
+                "support vectors, ending at the estimator's C",
+                "display(visualize_knn(KNeighborsClassifier(7).fit(C,labels),C,labels))\n"
+                "binary=(labels>0).astype(int)\n"
+                "s=visualize_svm(SVC(kernel='rbf',C=10,gamma=0.5).fit(C,binary),C,binary)\n"
+                "print(s.layout.meta['mlektic_svm']['final_matches_estimator'])\n"
+                "display(s)",
+            ),
+            markdown("## The kernel lift\n\nThe curved boundary is the flat cut f(x) = 0 through the lifted points."),
+            *case(
+                "LEARN-SUP-SVM-LIFT",
+                "points rise to f(x); the planes f = 0 and f = ±1 cut the surface along the boundary and margins; "
+                "the camera turns to a side view",
+                "from sklearn.datasets import make_circles\n"
+                "from mlektic import visualize_svm_lift\n"
+                "Q,q=make_circles(200,noise=0.1,factor=0.4,random_state=0)\n"
+                "display(visualize_svm_lift(SVC(kernel='rbf',C=3).fit(Q,q),Q,q))",
+            ),
+            markdown("## Calibration"),
+            *case(
+                "LEARN-SUP-CALIBRATION",
+                "the reliability curve grows bin by bin with scikit-learn's binning; the ECE accumulates; "
+                "the current bin is highlighted in the histogram",
+                "from sklearn.calibration import calibration_curve\n"
+                "from sklearn.ensemble import RandomForestClassifier\n"
+                "from mlektic import visualize_calibration\n"
+                "forest=RandomForestClassifier(50,random_state=0).fit(a,c)\n"
+                "f=visualize_calibration(forest,b,d)\n"
+                "observed,_=calibration_curve(d,forest.predict_proba(b)[:,1],n_bins=10)\n"
+                "print(np.allclose(f.layout.meta['mlektic_calibration']['fraction_positive'],observed))\n"
+                "display(f)",
+            ),
+            markdown("## Gaussian class models and the perceptron"),
+            *case(
+                "LEARN-SUP-GAUSSIAN-PERCEPTRON",
+                "QDA's ellipses settle as m grows and the last frame is the estimator's fit; the perceptron "
+                "moves only on mistakes and stops after an epoch without them",
+                "from sklearn.discriminant_analysis import QuadraticDiscriminantAnalysis\n"
+                "from sklearn.linear_model import Perceptron\n"
+                "from mlektic import visualize_gaussian_classifier, visualize_perceptron\n"
+                "g=visualize_gaussian_classifier(QuadraticDiscriminantAnalysis().fit(C,labels),C,labels)\n"
+                "print(g.layout.meta['mlektic_gaussian_classifier']['final_matches_estimator'])\n"
+                "display(g)\n"
+                "P=rng.normal(size=(80,2))\n"
+                "yp=(P[:,0]-P[:,1]>0).astype(int)\n"
+                "P[yp==1]+=[0.1,-0.1]\n"
+                "p=visualize_perceptron(Perceptron(),P,yp,epochs=50)\n"
+                "print(p.layout.meta['mlektic_perceptron']['converged'])\n"
+                "display(p)",
+            ),
+        ],
+        "learn_07_supervised_lessons.ipynb",
     )
 
 
@@ -2859,11 +3244,42 @@ def build_manifest() -> None:
     documents = {
         "codeasdoc/introduction.rst": ["SMOKE-LR-1D"],
         "codeasdoc/installation.rst": ["LEARN-GETTING-STARTED"],
-        "codeasdoc/getting_started.rst": ["LEARN-GETTING-PREDICTION"],
-        "codeasdoc/linear_lesson.rst": ["LEARN-LINEAR-PLANE", "LEARN-LINEAR-POLY"],
-        "codeasdoc/logistic_lesson.rst": ["LEARN-LOGISTIC-BINARY", "LEARN-LOGISTIC-MULTI", "LOG-MULTI-REGIONS"],
+        "codeasdoc/getting_started.rst": ["LEARN-GETTING-PREDICTION", "STYLE-DEFAULTS-FIT-REGIONS"],
+        "codeasdoc/linear_lesson.rst": [
+            "LEARN-LINEAR-PLANE",
+            "LEARN-LINEAR-POLY",
+            "LR-ND-DIAGNOSTICS",
+            "STYLE-DEFAULTS-FIT-REGIONS",
+            "LEARN-LINEAR-DESCENT",
+        ],
+        "codeasdoc/unsupervised_lesson.rst": [
+            "LEARN-UNSUP-KMEANS",
+            "LEARN-UNSUP-PCA",
+            "LEARN-UNSUP-GMM",
+            "LEARN-UNSUP-DBSCAN-HIERARCHY",
+            "LEARN-UNSUP-TSNE-AUTOENCODER",
+            "LEARN-UNSUP-SELECTION",
+            "LEARN-UNSUP-UMAP",
+        ],
+        "codeasdoc/supervised_lessons.rst": [
+            "LEARN-SUP-REGULARIZATION",
+            "LEARN-SUP-BIAS-THRESHOLD",
+            "LEARN-SUP-TREES-BOOSTING",
+            "LEARN-SUP-KNN-SVM",
+            "LEARN-SUP-SVM-LIFT",
+            "LEARN-SUP-CALIBRATION",
+            "LEARN-SUP-GAUSSIAN-PERCEPTRON",
+        ],
+        "codeasdoc/logistic_lesson.rst": [
+            "LEARN-LOGISTIC-BINARY",
+            "LEARN-LOGISTIC-MULTI",
+            "LOG-MULTI-REGIONS",
+            "LOG-BINARY-DECISION-POINT",
+            "STYLE-DEFAULTS-FIT-REGIONS",
+        ],
         "codeasdoc/neural_lesson.rst": [
             "LEARN-NN-ARCHITECTURE",
+            "NN-READABLE-GRAPH-SLICE-COMPACT",
             "LEARN-NN-TRAINING",
             "LEARN-NN-DECISION",
             "LEARN-NN-REPRESENTATION",
@@ -2874,9 +3290,11 @@ def build_manifest() -> None:
             "NN-GALLERY-FORWARD-SUBSTITUTION",
             "LEARN-NN-BRANCHES",
             "LEARN-NN-ATTENTION",
+            "MOTION-OUTPUT-STAGE-PRECISION",
         ],
         "codeasdoc/neural_execution_graphs.rst": [
             "NN-ROUTER-ARCHITECTURE",
+            "NN-READABLE-GRAPH-SLICE-COMPACT",
             "NN-ROUTER-BLOCKS",
             "NN-ROUTER-HYPERPARAMETERS",
             "NN-ROUTER-GRAPH",
@@ -2915,16 +3333,25 @@ def build_manifest() -> None:
             "NN-LARGE-ACTIVATIONS",
             "NN-LARGE-BACKPROPAGATION",
             "NN-LARGE-LOSS-LANDSCAPE",
+            "MOTION-OUTPUT-STAGE-PRECISION",
         ],
-        "codeasdoc/history_semantics.rst": ["MOTION-NATIVE-SLOW", "MOTION-HYBRID-FLUID", "MOTION-REPLAY-SCHEDULE-EMA"],
+        "codeasdoc/history_semantics.rst": [
+            "MOTION-NATIVE-SLOW",
+            "MOTION-HYBRID-FLUID",
+            "MOTION-REPLAY-SCHEDULE-EMA",
+            "LR-ND-DIAGNOSTICS",
+            "MOTION-CONTROL-ORDER-TICKS",
+        ],
         "codeasdoc/mathematical_parity.rst": [
             "LR-PIPE-ORIGINAL",
             "LOG-BINARY-THRESHOLD",
             "LOG-THRESHOLD-METRICS",
             "LR-PRED-MINMAX",
             "LOG-MULTI-REGIONS",
+            "LOG-BINARY-DECISION-POINT",
+            "STYLE-DEFAULTS-FIT-REGIONS",
         ],
-        "codeasdoc/mathematical_conventions.rst": ["LR-POLYNOMIAL", "LOG-MULTI-FOCUS"],
+        "codeasdoc/mathematical_conventions.rst": ["LR-POLYNOMIAL", "LOG-MULTI-FOCUS", "MOTION-OUTPUT-STAGE-PRECISION"],
         "codeasdoc/animation_performance.rst": [
             "MOTION-FRAME-STEP",
             "MOTION-NATIVE-SLOW",
@@ -2932,11 +3359,18 @@ def build_manifest() -> None:
             "MOTION-FLUID-LOGISTIC-MULTICLASS-PLOTLY",
             "MOTION-FLUID-LOGISTIC-3D",
             "MOTION-COMPACT-SURFACE-FRAMES",
+            "MOTION-CONTROL-ORDER-TICKS",
+            "MOTION-OUTPUT-STAGE-PRECISION",
         ],
-        "codeasdoc/visual_design.rst": ["STYLE-THEME-ACADEMIC", "STYLE-FORMAT-DASHBOARD"],
+        "codeasdoc/visual_design.rst": [
+            "STYLE-THEME-ACADEMIC",
+            "STYLE-FORMAT-DASHBOARD",
+            "MOTION-CONTROL-ORDER-TICKS",
+        ],
         "codeasdoc/themes_formats_sizes.rst": [
             "STYLE-THEME-ACCESSIBLE",
             "STYLE-SIZE-CLASSROOM",
+            "STYLE-DEFAULTS-FIT-REGIONS",
             "STYLE-SKIN-AURORA-MOTION",
             "STYLE-SKIN-AURORA-CLASSIC-TWIN",
             "STYLE-SKIN-BLUEPRINT-3D",
@@ -2952,6 +3386,7 @@ def build_manifest() -> None:
             "LR-PRED-EXTRAP",
             "LR-PRED-10D-STAGES",
             "LOG-PRED-BINARY",
+            "MOTION-OUTPUT-STAGE-PRECISION",
         ],
         "codeasdoc/export.rst": ["STYLE-RESPONSIVE", "NN-REPORT", "MOTION-FLUID-EXPORT"],
         "codeasdoc/gallery.rst": [

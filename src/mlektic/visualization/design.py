@@ -3,7 +3,10 @@
 The classic dashboard remains the geometric baseline: every figure is laid out
 like it.  Figures are painted with the ``dusk`` skin unless another theme is
 requested, and every format, size, and responsive behavior is opt-in and is
-applied after a figure has been built from its mathematical state.  This keeps visual composition
+applied after a figure has been built from its mathematical state.  The one
+exception is ``fit_width``: a figure wider than its container is scaled down
+as a whole, in the page, so its pixel layout is kept and nothing scrolls out
+of view.  This keeps visual composition
 independent from history capture and model semantics.
 """
 
@@ -15,8 +18,11 @@ from numbers import Real
 from typing import Any
 
 from .legend_layout import place_legends
+from .raster_frames import draw_animated_scatter_as_shapes
 from .skins import apply_skin, available_skins, get_skin, is_skin, skin_hover_colors
+from .skins.roles import DECISION_POINT_UID
 from .step_control import add_step_control
+from .timeline import align_timeline_ticks
 
 
 @dataclass(frozen=True)
@@ -71,6 +77,7 @@ class VisualSpec:
     responsive: bool
     reduced_motion: bool
     tokens: VisualTokens
+    fit_width: bool = True
 
     def metadata(self) -> dict[str, Any]:
         """Return a JSON-serializable visual contract."""
@@ -84,6 +91,7 @@ class VisualSpec:
             "requested_height": self.height,
             "responsive": self.responsive,
             "reduced_motion": self.reduced_motion,
+            "fit_width": self.fit_width and not self.responsive,
             "tokens": asdict(self.tokens),
         }
 
@@ -313,6 +321,7 @@ def resolve_visual_spec(
     height: int | None = None,
     responsive: bool = False,
     reduced_motion: bool = False,
+    fit_width: bool = True,
 ) -> VisualSpec:
     """Validate and resolve every independent visual-system axis."""
     if detail not in _DENSITIES:
@@ -335,6 +344,8 @@ def resolve_visual_spec(
         raise TypeError("responsive must be a boolean value.")
     if not isinstance(reduced_motion, bool):
         raise TypeError("reduced_motion must be a boolean value.")
+    if not isinstance(fit_width, bool):
+        raise TypeError("fit_width must be a boolean value.")
     theme = default_theme(theme)
     theme_key = theme.lower() if isinstance(theme, str) else theme
     tokens = get_theme_tokens(theme)
@@ -348,6 +359,7 @@ def resolve_visual_spec(
         responsive=responsive,
         reduced_motion=reduced_motion,
         tokens=tokens,
+        fit_width=fit_width,
     )
 
 
@@ -374,6 +386,8 @@ def apply_visual_system(fig: Any, spec: VisualSpec, *, family: str) -> Any:
     annotation_fit = _remove_annotation_boxes(fig, spec.tokens)
     # Controls are placed in pixels, so only once height and margins are final.
     step_control = add_step_control(fig)
+    # The loss axis ticks the steps the slider labels, for the final width.
+    align_timeline_ticks(fig)
     _fit_title(fig, controls_right_px=step_control.get("controls_right_px"))
     _drop_negative_zero(fig)
     if spec.responsive:
@@ -389,6 +403,10 @@ def apply_visual_system(fig: Any, spec: VisualSpec, *, family: str) -> Any:
         _harmonize_hover(fig, spec.tokens.panel, spec.tokens.text, spec.tokens.grid)
         _color_threshold_lines(fig, spec.tokens.text)
     _keep_active_button_readable(fig)
+    # After painting, so the shapes copy the final colours.  Neural lessons
+    # read their moving traces back (fold lines, readouts) and keep them.
+    if family in {"linear", "logistic", "lesson", "unsupervised"}:
+        draw_animated_scatter_as_shapes(fig)
 
     metadata = dict(fig.layout.meta or {}) if isinstance(fig.layout.meta, dict) else {}
     visual = spec.metadata()
@@ -487,11 +505,20 @@ def _keep_active_button_readable(fig: Any) -> None:
 
 
 def _color_threshold_lines(fig: Any, color: str) -> None:
-    """Draw decision-threshold lines in the theme's text colour, readable on any paper."""
+    """Draw the decision layer (threshold line, ``x*``) in the theme's text colour."""
     for shape in fig.layout.shapes or ():
-        if shape.name == "mlektic-threshold" and shape.line is not None:
+        if shape.name in {"mlektic-threshold", "mlektic-reference"} and shape.line is not None:
             shape.line.color = color
             shape.opacity = 0.8
+    for traces in (fig.data, *(frame.data or () for frame in fig.frames or ())):
+        for trace in traces:
+            if getattr(trace, "uid", None) == DECISION_POINT_UID:
+                trace.line.color = color
+                trace.marker.color = color
+    for layout in (fig.layout, *(frame.layout for frame in fig.frames or () if frame.layout is not None)):
+        for annotation in layout.annotations or ():
+            if annotation.name == DECISION_POINT_UID:
+                annotation.font.color = color
 
 
 def _harmonize_hover(fig: Any, background: str, text: str, border: str) -> None:
@@ -811,6 +838,8 @@ def _style_trace(trace: Any, tokens: VisualTokens) -> None:
     uid = str(getattr(trace, "uid", "") or "")
     if uid.startswith(("NN_BLOCK_", "NN_GRAPH_")) or name.startswith("neural graph"):
         return
+    if uid == DECISION_POINT_UID:
+        return
     mode = str(getattr(trace, "mode", "") or "")
     is_loss = uid == "LOSS_LINE" or "loss" in name or "mse" in name
     is_model = uid == "MODEL_LINE" or any(word in name for word in ("model", "probability curve", "boundary"))
@@ -998,6 +1027,21 @@ def _replace_staged_layout_content(fig: Any, payload: dict[str, Any]) -> None:
             scalar_updates[key] = value
     if scalar_updates:
         fig.update_layout(**scalar_updates)
+
+
+def figure_width_for(size: str = "default", width: int | None = None) -> int | None:
+    """The width in pixels a figure will have, or None when it follows its container.
+
+    Builders that must fit text to the final width call this before the visual
+    system applies the size preset.
+    """
+    if width is not None:
+        return int(width)
+    key = size.lower() if isinstance(size, str) else size
+    if key not in _SIZE_PRESETS:
+        choices = ", ".join(_SIZE_PRESETS)
+        raise ValueError(f"size must be one of: {choices}.")
+    return _SIZE_PRESETS[key][0]
 
 
 def _apply_size(fig: Any, spec: VisualSpec) -> None:

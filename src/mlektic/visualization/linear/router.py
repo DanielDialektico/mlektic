@@ -39,6 +39,7 @@ def build_lr_figure(
     equation_feature_names=None,
     theme=None,
     transformed_X=None,
+    show_diagnostics=False,
 ):
     """
     Route to the appropriate visualization figure based on feature dimensions.
@@ -80,6 +81,9 @@ def build_lr_figure(
         transformed_X (np.ndarray | None, optional): ``u = φ(X)`` for a model
             linear in transformed features. With ``d > 2`` the coefficient view
             runs on it and names each coordinate by ``equation_feature_names``.
+        show_diagnostics (bool, optional): For ``d > 2``, add animated
+            coefficient, predicted-vs-observed, and residual panels. Needs a
+            ``history`` with ``prediction_sample``.
 
     Returns:
         plotly.graph_objects.Figure: The fully constructed Plotly figure.
@@ -90,6 +94,10 @@ def build_lr_figure(
         X = X.reshape(-1, 1)
 
     d = int(X.shape[1])
+    if show_diagnostics and d <= 2:
+        raise ValueError("show_diagnostics applies to linear models with three or more inputs.")
+    prediction_sample = None
+    coefficient_space = None
 
     # ---- history dictionary (avoid boolean operations on arrays) ----
     if history is not None:
@@ -106,6 +114,8 @@ def build_lr_figure(
         )
 
         metrics_hist = _first_not_none(history.get("metrics_hist", None), metrics_hist)
+        prediction_sample = history.get("prediction_sample")
+        coefficient_space = history.get("coefficient_space")
 
         grid = history.get("grid", {}) or {}
 
@@ -206,6 +216,9 @@ def build_lr_figure(
             dec=dec,
             frame_duration=frame_duration,
             theme=theme,
+            show_diagnostics=show_diagnostics,
+            prediction_sample=prediction_sample,
+            coefficient_space=coefficient_space or "transformed",
         )
         rename_features_in_figure(figure, equation_feature_names)
         return figure
@@ -230,6 +243,9 @@ def build_lr_figure(
             dec=dec,
             frame_duration=frame_duration,
             theme=theme,
+            show_diagnostics=show_diagnostics,
+            prediction_sample=prediction_sample,
+            coefficient_space=coefficient_space,
         )
 
     raise ValueError(f"Unexpected d={d}.")

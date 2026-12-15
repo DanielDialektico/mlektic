@@ -1,13 +1,14 @@
 """A "Step" button beside Play/Pause.
 
 Every animated figure gets a button that shows the next state and stops
-there, so a student can read each change before moving on. Where every frame
-carries many equations (multiclass models with several classes and inputs),
-typesetting makes continuous playback slow; there the step button takes
-Play's place and Play/Pause move below it, suggesting step-by-step reading
-without removing playback. Elsewhere Play stays first: under it, a "Step"
-button mirrors Play's label, style, and size; where it has to share Play's row,
-a slightly smaller "Step" follows Pause.
+there, so a student can read each change before moving on. Every figure
+shows its controls in one order: Play, Pause, then Step, either under Play
+(a column) or after Pause (a row). Step always mirrors Play's label (``▶  Play``
+gives ``⏭  Step``, ``Play`` gives ``Step``). Under Play it also takes Play's
+style and size; after Pause it is slightly smaller, except where every frame
+carries many equations (multiclass models with several classes and inputs).
+There typesetting makes continuous playback slow, so Step keeps Play's size to
+suggest step-by-step reading, without changing the order.
 
 Plotly has no command that shows "the next frame", so the button uses
 Plotly's ``"skip"`` method (a click does nothing by itself) and the fluid
@@ -18,8 +19,7 @@ sees the click. Every display path of mlektic installs that controller;
 Both menus share one left edge in the top margin, just above the plotting
 area, separated by pixel padding. Layouts that would cover an annotation (an
 equation printed just above the plot) are skipped: the controls then share one
-row, or keep the place the builder gave Play. The leading control always comes
-first.
+row, or keep the place the builder gave Play.
 """
 
 from __future__ import annotations
@@ -31,8 +31,8 @@ import plotly.graph_objects as go
 from .legend_layout import _annotation_boxes, _figure_size, _overlaps
 
 STEP_COMMAND = "mlektic-step"
-STEP_LABEL = "⏭ Step"
-SHORT_STEP_LABEL = "Step"  # under Play, mirroring Play's own label
+STEP_LABEL = "⏭ Step"  # used when Play has a label without the word "Play"
+SHORT_STEP_LABEL = "Step"  # mirrors a plain "Play" label
 # LaTeX characters a single frame may carry before playback counts as heavy:
 # multiclass views of several classes and inputs carry more than this.
 HEAVY_FRAME_TEX_CHARS = 900
@@ -79,7 +79,7 @@ def _mirrored_label(play: Any) -> str:
     """Play's own label with "Step" in place of "Play" (``▶  Play`` → ``⏭  Step``)."""
     label = next((str(b.label) for b in play.buttons if _is_play(b) and b.label), "Play")
     if "Play" not in label:
-        return SHORT_STEP_LABEL
+        return STEP_LABEL
     return label.replace("Play", "Step").replace("▶", "⏭")
 
 
@@ -132,14 +132,14 @@ def add_step_control(fig: Any) -> dict[str, Any]:
         return (left_px - margin["l"]) / plot_w
 
     play_font = float(play.font.size if play.font is not None and play.font.size else 14)
+    # After Pause the step button is slightly smaller, unless it should invite
+    # step-by-step reading (heavy frames); under Play it always takes Play's size.
     step_font = play_font if primary else max(11.0, round(0.86 * play_font))
+    step_label = _mirrored_label(play)
     play_h, step_h = _button_height(play_font), _button_height(step_font)
     play_w = _menu_width([str(b.label) for b in play.buttons], play_font)
-    step_w = _menu_width([STEP_LABEL], step_font)
-    # Under Play, a supporting button mirrors it: "Step" in Play's own style and
-    # size, so the two read as one column. Beside Pause it keeps the long label.
-    under_label = STEP_LABEL if primary else _mirrored_label(play)
-    under_w = _menu_width([under_label], play_font)
+    step_w = _menu_width([step_label], step_font)
+    under_w = _menu_width([step_label], play_font)
 
     # Play's current box, in pixels from the figure's top-left corner.
     anchor_x = float(play.x if play.x is not None else -0.05)
@@ -172,11 +172,12 @@ def add_step_control(fig: Any) -> dict[str, Any]:
         bordercolor=play.bordercolor,
         borderwidth=play.borderwidth,
         font={"size": step_font, "color": play.font.color if play.font is not None else None},
-        buttons=[{"label": STEP_LABEL, "method": "skip", "args": [STEP_COMMAND], "execute": True}],
+        buttons=[{"label": step_label, "method": "skip", "args": [STEP_COMMAND], "execute": True}],
     )
-    first, second = (step_menu, play) if primary else (play, step_menu)
-    first_h, second_h = (step_h, play_h) if primary else (play_h, step_h)
-    first_w, second_w = (step_w, play_w) if primary else (play_w, step_w)
+    # One order everywhere: Play and Pause first, Step after them.
+    first, second = play, step_menu
+    first_h, second_h = play_h, step_h
+    first_w, second_w = play_w, step_w
     # Widths are estimates: leave room so the second menu never covers the first.
     row_offset = 1.1 * first_w + _GAP_PX
     row_h, row_w = max(play_h, step_h), row_offset + second_w
@@ -210,14 +211,14 @@ def add_step_control(fig: Any) -> dict[str, Any]:
         from_top(first, below_px=0.0)
         from_top(second, below_px=play_h + _GAP_PX)
 
-    # The leading control comes first (on top, or on the left) in every layout.
+    # Play comes first (on top, or on the left) in every layout.
     # Layouts above the plot are tried first; the first that covers no
     # annotation wins. Layouts that keep Play's place only check the space they
     # add (that place is the builder's), and the step button under Play is the
     # last resort.
     above_column = (plot_top - _GAP_PX - column_h, plot_top - _GAP_PX, left_px, left_px + column_w)
     above_row = (plot_top - _GAP_PX - row_h, plot_top - _GAP_PX, left_px, left_px + row_w)
-    under_play = (play_top + play_h + _GAP_PX, play_top + column_h, left_px, left_px + (play_w if primary else under_w))
+    under_play = (play_top + play_h + _GAP_PX, play_top + column_h, left_px, left_px + under_w)
     right_of_play = (play_top, play_top + row_h, left_px + row_offset, left_px + row_w)
     at_play = [
         ("stacked at play", stacked_at_play, under_play, column_w),
@@ -241,7 +242,6 @@ def add_step_control(fig: Any) -> dict[str, Any]:
     place()
     if placement.startswith("stacked"):
         step_menu.font.size = play_font
-        step_menu.buttons[0].label = under_label
     right_edge = left_px + width_px
     fig.layout.updatemenus = [*menus, step_menu]
     return {

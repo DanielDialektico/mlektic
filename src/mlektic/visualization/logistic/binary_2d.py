@@ -223,7 +223,7 @@ def build_binary_plane_logistic_figure(
                 for i, (name, hist) in enumerate(metrics_hist.items()):
                     val = hist[t]
                     y_pos = 0.95 - (i * 0.18)
-                    fmt = ".6f" if name.lower() == "log-loss" else ".4f"
+                    fmt = f".{dec}f"
                     ann.append(dict(
                         x=0.98, y=y_pos, xref="paper", yref="paper",
                         text=f"<b>{name}</b><br>{val:{fmt}}", showarrow=False,

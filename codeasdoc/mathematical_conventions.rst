@@ -27,6 +27,17 @@ with their empirical roles. Regularization panels expose only supported public
 hyperparameters and explicitly say when intercept penalties or private
 normalization are not introspected.
 
+Numeric display
+===============
+
+Every number a figure prints uses one precision: ``dec`` decimals (4 by
+default), trailing zeros included. This covers equations, metric and loss
+cards, the derivation, and prediction explanations, whose query inputs print as
+``0.5000``. A value that rounds to zero prints without a sign (``0.0000``,
+never ``-0.0000``). Neural training figures, which have no ``dec`` argument,
+print the loss and every metric with four decimals. Inspect
+``MOTION-OUTPUT-STAGE-PRECISION`` in ``qa_04_motion.ipynb``.
+
 Class labels
 ============
 

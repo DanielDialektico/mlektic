@@ -4,7 +4,103 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed — new defaults
+These defaults change what an unmodified call draws. Each one can be turned
+back off with one argument.
+- **Figures fit their container** (`fit_width=True`, new on every figure
+  function). A figure keeps its pixel composition (1100 px wide by default)
+  and, where its container is narrower (a notebook pane, a side panel, a
+  page), scales down as a whole, never up, so the metric cards and the end of
+  the slider no longer scroll out of view. Hover, the slider, and the buttons
+  map to the right places (Plotly follows CSS transforms), the figure's box on
+  the page shrinks with it, and it re-measures when the container is resized.
+  `fit_width=False` keeps the exact width; `responsive=True` still hands the
+  size to Plotly instead. Renderers that run no figure scripts (JupyterLab's
+  and VS Code's Plotly renderers) show the exact width
+  (`mlektic.visualization.fit`; `layout.meta["mlektic_visual"]["fit_width"]`).
+- **Two-input multiclass logistic figures open in the regions view**:
+  `probability_view="auto"` (the new default) selects `"regions"` for
+  two-input multiclass models and `"surfaces"` elsewhere;
+  `probability_view="surfaces"` restores the 3D surfaces.
+- **Logistic figures show the log-loss panel and metric cards**
+  (`show_loss=True`), as linear figures always have; `show_loss=False` hides
+  them.
+- **One-input logistic figures mark the decision point `x*`** at every detail
+  level; the horizontal threshold line itself still appears with academic or
+  complete detail or a threshold other than 0.5.
+- **Linear figures with three or more inputs show the diagnostics band**
+  (coefficients, predicted against observed, residuals):
+  `show_diagnostics="auto"` (the new default) adds it exactly when there are
+  three or more inputs; `show_diagnostics=False` leaves it out.
+
 ### Added
+- Supervised lessons (`mlektic.api.lessons`): `visualize_regularization`
+  (Ridge/Lasso/ElasticNet paths down to the estimator's alpha, with the
+  penalty region touching the RSS contours for two inputs),
+  `visualize_bias_variance` (training and validation error per polynomial
+  degree), `visualize_threshold` (score histograms, ROC, precision–recall,
+  and confusion matrix at one moving threshold), `visualize_tree` (a fitted
+  tree cut at every depth with leaf impurity), `visualize_boosting`
+  (`staged_predict` stage by stage), `visualize_knn` (regions and
+  cross-validated accuracy as k grows), and `visualize_svm` (boundary,
+  margins, and support vectors as C rises to the estimator's).
+- More unsupervised lessons: `visualize_dbscan` (scikit-learn's expansion
+  order, ending on the estimator's labels), `visualize_hierarchical` (a
+  falling cut through the dendrogram), `visualize_tsne` (an exact t-SNE
+  reimplementation, labelled as one), and `visualize_autoencoder` (latent
+  codes and reconstruction error at every `TorchTrainingRecorder`
+  checkpoint).
+- The remaining lessons of the audit's section D:
+  `visualize_calibration` (the reliability diagram bin by bin, with the
+  running ECE), `visualize_gaussian_classifier` (LDA, QDA, or Gaussian naive
+  Bayes refitted on a growing sample, with 1σ and 2σ class ellipses),
+  `visualize_perceptron` (one-sample `partial_fit` updates, one frame per
+  weight change), `visualize_svm_lift` (a kernel SVM's points and decision
+  surface lifted to `f(x)` in 3D), `visualize_kmeans_selection` (elbow and
+  silhouette for every k), `visualize_pca_reconstruction` (rows or images
+  rebuilt from k components, next to the scree plot), and `visualize_umap`
+  (a labelled UMAP reimplementation that needs no `umap-learn`).
+- Unsupervised lessons on two input features, each ending at the fitted
+  estimator's own result (`mlektic.visualization.unsupervised`):
+  - `visualize_kmeans` replays Lloyd's algorithm from scikit-learn's seeding
+    (k-means++, random, or the `init` array) as assignment and update frames,
+    with Voronoi cells, centre paths, and the inertia after every half-step;
+  - `visualize_pca` turns a direction from the second principal axis to the
+    first, with every projection and its distance to the line, and plots the
+    projected variance rising from `λ₂` to `λ₁`;
+  - `visualize_gmm` replays scikit-learn's own EM one warm-started iteration
+    at a time, with points by responsibility, 1σ/2σ ellipses for every
+    `covariance_type`, and the mean log-likelihood.
+  With `n_init=1` and an integer seed the K-Means and mixture replays
+  reproduce the fit exactly; `layout.meta` records whether they reached it.
+- `visualize_lr_descent` runs real gradient descent on the objective of a
+  one-input `LinearRegression`, `Ridge`, or `RidgeCV` (the mean squared error,
+  plus `(alpha/n)·θ₁²` for ridge) and animates the line in the data next to the
+  path of `θ = (θ₀, θ₁)` over the level curves of `J`, with the exact minimiser
+  `θ*` (the estimator's own solution) as a star. The step size defaults to
+  `1/L` (largest Hessian eigenvalue); `scale_features=True` runs on the
+  standardised input, where the level curves are circles; `batch_size` gives
+  stochastic mini-batches; a step above `2/L` diverges and the figure says so.
+  It is labelled as a simulation; `layout.meta["mlektic_descent"]` records the
+  run (`mlektic.visualization.linear.descent`).
+- ``visualize_lr(show_diagnostics=True)`` adds, for three or more inputs, a
+  band of three animated panels below the equation and loss: the coefficients
+  as bars (the ten largest ``|θ_j|`` beyond ten inputs), predicted against
+  observed values with the identity line, and residuals against predictions.
+  The composition above keeps its size. Linear histories carry a
+  ``prediction_sample`` (up to 400 evenly spaced rows, every displayed state)
+  evaluated in the coefficients' own space, so the fitted state equals
+  ``predict``; ``layout.meta["mlektic_diagnostics"]`` records what is drawn.
+  The default figure is unchanged.
+- One-input binary ``visualize_logistic`` figures mark the decision point
+  ``x*`` where the probability curve crosses the threshold: a dotted vertical
+  line, a dot at ``(x*, τ)``, and a plain-text ``x* = value`` label that move
+  with the curve, one per crossing (a polynomial model can cross twice). It is
+  drawn with the rest of the decision layer: academic or complete detail, or a
+  threshold other than 0.5; the default essential figure is unchanged. The
+  crossing comes from the logit of the drawn curve, so it is exact for affine
+  models, and ``layout.meta["mlektic_decision_point"]`` records the fitted
+  values.
 - ``visualize_logistic(probability_view="regions")`` shows two-input
   multiclass probabilities from above instead of as overlapping 3D surfaces:
   each class colours the inputs where it is the most probable, more strongly as
@@ -14,13 +110,13 @@ All notable changes to this project will be documented in this file.
   work as in the surface view, which remains the default.
 - A **Step** button on every animated figure: a click stops playback and
   shows the next frame (after the last, the first), with the slider following.
-  Where frames carry many equations (at least ``HEAVY_FRAME_TEX_CHARS`` LaTeX
-  characters per frame, as in multiclass models with several classes and
-  inputs) playback is slow, so the button leads: it takes Play's place and
-  Play/Pause sit below it. Elsewhere Play leads and, right below it, a
-  **Step** button mirrors Play (``⏭  Step`` under ``▶  Play``: same font,
-  height, and left edge); where both must share one row, a slightly smaller
-  **Step** follows Pause. The controls share one left edge just above the plot and never cover an
+  Every figure shows one order: Play, Pause, then **Step**, which mirrors
+  Play's label (``⏭  Step`` under ``▶  Play``). Right below Play it takes Play's
+  font, height, and left edge; where both must share one row, a slightly
+  smaller **Step** follows Pause. Where frames carry many equations (at least
+  ``HEAVY_FRAME_TEX_CHARS`` LaTeX characters per frame, as in multiclass models
+  with several classes and inputs) playback is slow, so **Step** keeps Play's
+  size in every layout, without changing the order. The controls share one left edge just above the plot and never cover an
   annotation; figures that place Play beside their slider keep that place.
   The button uses Plotly's ``"skip"`` method and the fluid controller (version
   6) advances the frame; ``export_figure(fluid_playback=False)``,
@@ -53,6 +149,40 @@ All notable changes to this project will be documented in this file.
   covering the exact values, routing, payload size, and skins of the new views.
 
 ### Changed
+- ``visualize_nn_graph`` colours edges on a symmetric ``±M`` scale (``M`` is
+  the largest ``|θ|`` over the displayed checkpoints) through
+  ``sign(θ)·√(|θ|/M)``, so small early weights are no longer one neutral grey;
+  the colourbar keeps the true values and samples the same mapping. The header
+  is 50 px shorter (top margin 115 px), and with a loss or update panel the
+  animation buttons share the slider's row. The metadata gains ``edge_scale``.
+- ``visualize_nn_representation`` scales each axis of a projected stage
+  (readout direction, principal axes) on its own, so a cloud that is long in
+  one direction fills the panel instead of a thin strip; the view line says
+  "axes scaled separately". The input plane and the affine image of the plane
+  keep one factor. The decision boundary is drawn only inside the data's convex
+  hull, grown 10 %, without fragments in empty grid corners.
+- ``visualize_nn_loss_landscape(grid_size=None)`` is the new default: the slice
+  uses the finest odd grid with ``grid² × samples × parameters ≤ 10⁹``, from
+  23 (the former fixed value) to 41 points per side. An explicit ``grid_size``
+  is kept; the metadata records ``grid_size`` and ``grid_mode``.
+- Prediction explanations (``explain_lr_prediction``,
+  ``explain_logistic_prediction``, ``explain_nn_prediction``) open on the
+  Output stage, with every card filled, the prediction drawn, and the Output
+  button marked active; they used to open with three empty cards. The stage
+  buttons still walk Input, Substitution, and Output, and Reset clears the
+  cards. The neural metadata's ``initial_stage`` is now ``"Output"``.
+- One numeric precision per figure: metric and loss cards print ``dec``
+  decimals like the equations (the loss card used six), prediction explanations
+  keep trailing zeros (``-0.5540``, not ``-0.554`` beside ``-1.6961``; inputs
+  print as ``0.5000``), neural prediction summary cards print ``dec`` decimals
+  like the derivation (they used at most three), and the neural training line
+  prints the loss with four decimals like its metrics.
+- The loss panel's horizontal axis ticks states the slider labels
+  (multiples of the slider's label stride) and the final state, at most nine,
+  so both scales read the same numbers; they used to disagree (``1, 14, 24, 38`` against
+  ``1, 7, 14, 21``). The stride Plotly measures in the browser corrects the
+  Python estimate when they differ; ``layout.meta["mlektic_timeline"]`` names
+  the axes (``mlektic.visualization.timeline``).
 - Animated 2D surfaces (linear plane, binary and multiclass logistic) send only
   their ``z`` values in frames, as ``float32``; the constant grids and the data
   points stay on the base traces. A 60-frame multiclass surface figure fell
@@ -105,6 +235,31 @@ All notable changes to this project will be documented in this file.
   colours travel with each figure (see Fixed).
 
 ### Fixed
+- Plotly's scatter transition wiped a static contour or heatmap sharing a
+  subplot with animated scatter traces; the shape conversion now covers
+  every figure that draws a raster, and converted open markers stay outlines.
+- Under Plotly's own playback (JupyterLab and VS Code, which run no figure
+  scripts), two-input multiclass figures with the loss panel lost their
+  regions and data points while playing: a frame that also moved scatter
+  traces made Plotly redraw the regions subplot with those traces only. In
+  linear and logistic figures whose frames update contours or heatmaps, the
+  moving parts of the loss panel (progress line, current-state markers) are now
+  layout shapes, so frames update only rasters and the layout, and these
+  figures step without a transition, which a raster cannot use
+  (`mlektic.visualization.raster_frames`;
+  `layout.meta["mlektic_raster_frames"]`).
+- ``explain_nn_prediction(size="compact")`` (or an explicit ``width``) with
+  wide values: the derivation was clipped on the right and its rows overlapped,
+  and the Input card's vector ran past the card. The explanation keeps its
+  height under size presets; at a known width, exact substitution rows that do
+  not fit the column give way to the vector form, card text shrinks (to 11 px
+  at most), and the model formula moves right of the stage buttons when they
+  would meet. The default size, which follows its container, is unchanged.
+- The neural graph's Play/Pause/Step buttons sat on the input layer's
+  dimension label when a loss or update panel was shown.
+- The loss legend of linear figures with three or more inputs sat on the loss
+  panel's tick labels; it now sits inside the panel's top-right corner, and
+  the legend pass moves it if the curve reaches there.
 - Incremental replay now follows the fitted estimator's real training length:
   it covers exactly ``n_iter_`` epochs, spreading checkpoints over the
   per-sample update sequence (contiguous ``partial_fit`` slices) instead of

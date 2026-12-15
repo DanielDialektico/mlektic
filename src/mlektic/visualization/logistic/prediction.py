@@ -32,6 +32,7 @@ from ..linear.prediction import (
     _validate_prediction_options,
     _validate_prediction_source,
 )
+from ..stages import open_at_stage
 from ..theme import (
     _resolve,
     attach_highlight,
@@ -1200,6 +1201,7 @@ def explain_logistic_prediction(
     width=None,
     height=None,
     responsive=False,
+    fit_width=True,
     reduced_motion=False,
 ):
     """Create a link-aware step-by-step logistic prediction visualization.
@@ -1230,6 +1232,7 @@ def explain_logistic_prediction(
         width=width,
         height=height,
         responsive=responsive,
+        fit_width=fit_width,
         reduced_motion=reduced_motion,
     )
     _validate_prediction_options(
@@ -1527,6 +1530,7 @@ def explain_logistic_prediction(
             }
         }
     )
+    open_at_stage(fig)  # every card filled; the buttons still walk the stages
     apply_visual_system(fig, visual_spec, family="logistic-prediction")
     # Button colours (including the active stage) travel with the figure.
     return attach_highlight(fig)

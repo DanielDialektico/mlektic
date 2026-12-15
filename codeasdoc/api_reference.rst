@@ -11,11 +11,65 @@ Public tabular visualization
 
 .. autofunction:: mlektic.api.linear.explain_lr_prediction
 
+.. autofunction:: mlektic.api.linear.visualize_lr_descent
+
 .. module:: mlektic.api.logistic
 
 .. autofunction:: mlektic.api.logistic.visualize_logistic
 
 .. autofunction:: mlektic.api.logistic.explain_logistic_prediction
+
+Public supervised lessons
+=========================
+
+.. module:: mlektic.api.lessons
+
+.. autofunction:: mlektic.api.lessons.visualize_regularization
+
+.. autofunction:: mlektic.api.lessons.visualize_bias_variance
+
+.. autofunction:: mlektic.api.lessons.visualize_threshold
+
+.. autofunction:: mlektic.api.lessons.visualize_calibration
+
+.. autofunction:: mlektic.api.lessons.visualize_tree
+
+.. autofunction:: mlektic.api.lessons.visualize_boosting
+
+.. autofunction:: mlektic.api.lessons.visualize_knn
+
+.. autofunction:: mlektic.api.lessons.visualize_svm
+
+.. autofunction:: mlektic.api.lessons.visualize_svm_lift
+
+.. autofunction:: mlektic.api.lessons.visualize_gaussian_classifier
+
+.. autofunction:: mlektic.api.lessons.visualize_perceptron
+
+Public unsupervised lessons
+===========================
+
+.. module:: mlektic.api.unsupervised
+
+.. autofunction:: mlektic.api.unsupervised.visualize_kmeans
+
+.. autofunction:: mlektic.api.unsupervised.visualize_kmeans_selection
+
+.. autofunction:: mlektic.api.unsupervised.visualize_pca
+
+.. autofunction:: mlektic.api.unsupervised.visualize_pca_reconstruction
+
+.. autofunction:: mlektic.api.unsupervised.visualize_gmm
+
+.. autofunction:: mlektic.api.unsupervised.visualize_dbscan
+
+.. autofunction:: mlektic.api.unsupervised.visualize_hierarchical
+
+.. autofunction:: mlektic.api.unsupervised.visualize_tsne
+
+.. autofunction:: mlektic.api.unsupervised.visualize_umap
+
+.. autofunction:: mlektic.api.unsupervised.visualize_autoencoder
 
 History services
 ================

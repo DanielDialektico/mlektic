@@ -183,6 +183,15 @@ weight or forward signal have?* Small optimizer updates can be numerically real
 but almost invisible on that full-history scale, so two opt-in modes answer a
 different question:
 
+Edge colour uses a symmetric scale :math:`[-M, M]`, where :math:`M` is the
+largest :math:`|\theta|` over the displayed checkpoints, through
+:math:`\operatorname{sign}(\theta)\sqrt{|\theta|/M}`: a weight at a tenth of
+:math:`M` still shows about a third of its colour, so the small weights of
+early checkpoints are not all one neutral grey. The colourbar shows the true
+values and samples the same mapping, so its gradient is steep near zero. The
+metadata's ``edge_scale`` records the limits and the exponent. With a loss or
+update panel, Play, Pause, and Step share the slider's row, left of it.
+
 ``evolution_mode="hybrid"``
    Preserves the absolute weight/signal edge and adds a signed update halo.
 
@@ -297,9 +306,11 @@ actual fitted coefficients multiplying the selected input values, followed by
 the resulting first-unit pre-activation. This answers *how is the resulting
 function used for this query?* It has no Play/Pause or checkpoint slider.
 
-The initial prediction state is Reset. Each stage reveals a cumulative,
-fixed paper-coordinate region; MathJax content does not determine card size.
-Summary vectors use two representative endpoints and at most three decimals.
+The initial prediction state is Output, with every card filled; Reset clears
+the cards. Each stage reveals a cumulative, fixed paper-coordinate region;
+MathJax content does not determine card size. Summary vectors use two
+representative endpoints with ``dec`` decimals, like the derivation below, so a
+value shown in both reads the same.
 The detailed derivation applies a precision-aware coordinate limit and aligns
 every layer's symbolic rule and computed vector inside an independently
 reserved formula block. Multi-row ``Linear`` expansions cannot enter the

@@ -8,6 +8,7 @@ from plotly.subplots import make_subplots
 
 from ...utils.math import _sigmoid
 from ..feature_terms import numeric_sum_latex, symbolic_sum_latex
+from ..skins.roles import DECISION_POINT_UID
 from ..theme import (
     create_annotation,
     data_marker_style,
@@ -18,6 +19,95 @@ from ..theme import (
     loss_line_style,
     model_line_style,
 )
+
+# Same neutral stroke as the threshold line; the theme pass recolours both.
+_DECISION_COLOR = "rgba(255,255,255,0.75)"
+
+
+def decision_points(x_grid, probabilities, threshold):
+    """Return the inputs where a 1D probability curve crosses ``threshold``.
+
+    The crossing is found on the logit scale, ``ln(p/(1-p)) - ln(τ/(1-τ))``,
+    by linear interpolation between grid points. The logit of an affine model
+    is affine in ``x``, so for it the result is exact; for a transformed
+    model (for example polynomial features) it is the crossing of the plotted
+    curve. Each item is ``(x*, direction)`` with ``direction`` ``+1`` where
+    the probability rises through the threshold and ``-1`` where it falls.
+    """
+    x_grid = np.asarray(x_grid, dtype=float).ravel()
+    p = np.clip(np.asarray(probabilities, dtype=float).ravel(), 1e-15, 1.0 - 1e-15)
+    gap = np.log(p / (1.0 - p)) - np.log(threshold / (1.0 - threshold))
+    if x_grid.size < 2 or np.all(gap == 0.0):
+        return []
+    last = x_grid.size - 1
+    points = []
+    for i in range(x_grid.size):
+        if gap[i] == 0.0:
+            if i > 0 and gap[i - 1] == 0.0:
+                continue
+            rise = gap[min(i + 1, last)] - gap[max(i - 1, 0)]
+            points.append((float(x_grid[i]), -1 if rise < 0 else 1))
+        elif i < last and gap[i] * gap[i + 1] < 0.0:
+            share = gap[i] / (gap[i] - gap[i + 1])
+            x_star = x_grid[i] + share * (x_grid[i + 1] - x_grid[i])
+            points.append((float(x_star), 1 if gap[i + 1] > gap[i] else -1))
+    return points
+
+
+def _decision_point_trace(points, threshold, y_range, slots):
+    """A dotted vertical line through every crossing, with a dot at ``(x*, τ)``.
+
+    Every frame carries ``slots`` crossings (empty ones have no coordinates),
+    so the animated trace keeps one point count from frame to frame.
+    """
+    xs, ys = [], []
+    for slot in range(slots):
+        if slot < len(points):
+            x_star = points[slot][0]
+            xs += [x_star, x_star, x_star, None]
+            ys += [y_range[0], threshold, y_range[1], None]
+        else:
+            xs += [None] * 4
+            ys += [None] * 4
+    return go.Scatter(
+        x=xs,
+        y=ys,
+        mode="lines+markers",
+        name="Decision point",
+        line=dict(color=_DECISION_COLOR, width=1.5, dash="dot"),
+        marker=dict(color=_DECISION_COLOR, size=[0, 9, 0, 0] * slots, line=dict(width=0)),
+        cliponaxis=False,
+        hoverinfo="skip",
+        showlegend=False,
+        uid=DECISION_POINT_UID,
+    )
+
+
+def _decision_point_annotations(points, threshold, dec):
+    """Plain-text ``x* = …`` labels below each crossing, on the side the curve leaves free.
+
+    Labels are frame annotations rather than scatter text: a frame replaces
+    its annotations whole, while an animated scatter does not create text
+    for points that a later frame adds.
+    """
+    return [
+        dict(
+            x=x_star,
+            y=threshold,
+            xref="x",
+            yref="y",
+            text=f"<i>x</i>* = {x_star:.{dec}f}",
+            showarrow=False,
+            # A rising curve leaves the lower right free; a falling one the lower left.
+            xanchor="left" if direction > 0 else "right",
+            yanchor="top",
+            xshift=6 if direction > 0 else -6,
+            yshift=-4,
+            font=dict(size=12, color=_DECISION_COLOR),
+            name=DECISION_POINT_UID,
+        )
+        for x_star, direction in points
+    ]
 
 
 def build_binary_simple_logistic_figure(
@@ -41,8 +131,14 @@ def build_binary_simple_logistic_figure(
     frame_duration=80,
     theme=None,
     feature_names=None,
+    decision_threshold=None,
 ):
     """Internal method to build build_binary_simple_logistic_figure.
+
+    ``decision_threshold`` (a probability strictly between 0 and 1) adds an
+    animated decision point: a dotted vertical line and a label ``x* = …`` at
+    every input where the current probability curve crosses it. ``None``
+    keeps the classic figure.
 
     ``feature_names`` are the canonical transformed features (for example
     ``["x_1", "x_1^2"]``) when the model is linear in ``u = φ(x_1)`` rather than
@@ -180,6 +276,35 @@ def build_binary_simple_logistic_figure(
         return [lo - frac * span, hi + frac * span]
 
     x_range = _pad(x_min, x_max)
+    y_range = [-0.08, 1.08]
+
+    if decision_threshold is not None:
+        decision_threshold = float(decision_threshold)
+        if not 0.0 < decision_threshold < 1.0:
+            raise ValueError("decision_threshold must be strictly between 0 and 1.")
+        decision_hist = [decision_points(x1_grid, p_line(t), decision_threshold) for t in range(steps_n)]
+        decision_slots = max(1, max(len(points) for points in decision_hist))
+
+    def decision_trace(t):
+        return _decision_point_trace(decision_hist[t], decision_threshold, y_range, decision_slots)
+
+    def decision_annotations(t):
+        if decision_threshold is None:
+            return []
+        return _decision_point_annotations(decision_hist[t], decision_threshold, dec)
+
+    def with_decision(fig):
+        if decision_threshold is None:
+            return fig
+        metadata = dict(fig.layout.meta or {}) if isinstance(fig.layout.meta, dict) else {}
+        metadata["mlektic_decision_point"] = {
+            "threshold": decision_threshold,
+            "uid": DECISION_POINT_UID,
+            "final": [x_star for x_star, _ in decision_hist[-1]],
+            "method": "logit-linear interpolation on the plotted grid",
+        }
+        fig.update_layout(meta=metadata)
+        return fig
 
     if show_loss:
         lmin, lmax = float(loss_hist.min()), float(loss_hist.max())
@@ -200,7 +325,7 @@ def build_binary_simple_logistic_figure(
                 for i, (name, hist) in enumerate(metrics_hist.items()):
                     val = hist[t]
                     y_pos = 0.95 - (i * 0.18)
-                    fmt = ".6f" if name.lower() == "log-loss" else ".4f"
+                    fmt = f".{dec}f"
                     ann.append(dict(
                         x=0.98, y=y_pos, xref="paper", yref="paper",
                         text=f"<b>{name}</b><br>{val:{fmt}}", showarrow=False,
@@ -256,6 +381,9 @@ def build_binary_simple_logistic_figure(
             row=1,
             col=2,
         )
+        if decision_threshold is not None:
+            fig.add_trace(decision_trace(0), row=1, col=1)
+        animated = [1, 2] + ([3] if decision_threshold is not None else [])
 
         frames = []
         for t in range(steps_n):
@@ -271,16 +399,19 @@ def build_binary_simple_logistic_figure(
                             line=loss_line_style(theme=theme),
                             uid="LOSS_LINE",
                         ),
-                    ],
-                    traces=[1, 2],
-                    layout=go.Layout(annotations=[formula_annotation(), eq_annotation(t)] + metrics_annotations(t)),
+                    ]
+                    + ([decision_trace(t)] if decision_threshold is not None else []),
+                    traces=animated,
+                    layout=go.Layout(
+                        annotations=[formula_annotation(), eq_annotation(t)] + metrics_annotations(t) + decision_annotations(t)
+                    ),
                 )
             )
         fig.frames = frames
 
         fig.update_layout(
             **get_base_layout(title=title, margin_t=margin_t, theme=theme),
-            annotations=[formula_annotation(), eq_annotation(0)] + metrics_annotations(0),
+            annotations=[formula_annotation(), eq_annotation(0)] + metrics_annotations(0) + decision_annotations(0),
             legend=dict(orientation="v", **get_legend_props(x=0.49, theme=theme)),
             legend2=dict(orientation="v", **get_legend_props(x=0.985, y=0.30, yanchor="middle", theme=theme)),
             sliders=get_sliders(steps_n, theme=theme),
@@ -290,12 +421,12 @@ def build_binary_simple_logistic_figure(
         fig.data[2].update(legend="legend2")
         fig.update_xaxes(title="x₁", range=x_range, row=1, col=1)
         fig.update_yaxes(
-            title="P(class 1 | x)", range=[-0.08, 1.08],
+            title="P(class 1 | x)", range=y_range,
             tickvals=[0.0, 0.5, 1.0], ticktext=class_ticks, row=1, col=1,
         )
         fig.update_xaxes(title="Step", range=[0, steps_n - 1], row=1, col=2)
         fig.update_yaxes(title="Log-loss", range=[lmin - lpad, lmax + lpad], row=1, col=2)
-        return fig
+        return with_decision(fig)
 
     fig = go.Figure()
 
@@ -320,33 +451,37 @@ def build_binary_simple_logistic_figure(
             uid="MODEL_LINE",
         )
     )
+    if decision_threshold is not None:
+        fig.add_trace(decision_trace(0))
+    animated = [1] + ([2] if decision_threshold is not None else [])
 
     frames = []
     for t in range(steps_n):
         frames.append(
             go.Frame(
                 name=str(t),
-                data=[go.Scatter(x=x1_grid, y=p_line(t), mode="lines", name="Probability Curve", line=model_line_style(theme=theme), hoverlabel=dict(bgcolor="white", font=dict(color="black")), uid="MODEL_LINE")],
-                traces=[1],
-                layout=go.Layout(annotations=[formula_annotation(), eq_annotation(t)]),
+                data=[go.Scatter(x=x1_grid, y=p_line(t), mode="lines", name="Probability Curve", line=model_line_style(theme=theme), hoverlabel=dict(bgcolor="white", font=dict(color="black")), uid="MODEL_LINE")]
+                + ([decision_trace(t)] if decision_threshold is not None else []),
+                traces=animated,
+                layout=go.Layout(annotations=[formula_annotation(), eq_annotation(t)] + decision_annotations(t)),
             )
         )
     fig.frames = frames
 
     fig.update_layout(
         **get_base_layout(title=title, margin_t=margin_t, theme=theme),
-        annotations=[formula_annotation(), eq_annotation(0)],
+        annotations=[formula_annotation(), eq_annotation(0)] + decision_annotations(0),
         legend=get_legend_props(theme=theme),
         xaxis=dict(title="x₁", range=x_range),
         yaxis=dict(
-            title="P(class 1 | x)", range=[-0.08, 1.08],
+            title="P(class 1 | x)", range=y_range,
             tickvals=[0.0, 0.5, 1.0], ticktext=class_ticks,
         ),
         sliders=get_sliders(steps_n, theme=theme),
         updatemenus=get_updatemenus(frame_duration, theme=theme),
     )
 
-    return fig
+    return with_decision(fig)
 
 
-__all__ = ["build_binary_simple_logistic_figure"]
+__all__ = ["DECISION_POINT_UID", "build_binary_simple_logistic_figure", "decision_points"]

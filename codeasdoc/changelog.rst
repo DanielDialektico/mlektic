@@ -5,9 +5,58 @@ Changelog
 Unreleased — neural execution-graph foundation
 ===============================================
 
+Changed defaults
+----------------
+
+These defaults change what an unmodified call draws; each one is turned back
+off with one argument:
+
+- figures fit their container: a figure wider than its container scales down
+  as a whole, never up, keeping its pixel layout, with hover, slider and
+  buttons still aligned (``fit_width=True``, new on every figure function;
+  ``fit_width=False`` keeps the exact width; see :doc:`themes_formats_sizes`);
+- two-input multiclass logistic figures open in the regions view
+  (``probability_view="auto"``; ``"surfaces"`` restores the 3D surfaces);
+- logistic figures show the log-loss panel and metric cards
+  (``show_loss=True``, as in linear figures);
+- one-input logistic figures mark the decision point ``x*`` at every detail
+  level;
+- linear figures with three or more inputs show the diagnostics band
+  (``show_diagnostics="auto"``; ``False`` leaves it out).
+
 Added
 -----
 
+- supervised lessons: ``visualize_regularization``,
+  ``visualize_bias_variance``, ``visualize_threshold``, ``visualize_tree``,
+  ``visualize_boosting``, ``visualize_knn``, and ``visualize_svm`` (see
+  :doc:`supervised_lessons`);
+- unsupervised lessons ``visualize_dbscan``, ``visualize_hierarchical``,
+  ``visualize_tsne`` (an exact reimplementation, labelled as one), and
+  ``visualize_autoencoder`` (see :doc:`unsupervised_lesson`);
+- ``visualize_calibration``, ``visualize_gaussian_classifier``,
+  ``visualize_perceptron``, and ``visualize_svm_lift`` (see
+  :doc:`supervised_lessons`); ``visualize_kmeans_selection``,
+  ``visualize_pca_reconstruction``, and ``visualize_umap``, a labelled UMAP
+  reimplementation (see :doc:`unsupervised_lesson`);
+- unsupervised lessons on two input features: ``visualize_kmeans`` (Lloyd's
+  assignment and update steps with Voronoi cells and inertia),
+  ``visualize_pca`` (a direction turning to the largest projected variance),
+  and ``visualize_gmm`` (scikit-learn's own EM with 1σ/2σ ellipses and the
+  log-likelihood), each ending at the estimator's result (see
+  :doc:`unsupervised_lesson`);
+- ``visualize_lr_descent``: simulated gradient descent on a one-input linear
+  model's objective, with the line in the data and the path of
+  :math:`(\theta_0,\theta_1)` over the level curves of :math:`J`, ending at the
+  estimator's own minimiser (see :doc:`linear_lesson`);
+- ``visualize_lr(show_diagnostics=True)``: for three or more inputs, animated
+  coefficient bars, predicted-vs-observed, and residual panels below the
+  equation, drawn from a new ``prediction_sample`` in linear histories (see
+  :doc:`linear_lesson` and :doc:`history_semantics`);
+- one-input binary logistic figures mark the decision point ``x*`` where the
+  probability curve crosses the threshold, moving with the curve, whenever the
+  threshold is drawn (academic or complete detail, or a threshold other than
+  0.5); it is exact for affine models (see :doc:`logistic_lesson`);
 - ``visualize_logistic(probability_view="regions")``, a top view of two-input
   multiclass probabilities: each class colours the inputs where it is the most
   probable, more strongly as its margin grows, a line marks every decision
@@ -15,9 +64,10 @@ Added
   loss panel, skins, and ``class_focus`` work as in the surface view, which
   remains the default (see :doc:`logistic_lesson`);
 - a **Step** button on every animated figure that shows one frame at a
-  time; where frames carry many equations (multiclass models) it leads and
-  Play/Pause sit below it; elsewhere a **Step** button in Play's own style and
-  size sits right below Play. It needs the fluid
+  time, always after Play and Pause: right below Play in Play's own style and
+  size, or after Pause when only one row fits; where frames carry many
+  equations (multiclass models) it keeps Play's size in every layout. It needs
+  the fluid
   controller, so exports without it and mimetype renderers leave it out (see
   :doc:`animation_performance`);
 - four geometric neural lessons whose values are exact forward passes or
@@ -83,6 +133,18 @@ Added
 Fixed
 -----
 
+- under Plotly's own playback (JupyterLab, VS Code), two-input multiclass
+  figures with the loss panel no longer lose their regions and data points
+  while playing: in figures whose frames update contours or heatmaps, the
+  moving parts of the loss panel are layout shapes, and frames step without a
+  transition;
+- compact neural explanations fit their width: the derivation keeps its
+  height, rows too wide for the column use the vector form, and card text
+  shrinks to stay in its frame (see :doc:`neural_execution_graphs`);
+- the neural graph's buttons no longer sit on the input layer's label when a
+  bottom panel is shown;
+- the loss legend of linear figures with three or more inputs no longer sits
+  on the loss panel's tick labels: it sits inside the panel's top-right corner;
 - incremental replay covers exactly the fitted estimator's ``n_iter_`` epochs,
   spreading checkpoints over the per-sample update sequence, and state 0 is the
   documented zero initialization; it used to jump or over-train at the fitted
@@ -197,6 +259,26 @@ Fixed
 Changed
 -------
 
+- the neural graph colours edges on a symmetric ``±M`` scale through
+  ``sign(θ)·√(|θ|/M)``, so small early weights keep their colour, with a
+  colourbar sampled from the same mapping; its header is 50 px shorter, and
+  with a bottom panel the buttons share the slider's row
+  (see :doc:`neural_execution_graphs`);
+- the representation view scales each axis of a projected stage on its own
+  and draws the decision boundary only inside the grown data hull
+  (see :doc:`neural_lesson`);
+- the loss slice picks its grid from the cost of one loss evaluation, 23 to
+  41 points per side, when ``grid_size`` is left at its new default ``None``
+  (see :doc:`neural_lesson`);
+- prediction explanations open on the Output stage, with every card filled
+  and the prediction drawn; the stage buttons still walk the stages and Reset
+  clears the cards (see :doc:`prediction_explanations`);
+- one numeric precision per figure: metric and loss cards, prediction
+  explanations (trailing zeros kept), and neural prediction summary cards print
+  ``dec`` decimals, and the neural training line prints its loss with four
+  decimals like its metrics (see :doc:`mathematical_conventions`);
+- the loss panel's horizontal axis ticks state the slider labels, plus the
+  final state, so both scales read the same numbers (see :doc:`animation_performance`);
 - animated 2D surfaces (linear plane, binary and multiclass logistic) send
   only their ``z`` values in frames, as ``float32``; a 60-frame multiclass
   surface figure fell from about 12 MB to 2 MB of JSON, with unchanged

@@ -83,6 +83,12 @@ Timeline quantities
 Only H and N describe semantic model states. Perceptual frames improve visual
 continuity but are not additional training events.
 
+The loss panel's horizontal axis counts the same N states as the slider and
+ticks states the slider labels, plus the final state, so the two scales read
+the same numbers
+(see :doc:`animation_performance`). Inspect ``MOTION-CONTROL-ORDER-TICKS`` in
+``qa_04_motion.ipynb``.
+
 Payload contract
 ================
 
@@ -115,6 +121,12 @@ Payload contract
 uses retained source coordinates rather than renumbering them ``0..N-1``.
 ``state_origins`` prevents the exact fitted endpoint from being described as a
 replay update; the corresponding slider label is ``fitted``.
+
+A linear history also carries ``prediction_sample``: ``indices`` (at most 400
+evenly spaced rows of ``X``, in order), their ``y_true``, and ``y_pred`` with
+one row per displayed state. The predictions use the displayed coefficients in
+their own feature space, exactly as the metrics do, so the last row equals the
+estimator's ``predict``. ``visualize_lr(show_diagnostics=True)`` draws them.
 
 Loss contract
 =============

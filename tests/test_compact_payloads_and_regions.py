@@ -48,7 +48,7 @@ def _surface_payloads(figure):
 def test_animated_surfaces_send_only_z_in_frames(kind, show_loss, iris_2d):
     if kind == "multiclass":
         model, X, y = iris_2d
-        figure = visualize_logistic(model, X, y, steps=6, show_loss=show_loss)
+        figure = visualize_logistic(model, X, y, steps=6, show_loss=show_loss, probability_view="surfaces")
     elif kind == "binary":
         model, X, y = _binary_2d()
         figure = visualize_logistic(model, X, y, steps=6, show_loss=show_loss)
@@ -68,7 +68,7 @@ def test_animated_surfaces_send_only_z_in_frames(kind, show_loss, iris_2d):
 
 def test_multiclass_frames_leave_the_static_data_points_out(iris_2d):
     model, X, y = iris_2d
-    figure = visualize_logistic(model, X, y, steps=6)
+    figure = visualize_logistic(model, X, y, steps=6, probability_view="surfaces", show_loss=False)
     assert figure.data[0].type == "scatter3d"
     for frame in figure.frames:
         assert 0 not in frame.traces
@@ -77,7 +77,7 @@ def test_multiclass_frames_leave_the_static_data_points_out(iris_2d):
 
 def test_multiclass_2d_payload_is_a_fraction_of_the_float64_grids(iris_2d):
     model, X, y = iris_2d
-    figure = visualize_logistic(model, X, y, steps=60)
+    figure = visualize_logistic(model, X, y, steps=60, probability_view="surfaces")
     surface = next(trace for trace in figure.data if trace.type == "surface")
     cells = np.asarray(surface.z).size
     # Before: every frame repeated x, y and z for each of the three classes.
@@ -87,7 +87,7 @@ def test_multiclass_2d_payload_is_a_fraction_of_the_float64_grids(iris_2d):
 
 def test_compact_values_keep_the_displayed_probabilities(iris_2d):
     model, X, y = iris_2d
-    history_figure = visualize_logistic(model, X, y, steps=6)
+    history_figure = visualize_logistic(model, X, y, steps=6, probability_view="surfaces", show_loss=False)
     final = np.stack([np.asarray(trace.z, dtype=float) for trace in history_figure.frames[-1].data], axis=-1)
     grid_x = np.asarray(history_figure.data[1].x, dtype=float)
     grid_y = np.asarray(history_figure.data[1].y, dtype=float)
@@ -128,7 +128,7 @@ def test_regions_view_draws_one_region_per_class_with_exact_margins(iris_2d):
 
 def test_regions_view_keeps_the_equations_and_the_loss_panel(iris_2d):
     model, X, y = iris_2d
-    surfaces = visualize_logistic(model, X, y, steps=6, show_loss=True)
+    surfaces = visualize_logistic(model, X, y, steps=6, show_loss=True, probability_view="surfaces")
     regions = visualize_logistic(model, X, y, steps=6, show_loss=True, probability_view="regions")
     math = lambda figure: [a.text for a in figure.layout.annotations if "$" in str(a.text)]  # noqa: E731
     assert math(surfaces) == math(regions)
@@ -157,9 +157,10 @@ def test_skins_recolour_regions_and_class_coded_points(iris_2d):
     assert skinned.data[0].marker.cmin == -0.5 and skinned.data[0].marker.cmax == 2.5
 
 
-def test_regions_view_is_opt_in_and_validated(iris_2d):
+def test_regions_view_is_the_default_and_validated(iris_2d):
     model, X, y = iris_2d
-    assert visualize_logistic(model, X, y, steps=3).data[1].type == "surface"
+    assert visualize_logistic(model, X, y, steps=3).data[1].type == "contour"
+    assert visualize_logistic(model, X, y, steps=3, probability_view="surfaces").data[1].type == "surface"
     with pytest.raises(ValueError, match="probability_view"):
         visualize_logistic(model, X, y, steps=3, probability_view="top")
     binary, Xb, yb = _binary_2d()
@@ -172,3 +173,18 @@ def test_regions_view_payload_is_json_serialisable_and_compact(iris_2d):
     figure = visualize_logistic(model, X, y, steps=60, probability_view="regions")
     payload = json.loads(figure.to_json())
     assert all(set(trace) == {"type", "z"} for frame in payload["frames"] for trace in frame["data"])
+
+
+def test_regions_with_the_loss_panel_animate_only_rasters_and_layout(iris_2d):
+    """Plotly's own playback would blank the regions if frames also moved scatter traces."""
+    model, X, y = iris_2d
+    figure = visualize_logistic(model, X, y, steps=8)
+    record = figure.layout.meta["mlektic_raster_frames"]
+    assert record["converted_traces"]
+    for frame in figure.frames:
+        assert all(figure.data[index].type == "contour" for index in frame.traces)
+        assert len(frame.layout.shapes) == len(figure.layout.shapes)
+    for index in record["converted_traces"]:
+        assert list(figure.data[index].x) == [None]
+    play = figure.layout.updatemenus[0].buttons[0].args[1]
+    assert play["transition"]["duration"] == 0

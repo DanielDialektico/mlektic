@@ -90,45 +90,49 @@
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
       "cell_index": 18
     },
-    "LR-PRED-IN-RANGE": {
+    "LR-ND-DIAGNOSTICS": {
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
       "cell_index": 20
     },
-    "LR-PRED-MINMAX": {
+    "LR-PRED-IN-RANGE": {
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
       "cell_index": 22
     },
-    "LR-PRED-EXTRAP": {
+    "LR-PRED-MINMAX": {
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
       "cell_index": 24
     },
-    "LR-PRED-10D-STAGES": {
+    "LR-PRED-EXTRAP": {
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
       "cell_index": 26
     },
-    "LR-PRED-COUNTERFACTUAL": {
+    "LR-PRED-10D-STAGES": {
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
       "cell_index": 28
     },
-    "LR-SIZE-DEFAULT": {
+    "LR-PRED-COUNTERFACTUAL": {
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
-      "cell_index": 31
+      "cell_index": 30
     },
-    "LR-SIZE-COMPACT": {
+    "LR-SIZE-DEFAULT": {
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
       "cell_index": 33
     },
-    "LR-SIZE-NOTEBOOK": {
+    "LR-SIZE-COMPACT": {
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
       "cell_index": 35
     },
-    "LR-SIZE-WIDE": {
+    "LR-SIZE-NOTEBOOK": {
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
       "cell_index": 37
     },
-    "LR-SIZE-CLASSROOM": {
+    "LR-SIZE-WIDE": {
       "notebook": "notebooks/qa/qa_01_linear.ipynb",
       "cell_index": 39
+    },
+    "LR-SIZE-CLASSROOM": {
+      "notebook": "notebooks/qa/qa_01_linear.ipynb",
+      "cell_index": 41
     },
     "LOG-BINARY-INDEXED": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
@@ -142,77 +146,81 @@
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 8
     },
-    "LOG-THRESHOLD-METRICS": {
+    "LOG-BINARY-DECISION-POINT": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 10
     },
-    "LOG-BINARY-IMBALANCED": {
+    "LOG-THRESHOLD-METRICS": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 12
     },
-    "LOG-BINARY-30D-WRAP": {
+    "LOG-BINARY-IMBALANCED": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 14
     },
-    "LOG-SGD-REPLAY": {
+    "LOG-BINARY-30D-WRAP": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 16
     },
-    "LOG-PIPE-ORIGINAL": {
+    "LOG-SGD-REPLAY": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 18
     },
-    "LOG-PIPE-SCALED": {
+    "LOG-PIPE-ORIGINAL": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 20
     },
-    "LOG-MULTI-FOCUS": {
+    "LOG-PIPE-SCALED": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 22
     },
-    "LOG-MULTI-OVR": {
+    "LOG-MULTI-FOCUS": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 24
     },
-    "LOG-MULTI-MANY-CLASSES": {
+    "LOG-MULTI-OVR": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 26
     },
-    "LOG-MULTI-REGIONS": {
+    "LOG-MULTI-MANY-CLASSES": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 28
     },
-    "LOG-PRED-BINARY": {
+    "LOG-MULTI-REGIONS": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 30
     },
-    "LOG-PRED-LABELS": {
+    "LOG-PRED-BINARY": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 32
     },
-    "LOG-PRED-MULTI": {
+    "LOG-PRED-LABELS": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 34
     },
-    "LOG-ND-SIZE-DEFAULT": {
+    "LOG-PRED-MULTI": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
-      "cell_index": 38
+      "cell_index": 36
     },
-    "LOG-ND-SIZE-COMPACT": {
+    "LOG-ND-SIZE-DEFAULT": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 40
     },
-    "LOG-ND-SIZE-NOTEBOOK": {
+    "LOG-ND-SIZE-COMPACT": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 42
     },
-    "LOG-ND-SIZE-WIDE": {
+    "LOG-ND-SIZE-NOTEBOOK": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 44
     },
-    "LOG-ND-SIZE-CLASSROOM": {
+    "LOG-ND-SIZE-WIDE": {
       "notebook": "notebooks/qa/qa_02_logistic.ipynb",
       "cell_index": 46
+    },
+    "LOG-ND-SIZE-CLASSROOM": {
+      "notebook": "notebooks/qa/qa_02_logistic.ipynb",
+      "cell_index": 48
     },
     "NN-ARCHITECTURE": {
       "notebook": "notebooks/qa/qa_03_neural.ipynb",
@@ -302,57 +310,65 @@
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 19
     },
-    "MOTION-FLUID-LINEAR-HYBRID": {
+    "MOTION-CONTROL-ORDER-TICKS": {
+      "notebook": "notebooks/qa/qa_04_motion.ipynb",
+      "cell_index": 21
+    },
+    "MOTION-OUTPUT-STAGE-PRECISION": {
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 23
     },
-    "MOTION-FLUID-LOGISTIC-MULTICLASS": {
-      "notebook": "notebooks/qa/qa_04_motion.ipynb",
-      "cell_index": 25
-    },
-    "MOTION-FLUID-LOGISTIC-MULTICLASS-PLOTLY": {
+    "MOTION-FLUID-LINEAR-HYBRID": {
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 27
     },
-    "MOTION-FLUID-LOGISTIC-5D": {
+    "MOTION-FLUID-LOGISTIC-MULTICLASS": {
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 29
     },
-    "MOTION-FLUID-LOGISTIC-3D": {
+    "MOTION-FLUID-LOGISTIC-MULTICLASS-PLOTLY": {
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 31
     },
-    "MOTION-COMPACT-SURFACE-FRAMES": {
+    "MOTION-FLUID-LOGISTIC-5D": {
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 33
     },
-    "MOTION-FLUID-NN-ACTIVATIONS": {
+    "MOTION-FLUID-LOGISTIC-3D": {
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 35
     },
-    "MOTION-FLUID-EXPORT": {
+    "MOTION-COMPACT-SURFACE-FRAMES": {
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 37
     },
+    "MOTION-FLUID-NN-ACTIVATIONS": {
+      "notebook": "notebooks/qa/qa_04_motion.ipynb",
+      "cell_index": 39
+    },
+    "MOTION-FLUID-EXPORT": {
+      "notebook": "notebooks/qa/qa_04_motion.ipynb",
+      "cell_index": 41
+    },
     "MOTION-SIZE-DEFAULT": {
-      "notebook": "notebooks/qa/qa_04_motion.ipynb",
-      "cell_index": 40
-    },
-    "MOTION-SIZE-COMPACT": {
-      "notebook": "notebooks/qa/qa_04_motion.ipynb",
-      "cell_index": 42
-    },
-    "MOTION-SIZE-NOTEBOOK": {
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 44
     },
-    "MOTION-SIZE-WIDE": {
+    "MOTION-SIZE-COMPACT": {
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 46
     },
-    "MOTION-SIZE-CLASSROOM": {
+    "MOTION-SIZE-NOTEBOOK": {
       "notebook": "notebooks/qa/qa_04_motion.ipynb",
       "cell_index": 48
+    },
+    "MOTION-SIZE-WIDE": {
+      "notebook": "notebooks/qa/qa_04_motion.ipynb",
+      "cell_index": 50
+    },
+    "MOTION-SIZE-CLASSROOM": {
+      "notebook": "notebooks/qa/qa_04_motion.ipynb",
+      "cell_index": 52
     },
     "STYLE-THEME-CLASSIC": {
       "notebook": "notebooks/qa/qa_05_visual_system.ipynb",
@@ -506,9 +522,13 @@
       "notebook": "notebooks/qa/qa_05_visual_system.ipynb",
       "cell_index": 79
     },
-    "STYLE-SKIN-DAVINCI-EXPLAINER": {
+    "STYLE-DEFAULTS-FIT-REGIONS": {
       "notebook": "notebooks/qa/qa_05_visual_system.ipynb",
       "cell_index": 81
+    },
+    "STYLE-SKIN-DAVINCI-EXPLAINER": {
+      "notebook": "notebooks/qa/qa_05_visual_system.ipynb",
+      "cell_index": 83
     },
     "DATA-LR-NOISELESS": {
       "notebook": "notebooks/qa/qa_06_data_edges.ipynb",
@@ -694,233 +714,237 @@
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 45
     },
-    "NN-SYNTH-REG-ARCHITECTURE": {
+    "NN-READABLE-GRAPH-SLICE-COMPACT": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
-      "cell_index": 48
+      "cell_index": 47
     },
-    "NN-SYNTH-REG-BLOCKS": {
+    "NN-SYNTH-REG-ARCHITECTURE": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 50
     },
-    "NN-SYNTH-REG-TRAINING": {
+    "NN-SYNTH-REG-BLOCKS": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 52
     },
-    "NN-SYNTH-REG-GRAPH": {
+    "NN-SYNTH-REG-TRAINING": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 54
     },
-    "NN-SYNTH-REG-PREDICTION": {
+    "NN-SYNTH-REG-GRAPH": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 56
     },
-    "NN-REAL-IRIS-ARCHITECTURE": {
+    "NN-SYNTH-REG-PREDICTION": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
-      "cell_index": 59
+      "cell_index": 58
     },
-    "NN-REAL-IRIS-BLOCKS": {
+    "NN-REAL-IRIS-ARCHITECTURE": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 61
     },
-    "NN-REAL-IRIS-TRAINING": {
+    "NN-REAL-IRIS-BLOCKS": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 63
     },
-    "NN-REAL-IRIS-WEIGHTS": {
+    "NN-REAL-IRIS-TRAINING": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 65
     },
-    "NN-REAL-IRIS-ACTIVATIONS": {
+    "NN-REAL-IRIS-WEIGHTS": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 67
     },
-    "NN-REAL-IRIS-GRAPH": {
+    "NN-REAL-IRIS-ACTIVATIONS": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 69
     },
-    "NN-REAL-IRIS-PREDICTION": {
+    "NN-REAL-IRIS-GRAPH": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 71
     },
-    "NN-REAL-CANCER-BLOCKS": {
+    "NN-REAL-IRIS-PREDICTION": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
-      "cell_index": 74
+      "cell_index": 73
     },
-    "NN-REAL-CANCER-TRAINING": {
+    "NN-REAL-CANCER-BLOCKS": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 76
     },
-    "NN-REAL-CANCER-PREDICTION": {
+    "NN-REAL-CANCER-TRAINING": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 78
     },
-    "NN-REAL-DIGITS-ARCHITECTURE": {
+    "NN-REAL-CANCER-PREDICTION": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
-      "cell_index": 81
+      "cell_index": 80
     },
-    "NN-REAL-DIGITS-BLOCKS": {
+    "NN-REAL-DIGITS-ARCHITECTURE": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 83
     },
-    "NN-REAL-DIGITS-DENSE-HEAD-GRAPH": {
+    "NN-REAL-DIGITS-BLOCKS": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 85
     },
-    "NN-REAL-DIGITS-TRAINING": {
+    "NN-REAL-DIGITS-DENSE-HEAD-GRAPH": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 87
     },
-    "NN-REAL-DIGITS-WEIGHTS": {
+    "NN-REAL-DIGITS-TRAINING": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 89
     },
-    "NN-BLOCK-RESIDUAL": {
+    "NN-REAL-DIGITS-WEIGHTS": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
-      "cell_index": 92
+      "cell_index": 91
     },
-    "NN-BLOCK-SHARED": {
+    "NN-BLOCK-RESIDUAL": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 94
     },
-    "NN-BLOCK-CONV": {
+    "NN-BLOCK-SHARED": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 96
     },
-    "NN-BLOCK-EMBEDDING": {
+    "NN-BLOCK-CONV": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 98
     },
-    "NN-BLOCK-LSTM": {
+    "NN-BLOCK-EMBEDDING": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 100
     },
-    "NN-BLOCK-ATTENTION": {
+    "NN-BLOCK-LSTM": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 102
     },
-    "NN-BLOCK-MULTI-IO": {
+    "NN-BLOCK-ATTENTION": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 104
     },
-    "NN-BLOCK-DYNAMIC": {
+    "NN-BLOCK-MULTI-IO": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 106
     },
-    "NN-BLOCK-COLLAPSE": {
+    "NN-BLOCK-DYNAMIC": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 108
     },
-    "NN-BLOCK-CUSTOM": {
+    "NN-BLOCK-COLLAPSE": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 110
     },
-    "NN-RECORDER-V2": {
+    "NN-BLOCK-CUSTOM": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 112
     },
-    "NN-LARGE-HUNDREDS-MANY-LAYERS": {
+    "NN-RECORDER-V2": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
-      "cell_index": 115
+      "cell_index": 114
     },
-    "NN-LARGE-ARCHITECTURE": {
+    "NN-LARGE-HUNDREDS-MANY-LAYERS": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 117
     },
-    "NN-LARGE-BLOCKS": {
+    "NN-LARGE-ARCHITECTURE": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 119
     },
-    "NN-LARGE-GRAPH": {
+    "NN-LARGE-BLOCKS": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 121
     },
-    "NN-LARGE-FORWARD-SUBSTITUTION": {
+    "NN-LARGE-GRAPH": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 123
     },
-    "NN-LARGE-TRAINING": {
+    "NN-LARGE-FORWARD-SUBSTITUTION": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 125
     },
-    "NN-LARGE-WEIGHTS": {
+    "NN-LARGE-TRAINING": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 127
     },
-    "NN-LARGE-ACTIVATIONS": {
+    "NN-LARGE-WEIGHTS": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 129
     },
-    "NN-LARGE-BACKPROPAGATION": {
+    "NN-LARGE-ACTIVATIONS": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 131
     },
-    "NN-LARGE-LOSS-LANDSCAPE": {
+    "NN-LARGE-BACKPROPAGATION": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 133
     },
-    "NN-ROUTER-DECISION": {
+    "NN-LARGE-LOSS-LANDSCAPE": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
-      "cell_index": 137
+      "cell_index": 135
     },
-    "NN-ROUTER-REPRESENTATION": {
+    "NN-ROUTER-DECISION": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 139
     },
-    "NN-ROUTER-TRAINING-STEP": {
+    "NN-ROUTER-REPRESENTATION": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 141
     },
-    "NN-ROUTER-GRADIENT-FLOW": {
+    "NN-ROUTER-TRAINING-STEP": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 143
     },
-    "NN-GEOMETRY-THEMES": {
+    "NN-ROUTER-GRADIENT-FLOW": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 145
     },
-    "NN-REPRESENTATION-THEMES": {
+    "NN-GEOMETRY-THEMES": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 147
     },
-    "NN-TRAINING-STEP-THEMES": {
+    "NN-REPRESENTATION-THEMES": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 149
     },
-    "NN-TRAINING-STEP-DEEP-LOGITS": {
+    "NN-TRAINING-STEP-THEMES": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 151
     },
-    "NN-GRADIENT-FLOW-DEPTH": {
+    "NN-TRAINING-STEP-DEEP-LOGITS": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 153
     },
-    "NN-HINTON-LARGE": {
+    "NN-GRADIENT-FLOW-DEPTH": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 155
     },
-    "NN-LOSS-LANDSCAPE-TOPVIEW": {
+    "NN-HINTON-LARGE": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 157
     },
-    "NN-GALLERY-SIZE-DEFAULT": {
+    "NN-LOSS-LANDSCAPE-TOPVIEW": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
-      "cell_index": 160
+      "cell_index": 159
     },
-    "NN-GALLERY-SIZE-COMPACT": {
+    "NN-GALLERY-SIZE-DEFAULT": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 162
     },
-    "NN-GALLERY-SIZE-NOTEBOOK": {
+    "NN-GALLERY-SIZE-COMPACT": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 164
     },
-    "NN-GALLERY-SIZE-WIDE": {
+    "NN-GALLERY-SIZE-NOTEBOOK": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 166
     },
-    "NN-GALLERY-SIZE-CLASSROOM": {
+    "NN-GALLERY-SIZE-WIDE": {
       "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
       "cell_index": 168
+    },
+    "NN-GALLERY-SIZE-CLASSROOM": {
+      "notebook": "notebooks/qa/qa_08_neural_structures.ipynb",
+      "cell_index": 170
     },
     "POLY-QUADRATIC-POWERS": {
       "notebook": "notebooks/qa/qa_09_polynomial.ipynb",
@@ -973,6 +997,10 @@
     "LEARN-LINEAR-POLY": {
       "notebook": "notebooks/learn/learn_01_linear_regression.ipynb",
       "cell_index": 9
+    },
+    "LEARN-LINEAR-DESCENT": {
+      "notebook": "notebooks/learn/learn_01_linear_regression.ipynb",
+      "cell_index": 12
     },
     "LEARN-LOGISTIC-BINARY": {
       "notebook": "notebooks/learn/learn_02_logistic_regression.ipynb",
@@ -1113,6 +1141,62 @@
     "REAL-NN-BRANCH-ATTENTION": {
       "notebook": "notebooks/learn/learn_05_realistic_scenarios_with_neural.ipynb",
       "cell_index": 62
+    },
+    "LEARN-UNSUP-KMEANS": {
+      "notebook": "notebooks/learn/learn_06_unsupervised.ipynb",
+      "cell_index": 6
+    },
+    "LEARN-UNSUP-PCA": {
+      "notebook": "notebooks/learn/learn_06_unsupervised.ipynb",
+      "cell_index": 9
+    },
+    "LEARN-UNSUP-GMM": {
+      "notebook": "notebooks/learn/learn_06_unsupervised.ipynb",
+      "cell_index": 12
+    },
+    "LEARN-UNSUP-DBSCAN-HIERARCHY": {
+      "notebook": "notebooks/learn/learn_06_unsupervised.ipynb",
+      "cell_index": 15
+    },
+    "LEARN-UNSUP-TSNE-AUTOENCODER": {
+      "notebook": "notebooks/learn/learn_06_unsupervised.ipynb",
+      "cell_index": 18
+    },
+    "LEARN-UNSUP-SELECTION": {
+      "notebook": "notebooks/learn/learn_06_unsupervised.ipynb",
+      "cell_index": 21
+    },
+    "LEARN-UNSUP-UMAP": {
+      "notebook": "notebooks/learn/learn_06_unsupervised.ipynb",
+      "cell_index": 24
+    },
+    "LEARN-SUP-REGULARIZATION": {
+      "notebook": "notebooks/learn/learn_07_supervised_lessons.ipynb",
+      "cell_index": 6
+    },
+    "LEARN-SUP-BIAS-THRESHOLD": {
+      "notebook": "notebooks/learn/learn_07_supervised_lessons.ipynb",
+      "cell_index": 9
+    },
+    "LEARN-SUP-TREES-BOOSTING": {
+      "notebook": "notebooks/learn/learn_07_supervised_lessons.ipynb",
+      "cell_index": 12
+    },
+    "LEARN-SUP-KNN-SVM": {
+      "notebook": "notebooks/learn/learn_07_supervised_lessons.ipynb",
+      "cell_index": 15
+    },
+    "LEARN-SUP-SVM-LIFT": {
+      "notebook": "notebooks/learn/learn_07_supervised_lessons.ipynb",
+      "cell_index": 18
+    },
+    "LEARN-SUP-CALIBRATION": {
+      "notebook": "notebooks/learn/learn_07_supervised_lessons.ipynb",
+      "cell_index": 21
+    },
+    "LEARN-SUP-GAUSSIAN-PERCEPTRON": {
+      "notebook": "notebooks/learn/learn_07_supervised_lessons.ipynb",
+      "cell_index": 24
     }
   },
   "documents": {
@@ -1123,19 +1207,44 @@
       "LEARN-GETTING-STARTED"
     ],
     "codeasdoc/getting_started.rst": [
-      "LEARN-GETTING-PREDICTION"
+      "LEARN-GETTING-PREDICTION",
+      "STYLE-DEFAULTS-FIT-REGIONS"
     ],
     "codeasdoc/linear_lesson.rst": [
       "LEARN-LINEAR-PLANE",
-      "LEARN-LINEAR-POLY"
+      "LEARN-LINEAR-POLY",
+      "LR-ND-DIAGNOSTICS",
+      "STYLE-DEFAULTS-FIT-REGIONS",
+      "LEARN-LINEAR-DESCENT"
+    ],
+    "codeasdoc/unsupervised_lesson.rst": [
+      "LEARN-UNSUP-KMEANS",
+      "LEARN-UNSUP-PCA",
+      "LEARN-UNSUP-GMM",
+      "LEARN-UNSUP-DBSCAN-HIERARCHY",
+      "LEARN-UNSUP-TSNE-AUTOENCODER",
+      "LEARN-UNSUP-SELECTION",
+      "LEARN-UNSUP-UMAP"
+    ],
+    "codeasdoc/supervised_lessons.rst": [
+      "LEARN-SUP-REGULARIZATION",
+      "LEARN-SUP-BIAS-THRESHOLD",
+      "LEARN-SUP-TREES-BOOSTING",
+      "LEARN-SUP-KNN-SVM",
+      "LEARN-SUP-SVM-LIFT",
+      "LEARN-SUP-CALIBRATION",
+      "LEARN-SUP-GAUSSIAN-PERCEPTRON"
     ],
     "codeasdoc/logistic_lesson.rst": [
       "LEARN-LOGISTIC-BINARY",
       "LEARN-LOGISTIC-MULTI",
-      "LOG-MULTI-REGIONS"
+      "LOG-MULTI-REGIONS",
+      "LOG-BINARY-DECISION-POINT",
+      "STYLE-DEFAULTS-FIT-REGIONS"
     ],
     "codeasdoc/neural_lesson.rst": [
       "LEARN-NN-ARCHITECTURE",
+      "NN-READABLE-GRAPH-SLICE-COMPACT",
       "LEARN-NN-TRAINING",
       "LEARN-NN-DECISION",
       "LEARN-NN-REPRESENTATION",
@@ -1145,10 +1254,12 @@
       "NN-ROUTER-HYPERPARAMETERS",
       "NN-GALLERY-FORWARD-SUBSTITUTION",
       "LEARN-NN-BRANCHES",
-      "LEARN-NN-ATTENTION"
+      "LEARN-NN-ATTENTION",
+      "MOTION-OUTPUT-STAGE-PRECISION"
     ],
     "codeasdoc/neural_execution_graphs.rst": [
       "NN-ROUTER-ARCHITECTURE",
+      "NN-READABLE-GRAPH-SLICE-COMPACT",
       "NN-ROUTER-BLOCKS",
       "NN-ROUTER-HYPERPARAMETERS",
       "NN-ROUTER-GRAPH",
@@ -1186,23 +1297,29 @@
       "NN-LARGE-WEIGHTS",
       "NN-LARGE-ACTIVATIONS",
       "NN-LARGE-BACKPROPAGATION",
-      "NN-LARGE-LOSS-LANDSCAPE"
+      "NN-LARGE-LOSS-LANDSCAPE",
+      "MOTION-OUTPUT-STAGE-PRECISION"
     ],
     "codeasdoc/history_semantics.rst": [
       "MOTION-NATIVE-SLOW",
       "MOTION-HYBRID-FLUID",
-      "MOTION-REPLAY-SCHEDULE-EMA"
+      "MOTION-REPLAY-SCHEDULE-EMA",
+      "LR-ND-DIAGNOSTICS",
+      "MOTION-CONTROL-ORDER-TICKS"
     ],
     "codeasdoc/mathematical_parity.rst": [
       "LR-PIPE-ORIGINAL",
       "LOG-BINARY-THRESHOLD",
       "LOG-THRESHOLD-METRICS",
       "LR-PRED-MINMAX",
-      "LOG-MULTI-REGIONS"
+      "LOG-MULTI-REGIONS",
+      "LOG-BINARY-DECISION-POINT",
+      "STYLE-DEFAULTS-FIT-REGIONS"
     ],
     "codeasdoc/mathematical_conventions.rst": [
       "LR-POLYNOMIAL",
-      "LOG-MULTI-FOCUS"
+      "LOG-MULTI-FOCUS",
+      "MOTION-OUTPUT-STAGE-PRECISION"
     ],
     "codeasdoc/animation_performance.rst": [
       "MOTION-FRAME-STEP",
@@ -1210,15 +1327,19 @@
       "MOTION-FLUID-LOGISTIC-MULTICLASS",
       "MOTION-FLUID-LOGISTIC-MULTICLASS-PLOTLY",
       "MOTION-FLUID-LOGISTIC-3D",
-      "MOTION-COMPACT-SURFACE-FRAMES"
+      "MOTION-COMPACT-SURFACE-FRAMES",
+      "MOTION-CONTROL-ORDER-TICKS",
+      "MOTION-OUTPUT-STAGE-PRECISION"
     ],
     "codeasdoc/visual_design.rst": [
       "STYLE-THEME-ACADEMIC",
-      "STYLE-FORMAT-DASHBOARD"
+      "STYLE-FORMAT-DASHBOARD",
+      "MOTION-CONTROL-ORDER-TICKS"
     ],
     "codeasdoc/themes_formats_sizes.rst": [
       "STYLE-THEME-ACCESSIBLE",
       "STYLE-SIZE-CLASSROOM",
+      "STYLE-DEFAULTS-FIT-REGIONS",
       "STYLE-SKIN-AURORA-MOTION",
       "STYLE-SKIN-AURORA-CLASSIC-TWIN",
       "STYLE-SKIN-BLUEPRINT-3D",
@@ -1233,7 +1354,8 @@
     "codeasdoc/prediction_explanations.rst": [
       "LR-PRED-EXTRAP",
       "LR-PRED-10D-STAGES",
-      "LOG-PRED-BINARY"
+      "LOG-PRED-BINARY",
+      "MOTION-OUTPUT-STAGE-PRECISION"
     ],
     "codeasdoc/export.rst": [
       "STYLE-RESPONSIVE",

@@ -428,7 +428,9 @@ def test_multiclass_1d_and_nd_ellipses_are_centered_for_their_layouts():
 
     X_1d = rng.normal(size=(72, 1))
     y_1d = np.where(X_1d[:, 0] < -0.4, "left", np.where(X_1d[:, 0] > 0.4, "right", "center"))
-    figure_1d = visualize_logistic(LogisticRegression(max_iter=1000).fit(X_1d, y_1d), X_1d, y_1d, steps=5)
+    figure_1d = visualize_logistic(
+        LogisticRegression(max_iter=1000).fit(X_1d, y_1d), X_1d, y_1d, steps=5, show_loss=False
+    )
     score_1d, first_1d, dots_1d, last_1d = figure_1d.layout.annotations[3:7]
     assert score_1d.x == first_1d.x == last_1d.x == pytest.approx(0.27)
     assert dots_1d.x == pytest.approx(0.328)
@@ -437,7 +439,9 @@ def test_multiclass_1d_and_nd_ellipses_are_centered_for_their_layouts():
     X_nd = rng.normal(size=(72, 4))
     scores = np.column_stack([X_nd[:, 0], X_nd[:, 1], -X_nd[:, 0] - X_nd[:, 1]])
     y_nd = np.array(["red", "green", "blue"])[np.argmax(scores, axis=1)]
-    figure_nd = visualize_logistic(LogisticRegression(max_iter=1000).fit(X_nd, y_nd), X_nd, y_nd, steps=5)
+    figure_nd = visualize_logistic(
+        LogisticRegression(max_iter=1000).fit(X_nd, y_nd), X_nd, y_nd, steps=5, show_loss=False
+    )
     input_vector = figure_nd.layout.annotations[1]
     probability_stack_nd = figure_nd.layout.annotations[5]
     assert input_vector.text.count(r" \\ ") == 3
@@ -512,13 +516,17 @@ def test_nd_figures_do_not_keep_an_empty_loss_subplot_when_loss_is_hidden():
     X = rng.normal(size=(72, 4))
 
     y_linear = X @ np.array([0.5, -0.4, 0.8, 0.2]) + 0.3
-    linear_figure = visualize_lr(LinearRegression().fit(X, y_linear), X, y_linear, steps=5, show_loss=False)
+    linear_figure = visualize_lr(
+        LinearRegression().fit(X, y_linear), X, y_linear, steps=5, show_loss=False, show_diagnostics=False
+    )
     assert len(linear_figure.data) == 0
     assert linear_figure.layout.xaxis.visible is False
     assert not hasattr(linear_figure.layout, "xaxis2")
 
     y_binary = (X[:, 0] - 0.5 * X[:, 1] > 0).astype(int)
-    logistic_figure = visualize_logistic(LogisticRegression(max_iter=1000).fit(X, y_binary), X, y_binary, steps=5)
+    logistic_figure = visualize_logistic(
+        LogisticRegression(max_iter=1000).fit(X, y_binary), X, y_binary, steps=5, show_loss=False
+    )
     assert len(logistic_figure.data) == 0
     assert logistic_figure.layout.xaxis.visible is False
     assert not hasattr(logistic_figure.layout, "xaxis2")

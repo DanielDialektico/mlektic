@@ -258,7 +258,8 @@ class TestExplainLRPrediction:
 
         assert short_wrapped is False
         assert short_size == 15
-        assert r"(x_1, x_2, \hat{y}) &= (0.25, -0.25, 1.7)" in short_text
+        # Every number keeps `dec` decimals (one precision policy).
+        assert r"(x_1, x_2, \hat{y}) &= (0.2500, -0.2500, 1.7000)" in short_text
         assert long_wrapped is True
         assert long_size == 13
         assert r"(x_1, x_2, \hat{y}) &= \\" in long_text

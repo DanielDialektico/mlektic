@@ -13,7 +13,11 @@ The panel connects inputs, symbolic form, numerical substitution, scalar
 prediction, and the plotted coordinate. Queries outside any observed per-feature
 training range remain visible and are labeled extrapolations. The distinct
 Input, Substitution, Output, and Reset controls remain available for
-high-dimensional predictions, including ten-variable views. In ``report`` or
+high-dimensional predictions, including ten-variable views. Every explanation
+opens on the Output stage, with all three cards filled and the prediction
+drawn; Input and Substitution show the earlier stages, and Reset clears the
+cards to walk them again. Every number, the query inputs included, prints with
+``dec`` decimals (``0.5000``, ``-0.5540``). In ``report`` or
 ``reduced_motion`` mode the complete Output content is applied before controls
 are removed.
 

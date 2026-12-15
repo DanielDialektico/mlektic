@@ -54,9 +54,13 @@ def build_logistic_figure(
     theme=None,
     feature_names=None,
     transformed_X=None,
-    probability_view="surfaces",
+    probability_view="auto",
+    decision_threshold=None,
 ):
     """Build logistic figure based on data dimensionality.
+
+    ``decision_threshold`` adds the animated decision point ``x*`` to binary
+    one-input figures; other views ignore it.
 
     ``feature_names`` (canonical transformed names) and ``transformed_X``
     (``u = φ(X)``) describe a model linear in transformed features. One- and
@@ -104,8 +108,10 @@ def build_logistic_figure(
 
     classes = np.unique(y) if classes is None else np.asarray(classes)
     K = len(classes)
-    if probability_view not in {"surfaces", "regions"}:
-        raise ValueError("probability_view must be 'surfaces' or 'regions'.")
+    if probability_view not in {"auto", "surfaces", "regions"}:
+        raise ValueError("probability_view must be 'auto', 'surfaces', or 'regions'.")
+    if probability_view == "auto":
+        probability_view = "regions" if K > 2 and d == 2 else "surfaces"
     if probability_view == "regions" and not (K > 2 and d == 2):
         raise ValueError("probability_view='regions' applies to multiclass models with two inputs.")
     is_multiclass = K > 2
@@ -138,6 +144,7 @@ def build_logistic_figure(
                 frame_duration=frame_duration,
                 theme=theme,
                 feature_names=feature_names,
+                decision_threshold=decision_threshold,
             )
             return _attach_class_display_metadata(fig, classes, show_class_labels)
 

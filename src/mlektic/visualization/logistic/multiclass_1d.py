@@ -268,7 +268,7 @@ def build_multiclass_1d_logistic_figure(
         lines = []
         items = list(metrics_hist.items())[:3]
         for name, hist in items:
-            fmt = ".6f" if name.lower() in ("log-loss", "loss") else ".4f"
+            fmt = f".{dec}f"
             lines.append(f"<b>{name}</b>: {hist[t]:{fmt}}")
 
         # One metric per line in the right column, above the class legend and

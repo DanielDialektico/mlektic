@@ -12,6 +12,7 @@ from typing import Any, Dict, List
 from .design import available_themes, theme_palette
 from .playback import attach_fluid_playback
 from .skins import button_colors, is_skin
+from .timeline import align_timeline_ticks, mark_timeline_axes
 
 # ── colour palettes ─────────────────────────────────────────────
 
@@ -367,6 +368,9 @@ def attach_highlight(fig, *, theme: str | None = None):
     return attach_fluid_playback(fig)
 
 
+_RASTER_TRACES = frozenset({"contour", "heatmap", "histogram2d", "histogram2dcontour", "image"})
+
+
 def configure_animation(fig, frame_duration: int, transition_duration: int | None = None):
     """Configure transitions and redraw frames that modify layout mathematics."""
     if frame_duration < 0:
@@ -384,6 +388,12 @@ def configure_animation(fig, frame_duration: int, transition_duration: int | Non
         frame.layout is not None and bool(frame.layout.to_plotly_json())
         for frame in fig.frames or ()
     )
+    # Raster traces (contours, heatmaps) cannot be interpolated.  When a frame
+    # also moves scatter traces, Plotly's transition redraws each subplot with
+    # the frame's traces only, which erased static traces (data points) drawn
+    # beside a raster, so such figures step without a transition.
+    if any(getattr(trace, "type", "") in _RASTER_TRACES for trace in fig.data):
+        transition = 0
     requires_redraw = has_non_scatter_traces or has_layout_updates
     if has_layout_updates:
         fig.update_layout(transition=dict(ordering="traces first"))
@@ -507,6 +517,7 @@ def annotate_history_semantics(fig, history: dict, *, show_title: bool = True):
                 step.label = labels[position]
 
     layout_json = fig.layout.to_plotly_json()
+    timeline_axes = []
     for axis_name, axis_value in layout_json.items():
         if not axis_name.startswith("xaxis") or not isinstance(axis_value, dict):
             continue
@@ -514,27 +525,12 @@ def annotate_history_semantics(fig, history: dict, *, show_title: bool = True):
         title_text = title_value.get("text") if isinstance(title_value, dict) else title_value
         if title_text != "Step":
             continue
-        axis = getattr(fig.layout, axis_name)
-        tick_positions = _sparse_timeline_positions(len(labels), maximum=9)
-        axis.update(
-            title_text=axis_title,
-            tickmode="array",
-            tickvals=tick_positions,
-            ticktext=[labels[position] for position in tick_positions],
-        )
+        getattr(fig.layout, axis_name).update(title_text=axis_title)
+        timeline_axes.append(axis_name)
+    # The axis ticks the steps the slider labels (re-checked once the size is final).
+    mark_timeline_axes(fig, timeline_axes)
+    align_timeline_ticks(fig)
     return fig
-
-
-def _sparse_timeline_positions(count: int, *, maximum: int) -> list[int]:
-    """Select readable timeline ticks while retaining the first and last states."""
-    if count <= maximum:
-        return list(range(count))
-    return sorted(
-        {
-            int(round(index * (count - 1) / (maximum - 1)))
-            for index in range(maximum)
-        }
-    )
 
 
 def annotate_loss_semantics(fig, history: dict):

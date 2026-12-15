@@ -303,7 +303,7 @@ def build_multiclass_2d_logistic_figure(
         lines = []
         items = list(metrics_hist.items())[:3]
         for name, hist in items:
-            fmt = ".6f" if name.lower() in ("log-loss", "loss") else ".4f"
+            fmt = f".{dec}f"
             lines.append(f"<b>{name}</b>: {hist[t]:{fmt}}")
 
         return [dict(

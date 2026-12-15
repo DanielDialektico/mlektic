@@ -76,6 +76,16 @@ fig = visualize_lr(closed_form_model, X, y, steps=30)
 
 This path is a synthetic interpolation from a documented baseline to the fitted model. The slider uses interpolation progress rather than “training step.”
 
+To see how such a model *could* learn, `visualize_lr_descent` runs real gradient descent on the same objective (one input; `LinearRegression`, `Ridge`, or `RidgeCV`). It shows the line moving through the data next to the path of `θ = (θ₀, θ₁)` over the level curves of `J`. The run is labelled as simulated and ends at the estimator's own solution `θ*`, drawn as a star:
+
+```python
+from mlektic import visualize_lr_descent
+
+visualize_lr_descent(closed_form_model, X, y)                       # η = 1/L, every row per step
+visualize_lr_descent(closed_form_model, X, y, scale_features=True)  # circular level curves
+visualize_lr_descent(closed_form_model, X, y, batch_size=8)         # stochastic mini-batches
+```
+
 ## Logistic regression quickstart
 
 ```python
@@ -97,6 +107,52 @@ fig.show()
 ```
 
 Binary views connect the linear score, sigmoid probability, fitted class order, and decision. Multiclass views resolve supported Softmax or normalized one-vs-rest probability semantics and retain the estimator's `classes_` ordering.
+
+## Supervised lessons
+
+Each lesson animates one idea and ends at (or marks) the fitted estimator's own state:
+
+```python
+from mlektic import (visualize_bias_variance, visualize_boosting, visualize_calibration,
+                     visualize_gaussian_classifier, visualize_knn, visualize_perceptron, visualize_regularization,
+                     visualize_svm, visualize_svm_lift, visualize_threshold, visualize_tree)
+
+visualize_regularization(Lasso(alpha=0.3).fit(X2, y), X2, y)          # penalty region touching the RSS contours
+visualize_bias_variance(x, y, degrees=range(1, 13))                   # training vs validation error per degree
+visualize_threshold(LogisticRegression().fit(X_tr, y_tr), X_te, y_te) # ROC, precision–recall, confusion matrix
+visualize_tree(DecisionTreeClassifier(max_depth=4).fit(X2, c), X2, c) # the tree cut at every depth
+visualize_boosting(GradientBoostingRegressor().fit(x1, y), x1, y)     # staged_predict, stage by stage
+visualize_knn(KNeighborsClassifier(7).fit(X2, c), X2, c)              # regions as k grows
+visualize_svm(SVC(kernel="rbf").fit(X2, b), X2, b)                    # margins as C rises
+visualize_svm_lift(SVC(kernel="rbf").fit(X2, b), X2, b)               # the boundary as a flat cut through f(x) in 3D
+visualize_calibration(model, X_te, y_te)                              # reliability diagram, bin by bin
+visualize_gaussian_classifier(QuadraticDiscriminantAnalysis().fit(X2, c), X2, c)  # class Gaussians from more data
+visualize_perceptron(Perceptron(), X2, b)                             # one partial_fit update per frame
+```
+
+## Unsupervised lessons
+
+These lessons animate how an unsupervised method reaches its solution, ending at the fitted estimator's own result where scikit-learn records one:
+
+```python
+from sklearn.cluster import KMeans
+from sklearn.decomposition import PCA
+from sklearn.mixture import GaussianMixture
+from mlektic import visualize_gmm, visualize_kmeans, visualize_pca
+
+visualize_kmeans(KMeans(3, n_init=1, random_state=7).fit(X2), X2)   # assign / update, Voronoi cells, inertia
+visualize_pca(PCA().fit(X2), X2)                                    # a direction turning to the largest variance
+visualize_gmm(GaussianMixture(3, random_state=0).fit(X2), X2)       # EM: responsibilities, 1σ/2σ ellipses, log-likelihood
+visualize_dbscan(DBSCAN(eps=0.2).fit(X2), X2)                      # clusters growing through core points
+visualize_hierarchical(AgglomerativeClustering(4).fit(X2), X2)      # a falling cut through the dendrogram
+visualize_tsne(X, labels)                                           # exact t-SNE, reimplemented and labelled so
+visualize_umap(X, labels)                                           # UMAP, reimplemented and labelled so
+visualize_kmeans_selection(KMeans(4).fit(X2), X2)                   # elbow and silhouette for every k
+visualize_pca_reconstruction(PCA().fit(D), D, image_shape=(8, 8))   # rebuilt from k components, with the scree plot
+visualize_autoencoder(model, model.encoder, X, recorder.to_history(), labels)  # latent codes per checkpoint
+```
+
+K-Means replays Lloyd's algorithm from scikit-learn's own seeding and the mixture replays scikit-learn's own EM one iteration at a time; with `n_init=1` and an integer `random_state` both reproduce the fit exactly. DBSCAN follows scikit-learn's expansion order and ends on its labels. scikit-learn exposes no intermediate t-SNE embeddings, so `visualize_tsne` runs its own exact t-SNE and says so; `visualize_umap` does the same for UMAP, without needing `umap-learn`. `layout.meta` records whether each replay reached the estimator's result.
 
 ## Academic mathematical detail
 
@@ -121,6 +177,10 @@ academic_logistic = visualize_logistic(
     sample_index=12,
 )
 ```
+
+With three or more inputs, `visualize_lr` adds animated coefficient bars, predicted-vs-observed, and residual panels below the equation (`show_diagnostics="auto"`, the default; pass `False` to leave them out).
+
+With one input, every logistic figure marks the decision point `x*`, where the probability curve crosses the threshold, and moves it with the curve. Logistic figures show the log-loss panel and metric cards by default, as linear figures do (`show_loss=False` hides them).
 
 The added panel is explicitly a **fitted-model derivation**. It stays fixed while the existing animation shows its replayed or interpolated states, preserving fluid hybrid motion. In one-dimensional linear regression, every detail level uses the same evolving LaTeX fitted equation in a reserved band above the axes; metric cards remain in their side column and the equation never covers the data. The machine-readable calculation is available in every detail level:
 
@@ -148,10 +208,10 @@ focused = visualize_logistic(
 )
 ```
 
-With two inputs, `probability_view="regions"` draws the multiclass probabilities from above instead of as overlapping 3D surfaces: each class colours the inputs where it is the most probable, a line marks every decision boundary, and the data points keep their class colour. The surface view stays the default:
+With two inputs, multiclass probabilities are drawn from above instead of as overlapping 3D surfaces: each class colours the inputs where it is the most probable, a line marks every decision boundary, and the data points keep their class colour. This regions view is the default (`probability_view="auto"`); the 3D surfaces remain available:
 
 ```python
-regions = visualize_logistic(model_2d, X_2d, y_2d, probability_view="regions", show_loss=True)
+surfaces = visualize_logistic(model_2d, X_2d, y_2d, probability_view="surfaces")
 ```
 
 `show_objective="auto"` enables the empirical objective in academic/complete detail. `show_regularization="auto"` enables its summary in complete detail. Mlektic reports only public penalty settings (`penalty`, `alpha` or inverse-strength `C`, and `l1_ratio`) and labels unknown private normalization or intercept-penalty behavior as not introspected.
@@ -401,8 +461,11 @@ The default inlines Plotly but loads MathJax from a CDN. The Plotly runtime is o
 
 ## Visual themes, formats, and sizes
 
-Current classic width, height, styling, and motion remain the defaults. Phase 3
-adds independent, opt-in visual axes:
+Figures keep their pixel composition (1100 px wide by default). In a narrower
+notebook pane or page, a figure scales itself down as a whole, never up, so
+nothing scrolls out of view; hover, the slider, and the buttons keep working
+(`fit_width=True`, the default; `fit_width=False` keeps the exact width and lets
+the pane scroll). Phase 3 adds independent, opt-in visual axes:
 
 ```python
 academic_dashboard = visualize_lr(
@@ -444,10 +507,10 @@ academic_dashboard = visualize_lr(
 
 `dashboard` and `compact` retain every selected animation frame, Play/Pause,
 and fluid motion. Every animated figure also has a **Step** button that
-shows one frame at a time; where frames carry many equations (multiclass
-models) it leads and Play/Pause sit below it; elsewhere a **Step** button in
-Play's own style and size sits right below Play. Prediction explanations keep their distinct Input,
-Substitution, Output, and Reset controls. Only `report` and `reduced_motion`
+shows one frame at a time, always after Play and Pause: right below Play, in
+Play's own style and size, or after Pause when only one row fits. Prediction
+explanations keep their distinct Input, Substitution, Output, and Reset
+controls and open on the Output stage, with every card filled. Only `report` and `reduced_motion`
 intentionally create a static view. The `accessible` theme uses marker symbols
 and line dashes in addition to color.
 

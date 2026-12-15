@@ -413,7 +413,7 @@ def test_closed_form_nd_shows_default_empirical_path_curve_without_calling_it_op
     X, y = _linear_data(6)
     model = LinearRegression().fit(X, y)
 
-    figure = visualize_lr(model, X, y, steps=8, max_frames=5, theme="classic")
+    figure = visualize_lr(model, X, y, steps=8, max_frames=5, theme="classic", show_diagnostics=False)
     semantics = figure.layout.meta["mlektic_history"]["loss_display_semantics"]
 
     assert figure.data[0].uid == "LOSS_LINE"

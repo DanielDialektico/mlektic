@@ -101,7 +101,14 @@ custom threshold updates the numeric probability tick, the academic threshold
 geometry, and the Accuracy and F1 cards, which always describe the displayed
 decision. Its short :math:`\tau` label is placed inside the plot or
 scene rather than appended to an axis tick, so it cannot collide with the
-probability-axis title. Semantic class labels remain hidden unless
+probability-axis title. With one input the same decision layer marks the
+decision point: every input where the drawn probability curve crosses
+:math:`\tau`, found by linear interpolation of the logit between grid points.
+The logit of an affine model, including a model behind an affine scaler, is
+affine in the input, so the marked :math:`x^\ast` is exact; for transformed
+features it is the crossing of the plotted curve. The decision point is drawn
+at every detail level; the threshold line, with academic or complete detail or
+:math:`\tau\ne0.5`. Semantic class labels remain hidden unless
 ``show_class_labels=True``; fitted label order is always stored in metadata.
 
 The binary log-loss maps targets through
@@ -127,8 +134,8 @@ winning class uses ``argmax`` in fitted ``classes_`` order.
 ``class focus c_k (1/K)`` to the title. This avoids competing translucent
 surfaces while preserving all class columns and fitted labels in metadata.
 
-With two inputs, ``probability_view="regions"`` replaces the probability
-surfaces with a top view: class :math:`k` colours the inputs where its margin
+With two inputs, the default ``probability_view="auto"`` (``"regions"``)
+replaces the probability surfaces with a top view: class :math:`k` colours the inputs where its margin
 :math:`\hat p_k-\max_{j\ne k}\hat p_j` is positive, more strongly as the
 margin grows, and the zero level of each margin is drawn as the decision
 boundary. The margins are computed from the same reconstructed probabilities,

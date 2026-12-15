@@ -25,6 +25,9 @@ OTHER = "other"
 
 # Marks added by skin effects carry this uid prefix so no pass ever restyles them.
 EFFECT_UID_PREFIX = "SKIN_"
+# The binary decision point x*: part of the decision layer, coloured with the
+# threshold line by the theme pass, never as data or model.
+DECISION_POINT_UID = "DECISION_POINT"
 _CLASS_CURVE = re.compile(r"^p\(class\b", re.IGNORECASE)
 _LOSS_WORDS = ("loss", "mse", "entropy")
 
@@ -44,6 +47,8 @@ def trace_role(trace: Any) -> str:
 
     if uid.startswith(EFFECT_UID_PREFIX):
         return EFFECT
+    if uid == DECISION_POINT_UID:
+        return OTHER
     if uid.startswith(("NN_", "NN_BLOCK_", "NN_GRAPH_")) or lowered.startswith("neural graph"):
         return ENCODED
     if uid == "NUMERIC_EQUATION":
