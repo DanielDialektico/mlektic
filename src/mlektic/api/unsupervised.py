@@ -6,6 +6,13 @@ from numbers import Real
 
 import numpy as np
 
+from ..visualization._lesson_pipeline import (
+    final_estimator,
+    model_matrix,
+    plane_inverse,
+    preprocessing,
+    restore_plane,
+)
 from ..visualization.design import default_theme
 from ..visualization.lesson_common import two_features
 from ..visualization.unsupervised.density import build_dbscan_figure, build_hierarchy_figure
@@ -39,6 +46,15 @@ def _require(estimator, names, function):
     kind = type(estimator).__name__
     if kind not in names:
         raise TypeError(f"{function} expects a fitted {' or '.join(names)}; got {kind}.")
+
+
+def _replay_plane(model, X, function):
+    raw, names = two_features(X, function)
+    matrix, _ = two_features(model_matrix(model, X), function)
+    inverse = plane_inverse(model, raw, matrix)
+    if preprocessing(model) is not None and inverse is None:
+        names = ["Transformed feature 1", "Transformed feature 2"]
+    return final_estimator(model), matrix, names, inverse
 
 
 def visualize_kmeans(
@@ -92,8 +108,8 @@ def visualize_kmeans(
         fit_width: Scale the figure down, never up, in a narrower container.
         reduced_motion: Show the final state without animation controls.
     """
-    _require(trained_estimator, ("KMeans",), "visualize_kmeans")
-    matrix, names = two_features(X, "visualize_kmeans")
+    _require(final_estimator(trained_estimator), ("KMeans",), "visualize_kmeans")
+    trained_estimator, matrix, names, inverse = _replay_plane(trained_estimator, X, "visualize_kmeans")
     check_count("max_iter", max_iter, allow_none=True)
     _check_dec(dec)
     if matrix.shape[0] != len(trained_estimator.labels_):
@@ -116,6 +132,7 @@ def visualize_kmeans(
         frame_duration=int(frame_duration),
         theme=default_theme(theme),
     )
+    restore_plane(fig, inverse)
     return finish_lesson(fig, family="unsupervised", **_visual(locals()))
 
 
@@ -166,8 +183,8 @@ def visualize_pca(
         fit_width: Scale the figure down, never up, in a narrower container.
         reduced_motion: Show the final state without animation controls.
     """
-    _require(trained_estimator, ("PCA",), "visualize_pca")
-    matrix, names = two_features(X, "visualize_pca")
+    _require(final_estimator(trained_estimator), ("PCA",), "visualize_pca")
+    trained_estimator, matrix, names, inverse = _replay_plane(trained_estimator, X, "visualize_pca")
     check_count("frames", frames, minimum=2)
     _check_dec(dec)
     if getattr(trained_estimator, "n_features_in_", 2) != 2:
@@ -182,6 +199,7 @@ def visualize_pca(
         frame_duration=int(frame_duration),
         theme=default_theme(theme),
     )
+    restore_plane(fig, inverse)
     return finish_lesson(fig, family="unsupervised", **_visual(locals()))
 
 
@@ -235,8 +253,8 @@ def visualize_gmm(
         fit_width: Scale the figure down, never up, in a narrower container.
         reduced_motion: Show the final state without animation controls.
     """
-    _require(trained_estimator, ("GaussianMixture",), "visualize_gmm")
-    matrix, names = two_features(X, "visualize_gmm")
+    _require(final_estimator(trained_estimator), ("GaussianMixture",), "visualize_gmm")
+    trained_estimator, matrix, names, inverse = _replay_plane(trained_estimator, X, "visualize_gmm")
     check_count("max_iter", max_iter, allow_none=True)
     _check_dec(dec)
     states, converged = replay_em(trained_estimator, matrix, max_iter=max_iter)
@@ -251,6 +269,7 @@ def visualize_gmm(
         frame_duration=int(frame_duration),
         theme=default_theme(theme),
     )
+    restore_plane(fig, inverse)
     return finish_lesson(fig, family="unsupervised", **_visual(locals()))
 
 
@@ -297,8 +316,8 @@ def visualize_dbscan(
         fit_width: Scale the figure down, never up, in a narrower container.
         reduced_motion: Show the final state without animation controls.
     """
-    _require(trained_estimator, ("DBSCAN",), "visualize_dbscan")
-    matrix, names = two_features(X, "visualize_dbscan")
+    _require(final_estimator(trained_estimator), ("DBSCAN",), "visualize_dbscan")
+    trained_estimator, matrix, names, inverse = _replay_plane(trained_estimator, X, "visualize_dbscan")
     check_count("max_frames", max_frames, minimum=2)
     if matrix.shape[0] != len(trained_estimator.labels_):
         raise ValueError("X must be the data the estimator was fitted on.")
@@ -311,6 +330,7 @@ def visualize_dbscan(
         frame_duration=int(frame_duration),
         theme=default_theme(theme),
     )
+    restore_plane(fig, inverse)
     return finish_lesson(fig, family="unsupervised", **_visual(locals()))
 
 
@@ -357,8 +377,8 @@ def visualize_hierarchical(
         fit_width: Scale the figure down, never up, in a narrower container.
         reduced_motion: Show the final state without animation controls.
     """
-    _require(trained_estimator, ("AgglomerativeClustering",), "visualize_hierarchical")
-    matrix, names = two_features(X, "visualize_hierarchical")
+    _require(final_estimator(trained_estimator), ("AgglomerativeClustering",), "visualize_hierarchical")
+    trained_estimator, matrix, names, inverse = _replay_plane(trained_estimator, X, "visualize_hierarchical")
     check_count("max_frames", max_frames, minimum=2)
     if str(getattr(trained_estimator, "metric", "euclidean")) not in {"euclidean", "None"}:
         raise ValueError("visualize_hierarchical draws euclidean linkage.")
@@ -371,6 +391,7 @@ def visualize_hierarchical(
         frame_duration=int(frame_duration),
         theme=default_theme(theme),
     )
+    restore_plane(fig, inverse)
     return finish_lesson(fig, family="unsupervised", **_visual(locals()))
 
 
@@ -570,8 +591,8 @@ def visualize_kmeans_selection(
         fit_width: Scale the figure down, never up, in a narrower container.
         reduced_motion: Show the final state without animation controls.
     """
-    _require(trained_estimator, ("KMeans",), "visualize_kmeans_selection")
-    matrix, names = two_features(X, "visualize_kmeans_selection")
+    _require(final_estimator(trained_estimator), ("KMeans",), "visualize_kmeans_selection")
+    trained_estimator, matrix, names, inverse = _replay_plane(trained_estimator, X, "visualize_kmeans_selection")
     values = [int(k) for k in ks]
     if len(values) < 2 or values != sorted(set(values)) or values[0] < 1 or values[-1] > matrix.shape[0]:
         raise ValueError("ks must hold at least two increasing cluster counts between 1 and the number of rows.")
@@ -586,6 +607,7 @@ def visualize_kmeans_selection(
         frame_duration=int(frame_duration),
         theme=default_theme(theme),
     )
+    restore_plane(fig, inverse)
     return finish_lesson(fig, family="unsupervised", **_visual(locals()))
 
 
@@ -641,8 +663,16 @@ def visualize_pca_reconstruction(
         fit_width: Scale the figure down, never up, in a narrower container.
         reduced_motion: Show the final state without animation controls.
     """
+    matrix = model_matrix(trained_estimator, X)
+    inverse = plane_inverse(trained_estimator, X, matrix)
+    scores = None
+    if preprocessing(trained_estimator) is not None:
+        scores = trained_estimator.transform(X)
+        if title is None:
+            title = ("PCA: original values, errors in preprocessed coordinates" if inverse is not None
+                     else "PCA: reconstruction in preprocessed coordinates")
+    trained_estimator = final_estimator(trained_estimator)
     _require(trained_estimator, ("PCA",), "visualize_pca_reconstruction")
-    matrix = np.asarray(X, dtype=float)
     if matrix.ndim != 2 or matrix.shape[1] != trained_estimator.n_features_in_:
         raise ValueError("X must have the estimator's number of features.")
     chosen = list(range(min(4, matrix.shape[0]))) if rows is None else [int(r) for r in rows]
@@ -662,6 +692,8 @@ def visualize_pca_reconstruction(
         trained_estimator,
         matrix,
         ks=ks,
+        inverse=inverse,
+        scores=scores,
         rows=chosen,
         image_shape=image_shape,
         title=title if title is not None else "PCA: reconstruction from k components",

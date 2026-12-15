@@ -11,7 +11,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Sequence, Tuple
 import numpy as np
 
 from ..neural.introspection import _require_torch
-from .capture import _prepare_call, _walk_values, capture_math_graph
+from .capture import _operation_key, _ordered_kwargs, _prepare_call, _walk_values, capture_math_graph
 from .composer import build_global_math
 from .depth import DepthPolicy, normalize_depth_policy
 from .ir import (
@@ -46,13 +46,15 @@ class SnapshotConfig:
 
 
 def _to_numpy(value: Any) -> Tuple[np.ndarray, str]:
-    """Convert a PyTorch tensor or numpy array to float64 numpy array plus dtype string."""
+    """Keep integer previews intact and support low-precision floating tensors."""
     if hasattr(value, "detach"):
         dtype_str = str(value.dtype).replace("torch.", "")
-        arr = value.detach().float().cpu().numpy()
-        return np.asarray(arr, dtype=float), dtype_str
-    arr = np.asarray(value, dtype=float)
-    return arr, str(np.asarray(value).dtype)
+        tensor = value.detach().cpu()
+        if tensor.is_floating_point():
+            tensor = tensor.double()
+        return tensor.numpy(), dtype_str
+    arr = np.asarray(value)
+    return arr, str(arr.dtype)
 
 
 def _summarize_tensor(name: str, value: Any, config: SnapshotConfig) -> TensorSnapshot:
@@ -62,22 +64,23 @@ def _summarize_tensor(name: str, value: Any, config: SnapshotConfig) -> TensorSn
     numel = int(arr.size)
     has_nan = bool(np.isnan(arr).any()) if numel else False
     has_inf = bool(np.isinf(arr).any()) if numel else False
-    finite = arr[np.isfinite(arr)] if numel else np.asarray([], dtype=float)
+    finite = arr[np.isfinite(arr)].astype(np.float64, copy=False)
 
     if finite.size:
         min_val: float | None = float(np.min(finite))
         max_val: float | None = float(np.max(finite))
         mean_val: float | None = float(np.mean(finite))
         std_val: float | None = float(np.std(finite))
-        l2_val: float | None = float(np.linalg.norm(finite))
+        l2_val: float | None = float(np.hypot.reduce(finite)) if finite.size == numel else None
         zero_frac = float(np.mean(finite == 0.0))
-        if min_val == max_val:
+        resolution = np.spacing(max(abs(min_val), abs(max_val)))
+        if max_val - min_val <= resolution * config.histogram_bins:
             counts = (int(finite.size),)
-            edges = (min_val - 0.5, max_val + 0.5)
+            edges = (min_val - max(0.5, resolution), max_val + max(0.5, resolution))
         else:
             hist_c, hist_e = np.histogram(finite, bins=config.histogram_bins)
             counts = tuple(int(c) for c in hist_c)
-            edges = tuple(round(float(e), 6) for e in hist_e)
+            edges = tuple(float(e) for e in hist_e)
     else:
         min_val = max_val = mean_val = std_val = l2_val = None
         zero_frac = 0.0
@@ -90,7 +93,7 @@ def _summarize_tensor(name: str, value: Any, config: SnapshotConfig) -> TensorSn
         preview_shape: Tuple[int, ...] = shape
         is_exact = True
     elif numel <= config.max_preview_elements:
-        preview = np.round(arr, 5).tolist()
+        preview = arr.tolist()
         preview_shape = shape
         is_exact = True
     elif arr.ndim >= 2:
@@ -184,10 +187,10 @@ def _numeric_substitution_tex(block: MathBlock, block_snap: BlockSnapshot) -> st
         label = block.label.replace("_", r"\_")
         return rf"\operatorname{{{label}}}\!\left({_tex_matrix(in0.preview)}\right) = {_tex_matrix(out0.preview)}"
 
-    if block.role == "merge" and len(block_snap.inputs) >= 2:
+    if block.label in {"Add", "Subtract"} and len(block_snap.inputs) == 2:
         in1 = block_snap.inputs[1]
         if in1.is_exact_preview and in0.stats.numel <= 6 and in1.stats.numel <= 6:
-            op_sym = "+" if block.label == "Add" else ("-" if block.label == "Subtract" else r"\circ")
+            op_sym = "+" if block.label == "Add" else "-"
             return rf"{_tex_matrix(in0.preview)} {op_sym} {_tex_matrix(in1.preview)} = {_tex_matrix(out0.preview)}"
 
     return None
@@ -313,7 +316,7 @@ class MathObserver:
             if blk.op in {"call_module", "module"} and blk.target:
                 module_blocks[(blk.target, blk.call_index)] = blk
             elif blk.kind == "tensor_op" and blk.target:
-                op_blocks[(blk.target, blk.call_index)] = blk
+                op_blocks[(_operation_key(blk.target), blk.call_index)] = blk
 
         captured_io: Dict[str, Tuple[Tuple[TensorSnapshot, ...], Tuple[TensorSnapshot, ...]]] = {}
         computed_loss: float | None = None
@@ -414,12 +417,12 @@ class MathObserver:
                         return res
                     in_internal[0] = True
                     try:
-                        module_str = getattr(func, "__module__", "")
                         name_str = getattr(func, "__qualname__", getattr(func, "__name__", str(func)))
-                        target_name = f"{module_str}.{name_str}" if module_str else name_str
+                        target_name = _operation_key(name_str)
                         op_calls[target_name] += 1
                         blk = op_blocks.get((target_name, op_calls[target_name]))
                         if blk is not None:
+                            f_kwargs = _ordered_kwargs(name_str, f_kwargs)
                             in_ts = [
                                 v
                                 for _p, v in (*_walk_values(f_args, "args"), *_walk_values(f_kwargs, "kwargs"))
@@ -438,7 +441,7 @@ class MathObserver:
                         in_internal[0] = False
                     return res
 
-            was_training = self.subject.training if is_module else False
+            modes = {m: m.training for m in self.subject.modules()} if is_module else {}
             try:
                 if is_module:
                     self.subject.eval()
@@ -451,8 +454,8 @@ class MathObserver:
             finally:
                 for h in hooks:
                     h.remove()
-                if is_module:
-                    self.subject.train(was_training)
+                for module, training in modes.items():
+                    module.training = training
 
             # Root and output node snapshots
             out_ts = [v for _p, v in _walk_values(forward_output, "output") if isinstance(v, torch.Tensor)]
@@ -473,11 +476,11 @@ class MathObserver:
                             else torch.as_tensor(targets, device=pred_val.device)
                         )
                         loss_tensor = self.loss_fn(pred_val, t_prepared)
-                        if hasattr(loss_tensor, "item"):
+                        if isinstance(loss_tensor, torch.Tensor) and loss_tensor.ndim == 0:
                             computed_loss = float(loss_tensor.detach().cpu().item())
                         if "training_loss" in block_map and isinstance(loss_tensor, torch.Tensor):
                             captured_io["training_loss"] = (
-                                out_snaps_root,
+                                (*out_snaps_root[:1], _summarize_tensor("target", t_prepared, self.config)),
                                 (_summarize_tensor("loss", loss_tensor, self.config),),
                             )
                 except Exception:
@@ -487,7 +490,10 @@ class MathObserver:
         loss_scalar = computed_loss
         if loss is not None:
             if hasattr(loss, "detach"):
-                loss_scalar = float(loss.detach().cpu().item())
+                if loss.ndim == 0:
+                    loss_scalar = float(loss.detach().cpu().item())
+                elif "training_loss" in block_map:
+                    captured_io["training_loss"] = ((), (_summarize_tensor("loss", loss, self.config),))
             else:
                 loss_scalar = float(loss)
         if loss_scalar is not None and not math.isfinite(loss_scalar):
@@ -499,10 +505,9 @@ class MathObserver:
             and "training_loss" not in captured_io
             and self.config.capture_activations
         ):
-            out_snaps_fallback = captured_io.get(graph.root_id, ((), ()))[1]
             captured_io["training_loss"] = (
-                out_snaps_fallback,
-                (_summarize_tensor("loss", np.asarray([loss_scalar], dtype=float), self.config),),
+                (),  # Supplied loss may precede the reevaluated forward pass.
+                (_summarize_tensor("loss", np.asarray(loss_scalar, dtype=float), self.config),),
             )
 
         # Capture parameters & gradients per block without mutating anything
@@ -522,13 +527,12 @@ class MathObserver:
                 target_mod = mod_lookup[blk.target]
 
             if target_mod is not None and blk.parameters:
-                recurse_flag = blk.id == graph.root_id
+                recurse_flag = blk.id == graph.root_id or not blk.children_ids
                 for p_name, param in target_mod.named_parameters(recurse=recurse_flag):
                     if self.config.capture_parameters:
                         param_snaps[p_name] = _summarize_tensor(p_name, param, self.config)
-                    if self.config.capture_gradients and (capture_grads or param.grad is not None):
-                        if param.grad is not None:
-                            grad_snaps[p_name] = _summarize_tensor(f"grad:{p_name}", param.grad, self.config)
+                    if self.config.capture_gradients and capture_grads and param.grad is not None:
+                        grad_snaps[p_name] = _summarize_tensor(f"grad:{p_name}", param.grad, self.config)
                 for b_name, buf in target_mod.named_buffers(recurse=recurse_flag):
                     if self.config.capture_parameters:
                         param_snaps[b_name] = _summarize_tensor(b_name, buf, self.config)
@@ -567,7 +571,7 @@ class MathObserver:
                     entry: Dict[str, float] = {}
                     for s_key, s_val in state.items():
                         if hasattr(s_val, "detach"):
-                            entry[str(s_key)] = float(torch.linalg.vector_norm(s_val.detach().float()).cpu().item())
+                            entry[str(s_key)] = float(torch.linalg.vector_norm(s_val.detach().double()).cpu().item())
                         elif isinstance(s_val, (int, float)):
                             entry[str(s_key)] = float(s_val)
                     if entry:
@@ -591,6 +595,12 @@ class MathObserver:
             optimizer_lr=lrs,
             optimizer_state_norms=opt_state_norms,
             blocks=block_snapshots,
+            metadata={
+                "activation_mode": "eval" if is_module and forward_output is not None else None,
+                "loss_source": "provided" if loss is not None else (
+                    "reevaluated" if "training_loss" in captured_io else None
+                ),
+            },
         )
         self._snapshots.append(snap)
         return snap
@@ -860,11 +870,10 @@ def snapshots_from_recorder(
         theme: Default Mlektic skin name (defaults to ``"davinci"``).
 
     Returns:
-        Multi-snapshot :class:`MathCorpusDocument` preserving exact parameter
-        and gradient history without altering *model* upon return.
+        Snapshots of complete states with optional gradient tensors and norms.
 
     Raises:
-        ValueError: If *history* has no recorded steps or none of *steps* match.
+        ValueError: If steps or required model state are missing or incompatible.
     """
     torch = _require_torch()
     recorded_steps = [int(s) for s in history.get("steps", [])]
@@ -901,47 +910,70 @@ def snapshots_from_recorder(
     orig_params = {name: p.detach().clone() for name, p in model.named_parameters()}
     orig_buffers = {name: b.detach().clone() for name, b in model.named_buffers()}
     orig_grads = {
-        name: (p.grad.detach().clone() if p.grad is not None else None)
+        name: p.grad
         for name, p in model.named_parameters()
     }
 
     recorded_params = history.get("parameters", {})
     recorded_buffers = history.get("buffers", {})
     recorded_grads = history.get("gradients", {})
+    recorded_norms = history.get("gradient_norms", {})
+    semantics = history.get("frame_semantics", [])
+    for kind, series, expected in (
+        ("parameters", recorded_params, orig_params),
+        ("buffers", recorded_buffers, orig_buffers),
+        ("gradients", recorded_grads, orig_params),
+        ("gradient_norms", recorded_norms, orig_params),
+    ):
+        unknown = set(series) - set(expected)
+        if unknown:
+            raise ValueError(f"Unknown {kind} in history: {sorted(unknown)}")
+
+    def frame_tensor(series, name, frame, ref, *, required=True):
+        values = series.get(name, ())
+        if frame < len(values) and values[frame] is not None:
+            value = torch.as_tensor(values[frame], dtype=ref.dtype, device=ref.device)
+            if value.shape == ref.shape:
+                return value
+        if required:
+            raise ValueError(f"Missing or incompatible state for {name} at frame {frame}")
+        return None
+
     recorded_loss = history.get("loss", [])
     recorded_metrics = history.get("metrics", {})
 
     try:
         for pos, frame_idx in enumerate(selected_indices):
+            availability = {}
+            norms = {}
             with torch.no_grad():
                 for name, param in model.named_parameters():
-                    series = recorded_params.get(name)
-                    if series is not None and frame_idx < len(series):
-                        repl = torch.as_tensor(series[frame_idx], device=param.device, dtype=param.dtype)
-                        if repl.shape == param.shape:
-                            param.copy_(repl)
-                    grad_series = recorded_grads.get(name)
-                    if grad_series is not None and frame_idx < len(grad_series):
-                        g_repl = torch.as_tensor(grad_series[frame_idx], device=param.device, dtype=param.dtype)
-                        if g_repl.shape == param.shape:
-                            param.grad = g_repl
+                    param.grad = None
+                    param.copy_(frame_tensor(recorded_params, name, frame_idx, param))
+                    grad = frame_tensor(recorded_grads, name, frame_idx, param, required=False)
+                    series = recorded_norms.get(name, ())
+                    if frame_idx < len(series):
+                        norm = float(series[frame_idx])
+                        if math.isfinite(norm):
+                            norms[name] = norm
+                        elif math.isnan(norm) and grad is not None and not torch.count_nonzero(grad):
+                            # Recorder pads absent gradients with zeros and a NaN norm.
+                            grad = None
+                    param.grad = grad
+                    availability[name] = grad is not None
                 for name, buf in model.named_buffers():
-                    series = recorded_buffers.get(name)
-                    if series is not None and frame_idx < len(series):
-                        repl = torch.as_tensor(series[frame_idx], device=buf.device, dtype=buf.dtype)
-                        if repl.shape == buf.shape:
-                            buf.copy_(repl)
+                    buf.copy_(frame_tensor(recorded_buffers, name, frame_idx, buf))
 
             step_val = recorded_steps[frame_idx]
             stage = "init" if frame_idx == 0 else ("final" if frame_idx == len(recorded_steps) - 1 else "train")
             tag = f"{stage}_step_{step_val}" if pos not in {0, len(selected_indices) - 1} else f"{stage}"
-            loss_val = float(recorded_loss[frame_idx]) if frame_idx < len(recorded_loss) else None
+            loss_val = recorded_loss[frame_idx] if frame_idx < len(recorded_loss) else None
             frame_metrics = {
                 m_name: float(m_vals[frame_idx])
                 for m_name, m_vals in recorded_metrics.items()
                 if frame_idx < len(m_vals) and math.isfinite(float(m_vals[frame_idx]))
             }
-            observer.snapshot(
+            snap = observer.snapshot(
                 tag,
                 stage=stage,
                 step=step_val,
@@ -950,6 +982,12 @@ def snapshots_from_recorder(
                 metrics=frame_metrics,
                 capture_grads=True,
                 run_forward=True,
+            )
+            snap.metadata.update(
+                frame_semantics=dict(semantics[frame_idx]) if frame_idx < len(semantics) else {},
+                loss_source="recorded" if snap.loss is not None else None,
+                gradient_available=availability,
+                gradient_norms=norms,
             )
     finally:
         with torch.no_grad():

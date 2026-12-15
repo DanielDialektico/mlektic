@@ -6,6 +6,7 @@ from numbers import Real
 
 import numpy as np
 
+from ..visualization._lesson_pipeline import final_estimator, model_matrix, preprocessing
 from ..visualization.design import default_theme
 from ..visualization.supervised.bias_variance import build_bias_variance_figure
 from ..visualization.supervised.calibration import build_calibration_figure
@@ -101,6 +102,11 @@ def visualize_regularization(
         reduced_motion: Show the final state without animation controls.
     """
     matrix, target = _matrix(X, y)
+    names = _names(X, matrix.shape[1])
+    if preprocessing(trained_estimator) is not None:
+        matrix = model_matrix(trained_estimator, X)
+        names = [f"Transformed feature {j + 1}" for j in range(matrix.shape[1])]
+    trained_estimator = final_estimator(trained_estimator)
     penalty = penalty_of(trained_estimator, matrix.shape[0])
     check_count("frames", frames, minimum=2)
     _check_dec(dec)
@@ -110,7 +116,7 @@ def visualize_regularization(
         trained_estimator,
         matrix,
         target.astype(float),
-        feature_names=_names(X, matrix.shape[1]),
+        feature_names=names,
         frames=frames,
         title=title if title is not None else f"{penalty.name} regularization path",
         dec=dec,
@@ -270,6 +276,12 @@ def _two_column_classifier(trained_estimator, X, y, function):
     return matrix, target
 
 
+def _is_forest(model):
+    from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+
+    return isinstance(final_estimator(model), (RandomForestClassifier, RandomForestRegressor))
+
+
 def visualize_tree(
     trained_estimator,
     X,
@@ -291,7 +303,8 @@ def visualize_tree(
 ):
     """Animate a fitted decision tree grown one depth at a time.
 
-    Every frame is the fitted tree cut at one depth. For a classifier on two
+    A random forest is shown as the average of successive fitted trees.
+    For a single tree, every frame is the fitted tree cut at one depth. For a classifier on two
     inputs the left panel shades each leaf's rectangle with its majority
     class; for a regressor on one input it draws the step function. The right
     panel plots the weighted impurity of the leaves and the training score per
@@ -317,14 +330,16 @@ def visualize_tree(
         fit_width: Scale the figure down, never up, in a narrower container.
         reduced_motion: Show the final state without animation controls.
     """
-    kind = type(trained_estimator).__name__
+    if _is_forest(trained_estimator):
+        return visualize_boosting(trained_estimator, X, y, dec=dec, title=title, **_visual(locals()))
+    kind = type(final_estimator(trained_estimator)).__name__
     if kind not in {"DecisionTreeClassifier", "DecisionTreeRegressor"}:
         raise TypeError(f"visualize_tree expects a fitted DecisionTreeClassifier or DecisionTreeRegressor; got {kind}.")
     matrix, target = _matrix(X, y)
     expected = 2 if kind == "DecisionTreeClassifier" else 1
     if matrix.shape[1] != expected:
         raise ValueError(f"visualize_tree draws a {kind} on {expected} input column(s).")
-    if trained_estimator.n_outputs_ != 1:
+    if final_estimator(trained_estimator).n_outputs_ != 1:
         raise ValueError("visualize_tree supports one output.")
     _check_dec(dec)
     fig = build_tree_figure(
@@ -390,7 +405,7 @@ def visualize_boosting(
         fit_width: Scale the figure down, never up, in a narrower container.
         reduced_motion: Show the final state without animation controls.
     """
-    if not hasattr(trained_estimator, "staged_predict"):
+    if not hasattr(final_estimator(trained_estimator), "staged_predict") and not _is_forest(trained_estimator):
         raise TypeError("visualize_boosting expects a fitted ensemble with staged_predict.")
     matrix, target = _matrix(X, y)
     classifier = hasattr(trained_estimator, "classes_")
@@ -406,7 +421,7 @@ def visualize_boosting(
         target if classifier else target.astype(float),
         feature_names=_names(X, matrix.shape[1]),
         max_frames=max_frames,
-        title=title if title is not None else f"{type(trained_estimator).__name__}, stage by stage",
+        title=title if title is not None else f"{type(final_estimator(trained_estimator)).__name__}, stage by stage",
         dec=dec,
         frame_duration=int(frame_duration),
         theme=default_theme(theme),
@@ -460,11 +475,11 @@ def visualize_knn(
         fit_width: Scale the figure down, never up, in a narrower container.
         reduced_motion: Show the final state without animation controls.
     """
-    if type(trained_estimator).__name__ != "KNeighborsClassifier":
+    if type(final_estimator(trained_estimator)).__name__ != "KNeighborsClassifier":
         raise TypeError("visualize_knn expects a fitted KNeighborsClassifier.")
     matrix, target = _two_column_classifier(trained_estimator, X, y, "visualize_knn")
     if ks is None:
-        k_values = list(range(1, max(15, 2 * int(trained_estimator.n_neighbors)) + 1))
+        k_values = list(range(1, max(15, 2 * int(final_estimator(trained_estimator).n_neighbors)) + 1))
     else:
         k_values = [int(k) for k in ks]
     if not k_values or min(k_values) < 1 or max(k_values) > len(target) - 1:
@@ -532,21 +547,22 @@ def visualize_svm(
         fit_width: Scale the figure down, never up, in a narrower container.
         reduced_motion: Show the final state without animation controls.
     """
-    if type(trained_estimator).__name__ != "SVC":
+    if type(final_estimator(trained_estimator)).__name__ != "SVC":
         raise TypeError("visualize_svm expects a fitted SVC.")
     matrix, target = _two_column_classifier(trained_estimator, X, y, "visualize_svm")
     if len(trained_estimator.classes_) != 2:
         raise ValueError("visualize_svm draws one margin, so the SVC must be binary.")
     check_count("frames", frames, minimum=2)
     _check_dec(dec)
-    C = float(trained_estimator.C)
+    svc = final_estimator(trained_estimator)
+    C = float(svc.C)
     fig = build_svm_figure(
         trained_estimator,
         matrix,
         target,
         Cs=np.geomspace(C / 100.0, C, frames),
         feature_names=_names(X, 2),
-        title=title if title is not None else f"Support-vector margin ({trained_estimator.kernel} kernel)",
+        title=title if title is not None else f"Support-vector margin ({svc.kernel} kernel)",
         dec=dec,
         frame_duration=int(frame_duration),
         theme=default_theme(theme),
@@ -683,7 +699,8 @@ def visualize_gaussian_classifier(
         fit_width: Scale the figure down, never up, in a narrower container.
         reduced_motion: Show the final state without animation controls.
     """
-    if type(trained_estimator).__name__ not in KINDS:
+    kind = type(final_estimator(trained_estimator)).__name__
+    if kind not in KINDS:
         raise TypeError("visualize_gaussian_classifier expects a fitted LinearDiscriminantAnalysis, "
                         "QuadraticDiscriminantAnalysis, or GaussianNB.")
     matrix, target = _two_column_classifier(trained_estimator, X, y, "visualize_gaussian_classifier")
@@ -702,7 +719,7 @@ def visualize_gaussian_classifier(
         sizes=sizes,
         order=balanced_order(target, random_state),
         feature_names=_names(X, 2),
-        title=title if title is not None else f"{KINDS[type(trained_estimator).__name__]}: Gaussian class models",
+        title=title if title is not None else f"{KINDS[kind]}: Gaussian class models",
         dec=dec,
         frame_duration=int(frame_duration),
         theme=default_theme(theme),
@@ -763,6 +780,11 @@ def visualize_perceptron(
         fit_width: Scale the figure down, never up, in a narrower container.
         reduced_motion: Show the final state without animation controls.
     """
+    names = _names(X, 2)
+    if preprocessing(estimator) is not None:
+        X = model_matrix(estimator, X)
+        names = ["Transformed feature 1", "Transformed feature 2"]
+    estimator = final_estimator(estimator)
     if type(estimator).__name__ != "Perceptron":
         raise TypeError("visualize_perceptron expects a Perceptron.")
     matrix, target = _matrix(X, y)
@@ -780,7 +802,7 @@ def visualize_perceptron(
         target,
         eta=float(estimator.eta0),
         max_frames=int(max_frames),
-        feature_names=_names(X, 2),
+        feature_names=names,
         title=title if title is not None else "Perceptron: learning from mistakes",
         dec=dec,
         frame_duration=int(frame_duration),
@@ -838,7 +860,7 @@ def visualize_svm_lift(
         fit_width: Scale the figure down, never up, in a narrower container.
         reduced_motion: Show the final state without animation controls.
     """
-    if type(trained_estimator).__name__ != "SVC":
+    if type(final_estimator(trained_estimator)).__name__ != "SVC":
         raise TypeError("visualize_svm_lift expects a fitted SVC.")
     matrix, target = _two_column_classifier(trained_estimator, X, y, "visualize_svm_lift")
     if len(trained_estimator.classes_) != 2:
@@ -851,9 +873,10 @@ def visualize_svm_lift(
         matrix,
         target,
         lift_frames=int(lift_frames),
+        reduced_motion=reduced_motion,
         turn_frames=int(turn_frames),
         feature_names=_names(X, 2),
-        title=title if title is not None else f"Kernel lift: the {trained_estimator.kernel} SVM in 3D",
+        title=title if title is not None else f"Kernel lift: the {final_estimator(trained_estimator).kernel} SVM in 3D",
         dec=dec,
         frame_duration=int(frame_duration),
         theme=default_theme(theme),

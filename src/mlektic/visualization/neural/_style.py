@@ -28,15 +28,20 @@ NEURAL_COLORS = {
     "activation_max": "#55d6be",
     "backprop": "#8f2942",
     "button_bg": "#eef1f5",
+    "button_hover": "#dde2e9",
     "button_text": "#15171b",
 }
 
 
 def animation_button_style() -> Dict[str, Any]:
-    """Keep Plotly animation labels readable in normal and hover states."""
+    """Keep Plotly animation labels readable in normal and hover states.
+
+    Each button is one solid light box: the stroke takes the fill colour, so no
+    dark frame is drawn, while ``borderwidth`` keeps the button's pixel size.
+    """
     return {
         "bgcolor": NEURAL_COLORS["button_bg"],
-        "bordercolor": NEURAL_COLORS["grid"],
+        "bordercolor": NEURAL_COLORS["button_bg"],
         "borderwidth": 1,
         "font": {"color": NEURAL_COLORS["button_text"], "size": 12},
         "showactive": False,

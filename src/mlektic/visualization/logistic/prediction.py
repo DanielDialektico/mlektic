@@ -102,7 +102,7 @@ def _binary_class_context(classes, y_train):
 
 def _binary_result_tex(p_hat, y_hat, classes, dec):
     """Build an explicit binary probability comparison and class decision."""
-    winner_index = int(np.flatnonzero(classes == y_hat)[0])
+    winner_index = int(np.argmax([1.0 - p_hat, p_hat]))
     return (
         r"$\begin{aligned}"
         rf"\hat{{\mathbf{{p}}}} &=(\hat{{p}}_0,\hat{{p}}_1)="
@@ -149,7 +149,7 @@ def _explain_log_1d(
     p_hat, y_hat, classes, show_class_labels,
     title, dec, grid_points, theme,
     p, text_color, ann_color, btn_bg, btn_border, btn_font_color,
-    *, predict=None, texts=None,
+    *, predict=None, texts=None, provided=False,
 ):
     classes, y_targets = _binary_class_context(classes, y_train)
     x1_train = X_train[:, 0].ravel()
@@ -270,7 +270,7 @@ def _explain_log_1d(
         return dict(
             type="rect", xref="x1", yref="y1",
             x0=0.02, x1=0.98, y0=y0, y1=y1,
-            line=dict(width=1),
+            line=dict(width=0),
             fillcolor="rgba(220,220,220,0.10)", layer="below",
         )
 
@@ -303,7 +303,7 @@ def _explain_log_1d(
             font=dict(size=15, color=text_color),
         )
 
-    T1, T2, T3 = r"Variables\ (Input)", r"Substitution", r"Result\ (Output)"
+    T1, T2, T3 = r"Variables\ (Input)", r"Substitution", (r"Provided\ output" if provided else r"Result\ (Output)")
 
     def ann_slots(stage: int):
         v_body = "" if stage < 1 else vars_tex
@@ -325,7 +325,7 @@ def _explain_log_1d(
         if show_class_labels and stage >= 3:
             ann.append(dict(
                 x=0.06, y=0.08, xref="x1", yref="y1",
-                text=f"Predicted class: {_wrapped_class_label(y_hat, width=28)}",
+                text=f"{'Provided decision' if provided else 'Predicted class'}: {_wrapped_class_label(y_hat, width=28)}",
                 showarrow=False, xanchor="left", yanchor="top", align="left",
                 font=dict(size=12, color=text_color),
             ))
@@ -392,7 +392,7 @@ def _explain_log_2d(
     p_hat, y_hat, classes, show_class_labels,
     title, dec, grid_2d_points, theme,
     p, text_color, ann_color, btn_bg, btn_border, btn_font_color,
-    *, predict=None, texts=None,
+    *, predict=None, texts=None, provided=False,
 ):
     from ..theme import data_3d_marker_style, surface_style
 
@@ -527,7 +527,7 @@ def _explain_log_2d(
         return dict(
             type="rect", xref="x1", yref="y1",
             x0=0.02, x1=0.98, y0=y0, y1=y1,
-            line=dict(width=1),
+            line=dict(width=0),
             fillcolor="rgba(220,220,220,0.10)", layer="below",
         )
     # Two inputs fit on one line; give the three-line substitution the space,
@@ -554,7 +554,7 @@ def _explain_log_2d(
             font=dict(size=15, color=text_color),
         )
 
-    T1, T2, T3 = r"Variables\ (Input)", r"Substitution", r"Result\ (Output)"
+    T1, T2, T3 = r"Variables\ (Input)", r"Substitution", (r"Provided\ output" if provided else r"Result\ (Output)")
 
     def ann_slots(stage: int):
         v_body = "" if stage < 1 else vars_tex
@@ -576,7 +576,7 @@ def _explain_log_2d(
         if show_class_labels and stage >= 3:
             ann.append(dict(
                 x=0.06, y=0.08, xref="x1", yref="y1",
-                text=f"Predicted class: {_wrapped_class_label(y_hat, width=39)}",
+                text=f"{'Provided decision' if provided else 'Predicted class'}: {_wrapped_class_label(y_hat, width=39)}",
                 showarrow=False, xanchor="left", yanchor="top", align="left",
                 font=dict(size=12, color=text_color),
             ))
@@ -646,7 +646,7 @@ def _explain_log_multiclass_1d(
     p_hat, y_hat, classes, show_class_labels,
     title, dec, grid_points, theme,
     p, text_color, ann_color, btn_bg, btn_border, btn_font_color,
-    probability_link,
+    probability_link, *, provided=False,
 ):
     import plotly.express as px
 
@@ -665,9 +665,6 @@ def _explain_log_multiclass_1d(
 
     x_tex = rf"x_1 = {_fmt(xq1_disp, dec)}"
     vars_tex = r"$\begin{aligned}" + rf"{x_tex}" + r"\end{aligned}$"
-
-    y_hat_idx = int(np.argmax(p_hat))
-
 
     def exp_tex(k):
         return rf"({_fmt(w_disp[k, 0], dec)})({_fmt(xq1_disp, dec)}) + ({_fmt(b_disp[k], dec)})"
@@ -690,7 +687,7 @@ def _explain_log_multiclass_1d(
             rf"z_{{{k}}}={exp_tex(k)}",
             rf"{component_symbol}_{{{k}}}={_fmt(components[k], dec)},\quad"
             rf"\hat{{p}}(Y=c_{{{k}}}\mid x)="
-            rf"\frac{{{component_symbol}_{{{k}}}}}{{{normalizer_symbol}}}={_fmt(p_hat[k], dec)}",
+            rf"\frac{{{component_symbol}_{{{k}}}}}{{{normalizer_symbol}}}={_fmt(components[k] / normalizer, dec)}",
         ]
 
     subst_lines = []
@@ -778,7 +775,7 @@ def _explain_log_multiclass_1d(
         return dict(
             type="rect", xref=f"x{idx}", yref=f"y{idx}",
             x0=0.01, x1=0.99, y0=0.01, y1=0.99,
-            line=dict(width=1),
+            line=dict(width=0),
             fillcolor="rgba(220,220,220,0.10)", layer="below",
         )
     shapes = [block_rect(1), block_rect(3), block_rect(4)]
@@ -796,7 +793,7 @@ def _explain_log_multiclass_1d(
         font_size = 12 if idx == 3 and K >= 4 else 14
         return dict(x=0.04, y=y_pos, xref=f"x{idx}", yref=f"y{idx}", text=tex_body, showarrow=False, xanchor="left", yanchor="top", align="center", font=dict(size=font_size, color=text_color))
 
-    T1, T2, T3 = r"Variables\ (Input)", r"Substitution", r"Result\ (Output)"
+    T1, T2, T3 = r"Variables\ (Input)", r"Substitution", (r"Provided\ output" if provided else r"Result\ (Output)")
 
     def ann_slots(stage: int):
         v_body = "" if stage < 1 else vars_tex
@@ -810,7 +807,7 @@ def _explain_log_multiclass_1d(
         if show_class_labels and stage >= 3:
             ann.append(dict(
                 x=0.04, y=0.38, xref="x4", yref="y4",
-                text=f"Predicted class: {_wrapped_class_label(y_hat, width=42)}",
+                text=f"{'Provided decision' if provided else 'Predicted class'}: {_wrapped_class_label(y_hat, width=42)}",
                 showarrow=False, xanchor="left", yanchor="top", align="left",
                 font=dict(size=12, color=text_color),
             ))
@@ -907,7 +904,7 @@ def _input_vector_fits_centered(entries, *, column_width, right_margin, left_mar
 def _explain_log_multiclass_nd(
     d, K, x_disp, w_disp, b_disp, p_hat, y_hat, classes, show_class_labels,
     title, dec, theme, p, text_color, ann_color, btn_bg, btn_border, btn_font_color,
-    probability_link,
+    probability_link, *, provided=False,
 ):
     link_name = r"\operatorname{OvR}_{\sigma}" if probability_link == "ovr" else r"\operatorname{softmax}"
     model_formula_tex = rf"$\mathbf{{z}}=\Theta^\top\mathbf{{x}}+\boldsymbol{{\theta}}_0,\quad \hat{{\mathbf{{p}}}}={link_name}(\mathbf{{z}})$"
@@ -939,7 +936,7 @@ def _explain_log_multiclass_nd(
             rf"z_{{{k}}}={exp_tex(k)}",
             rf"{component_symbol}_{{{k}}}={_fmt(components[k], dec)},\quad"
             rf"\hat{{p}}(Y=c_{{{k}}}\mid\mathbf{{x}})="
-            rf"\frac{{{component_symbol}_{{{k}}}}}{{{normalizer_symbol}}}={_fmt(p_hat[k], dec)}",
+            rf"\frac{{{component_symbol}_{{{k}}}}}{{{normalizer_symbol}}}={_fmt(components[k] / normalizer, dec)}",
         ]
 
     subst_lines = []
@@ -987,10 +984,10 @@ def _explain_log_multiclass_nd(
     def body_annot(col, tex_body, y, size=15, x=0.06):
         return dict(x=x, y=y + DY, xref=f"x{col}", yref=f"y{col}", text=tex_body, showarrow=False, xanchor="left", yanchor="top", align="left", font=dict(size=size, color=text_color))
     def block_rect(col, y0, y1):
-        return dict(type="rect", xref=f"x{col}", yref=f"y{col}", x0=-0.02, x1=1.02, y0=0.00, y1=1.00 + DY, line=dict(width=1), fillcolor="rgba(220,220,220,0.10)", layer="below")
+        return dict(type="rect", xref=f"x{col}", yref=f"y{col}", x0=-0.02, x1=1.02, y0=0.00, y1=1.00 + DY, line=dict(width=0), fillcolor="rgba(220,220,220,0.10)", layer="below")
 
     shapes = [block_rect(1, 0.02, 0.98), block_rect(2, 0.02, 0.98), block_rect(3, 0.02, 0.98)]
-    T1, T2, T3 = r"Variables\ (Input)", r"Substitution", r"Result\ (Output)"
+    T1, T2, T3 = r"Variables\ (Input)", r"Substitution", (r"Provided\ output" if provided else r"Result\ (Output)")
     input_centered = _input_vector_fits_centered(x_items, column_width=0.28, right_margin=50)
 
     def ann_slots(stage: int):
@@ -1036,7 +1033,7 @@ def _explain_log_multiclass_nd(
             if show_class_labels:
                 ann.append(dict(
                     x=0.05, y=0.64 + DY, xref="x3", yref="y3",
-                    text=f"Predicted class:<br>{_wrapped_class_label(y_hat, width=22)}",
+                    text=f"{'Provided decision' if provided else 'Predicted class'}:<br>{_wrapped_class_label(y_hat, width=22)}",
                     showarrow=False, xanchor="left", yanchor="top", align="left",
                     font=dict(size=12, color=text_color),
                 ))
@@ -1081,7 +1078,7 @@ def _add_feature_map(fig, names):
 def _explain_log_binary_nd(
     names, values, weights, bias, p_hat, y_hat, classes, show_class_labels,
     title, dec, theme, p, text_color, ann_color, btn_bg, btn_border, btn_font_color,
-    *, raw_x=None,
+    *, raw_x=None, provided=False,
 ):
     r"""Binary prediction with many coefficients: input, substitution, output.
 
@@ -1115,7 +1112,7 @@ def _explain_log_binary_nd(
     sigma_tex = (
         r"$\begin{aligned}"
         rf"z &= {_fmt(z_value, dec)}\\"
-        rf"\hat{{p}}_1 &= \sigma({_fmt(z_value, dec)}) = {_fmt(p_hat, dec)}"
+        rf"\hat{{p}}_1 &= \sigma({_fmt(z_value, dec)}) = {_fmt(float(_sigmoid(z_value)), dec)}"
         r"\end{aligned}$"
     )
     res_tex = _binary_result_tex(p_hat, y_hat, classes, dec)
@@ -1142,10 +1139,10 @@ def _explain_log_binary_nd(
 
     def block_rect(col):
         return dict(type="rect", xref=f"x{col}", yref=f"y{col}", x0=0.02, x1=0.98, y0=0.02, y1=0.98 + DY,
-                    line=dict(width=1), fillcolor="rgba(220,220,220,0.10)", layer="below")
+                    line=dict(width=0), fillcolor="rgba(220,220,220,0.10)", layer="below")
 
     shapes = [block_rect(1), block_rect(2), block_rect(3)]
-    T1, T2, T3 = r"Variables\ (Input)", r"Substitution", r"Result\ (Output)"
+    T1, T2, T3 = r"Variables\ (Input)", r"Substitution", (r"Provided\ output" if provided else r"Result\ (Output)")
 
     def ann_slots(stage: int):
         # Right-aligned so it never runs under the stage buttons at the top left.
@@ -1160,7 +1157,7 @@ def _explain_log_binary_nd(
         ann.append(title_annot(3, T3, 0.96))
         ann.append(body_annot(3, "" if stage < 3 else res_tex, 0.86, size=15, x=0.5, anchor="center"))
         if show_class_labels and stage >= 3:
-            ann.append(body_annot(3, f"Predicted class: {_wrapped_class_label(y_hat, width=26)}", 0.62, size=12,
+            ann.append(body_annot(3, f"{'Provided decision' if provided else 'Predicted class'}: {_wrapped_class_label(y_hat, width=26)}", 0.62, size=12,
                                   x=0.5, anchor="center"))
         return ann
 
@@ -1344,7 +1341,9 @@ def explain_logistic_prediction(
                 "Use prediction_source='provided' only for an intentional counterfactual."
             )
 
-    derived_y_hat = classes[np.argmax(p_hat)] if is_multiclass else classes[1] if p_hat >= 0.5 else classes[0]
+    displayed = p_hat if is_multiclass else [1.0 - p_hat, p_hat]
+    derived_y_hat = classes[int(np.argmax(displayed))]
+    external_decision = prediction_source == "provided" and y_hat is not None
     if y_hat is None:
         y_hat = model_y_hat if prediction_source == "model" else derived_y_hat
     else:
@@ -1411,6 +1410,8 @@ def explain_logistic_prediction(
         else "Query lies within every observed training feature range"
     )
     source_label = "model-verified" if prediction_source == "model" else "user-provided counterfactual"
+    if external_decision and not show_class_labels:
+        source_label += f" (provided decision: class index {int(np.flatnonzero(classes == y_hat)[0])})"
     title = f'{title}<br><sup><span style="color:#B8C1CC">Prediction source: {source_label} · {scope}</span></sup>'
 
     p = _resolve(theme)
@@ -1419,6 +1420,8 @@ def explain_logistic_prediction(
     btn_bg = p.get("button_bg", "#f4f4f4")
     btn_border = p.get("button_border", "#cccccc")
     btn_font_color = p.get("button_text", "#333333")
+
+    provided = prediction_source == "provided"
 
     def predict_p1(points):
         return adapter.predict_proba(points, classes)[:, 1]
@@ -1429,7 +1432,7 @@ def explain_logistic_prediction(
                 len(names), len(classes), u_query, w_disp, b_disp, p_hat, y_hat,
                 classes, show_class_labels,
                 title, dec, theme, p, text_color, ann_color, btn_bg, btn_border, btn_font_color,
-                probability_link,
+                probability_link, provided=provided,
             )
             rename_features_in_staged_figure(fig, names)
             _add_feature_map(fig, names)
@@ -1443,7 +1446,7 @@ def explain_logistic_prediction(
                     r"$\begin{aligned}"
                     + rf"&\hat{{p}}_1=\sigma(z),\quad z={symbolic}\\"
                     + r"\\".join(rf"z {line}" if index == 0 else line for index, line in enumerate(lines))
-                    + rf"\\&\sigma({_fmt(z_query, dec)}) = {_fmt(p_hat, dec)}"
+                    + rf"\\&\sigma({_fmt(z_query, dec)}) = {_fmt(float(_sigmoid(z_query)), dec)}"
                     + r"\end{aligned}$"
                 ),
             }
@@ -1453,20 +1456,20 @@ def explain_logistic_prediction(
                 classes, show_class_labels,
                 title, dec, grid_points if d == 1 else 40, theme,
                 p, text_color, ann_color, btn_bg, btn_border, btn_font_color,
-                predict=predict_p1, texts=texts,
+                predict=predict_p1, texts=texts, provided=provided,
             )
         else:
             fig = _explain_log_binary_nd(
                 names, u_query, w_disp, b_disp, p_hat, y_hat, classes, show_class_labels,
                 title, dec, theme, p, text_color, ann_color, btn_bg, btn_border, btn_font_color,
-                raw_x=x_query,
+                raw_x=x_query, provided=provided,
             )
     elif not is_multiclass and d > 2:
         # Every coefficient enters z; the 2-D surface view would drop x_3, x_4, ...
         fig = _explain_log_binary_nd(
             [f"x_{index + 1}" for index in range(d)], x_disp, w_disp, b_disp, p_hat, y_hat,
             classes, show_class_labels,
-            title, dec, theme, p, text_color, ann_color, btn_bg, btn_border, btn_font_color,
+            title, dec, theme, p, text_color, ann_color, btn_bg, btn_border, btn_font_color, provided=provided,
         )
     elif is_multiclass:
         K = len(classes)
@@ -1476,14 +1479,14 @@ def explain_logistic_prediction(
                 classes, show_class_labels,
                 title, dec, grid_points, theme,
                 p, text_color, ann_color, btn_bg, btn_border, btn_font_color,
-                probability_link,
+                probability_link, provided=provided,
             )
         else:
             fig = _explain_log_multiclass_nd(
                 d, K, x_disp, w_disp, b_disp, p_hat, y_hat,
                 classes, show_class_labels,
                 title, dec, theme, p, text_color, ann_color, btn_bg, btn_border, btn_font_color,
-                probability_link,
+                probability_link, provided=provided,
             )
     else:
         if d == 1:
@@ -1491,7 +1494,7 @@ def explain_logistic_prediction(
                 X_disp, y_train, x_disp, w_disp, b_disp, p_hat, y_hat,
                 classes, show_class_labels,
                 title, dec, grid_points, theme,
-                p, text_color, ann_color, btn_bg, btn_border, btn_font_color
+                p, text_color, ann_color, btn_bg, btn_border, btn_font_color, provided=provided,
             )
         else:
             grid_2d_points = 40
@@ -1499,7 +1502,7 @@ def explain_logistic_prediction(
                 X_disp, y_train, x_disp, w_disp, b_disp, p_hat, y_hat,
                 classes, show_class_labels,
                 title, dec, grid_2d_points, theme,
-                p, text_color, ann_color, btn_bg, btn_border, btn_font_color
+                p, text_color, ann_color, btn_bg, btn_border, btn_font_color, provided=provided,
             )
 
     fig.update_layout(

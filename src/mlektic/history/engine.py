@@ -171,21 +171,12 @@ class HistoryEngine:
         X_eval = np.asarray(X, dtype=float)
         weights = np.asarray(data.get("w_hist"))
         coefficient_dimension = weights.shape[1] if weights.ndim >= 2 else X_eval.shape[1]
-        if config.display_space == "scaled":
+        if (
+            config.display_space == "scaled"
+            or data.get("coefficient_space") == "transformed"
+            or coefficient_dimension != X_eval.shape[1]
+        ):
             return np.asarray(self.adapter.transform_X(X_eval), dtype=float)
-        if coefficient_dimension != X_eval.shape[1]:
-            # Non-affine feature expansion cannot be converted into a raw-space
-            # coefficient vector. Evaluate the visible transformed coefficients
-            # in their honest transformed feature space.
-            return np.asarray(self.adapter.transform_X(X_eval), dtype=float)
-        if "scaler_params" not in data:
-            return X_eval
-
-        mu, scale = data.get("scaler_params", (None, None))
-        # In original display space the history engine has already converted
-        # affine-scaler coefficients back to raw units, so X remains raw.
-        if mu is None and scale is None:
-            return X_eval
         return X_eval
 
     def _decimate(self, data: dict, config) -> dict:

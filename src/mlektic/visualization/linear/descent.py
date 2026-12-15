@@ -83,6 +83,8 @@ def normal_equations(x: np.ndarray, y: np.ndarray, alpha: float) -> np.ndarray:
     n = x.size
     matrix = np.array([[n, x.sum()], [x.sum(), np.dot(x, x) + alpha]], dtype=float)
     vector = np.array([y.sum(), np.dot(x, y)], dtype=float)
+    if alpha == 0 and np.ptp(x) == 0:
+        return np.array([y.mean(), 0.0])
     return np.linalg.solve(matrix, vector)
 
 
@@ -114,6 +116,8 @@ def simulate_descent(
             raise ValueError("scale_features needs an input that is not constant.")
         scale = (float(x.mean()), std)
         x = (x - scale[0]) / scale[1]
+        # The slope in standardized coordinates is std times the raw slope.
+        alpha = alpha / std**2
     n = x.size
     lipschitz = float(np.linalg.eigvalsh(hessian(x, alpha)).max())
     eta = 1.0 / lipschitz if learning_rate is None else float(learning_rate)
@@ -225,7 +229,8 @@ def build_descent_figure(
     grid0 = np.linspace(*range0, CONTOUR_GRID)
     grid1 = np.linspace(*range1, CONTOUR_GRID)
     g0, g1 = np.meshgrid(grid0, grid1)
-    loss_grid = _objective(g0.ravel(), g1.ravel(), run.x, y, alpha).reshape(g0.shape)
+    effective_alpha = alpha / std**2
+    loss_grid = _objective(g0.ravel(), g1.ravel(), run.x, y, effective_alpha).reshape(g0.shape)
     excess = np.sqrt(np.maximum(loss_grid - run.optimum_loss, 0.0))
 
     # The data panel draws the line in the original input units.
@@ -292,6 +297,8 @@ def build_descent_figure(
     fig.add_trace(point_trace(0))
 
     penalty = r" + \frac{\alpha}{n}\theta_1^2" if alpha > 0 else ""
+    if scaled and alpha > 0:
+        penalty = r" + \frac{\alpha}{n s^2}\theta_1^2"
     feature = r"z_i" if scaled else r"x_i"
     objective_tex = rf"$J(\theta)=\frac{{1}}{{n}}\sum_{{i=1}}^{{n}}\left(y_i-\theta_0-\theta_1{feature}\right)^2{penalty}$"
     full_batch = run.batch_size >= len(y)
@@ -362,7 +369,7 @@ def build_descent_figure(
     )
     if scaled:
         fig.add_annotation(
-            text=f"z = (x − {_fmt(mean, 2)}) / {_fmt(std, 2)}", xref="x2 domain", yref="y2 domain", x=0.02, y=0.98,
+            text=f"z = (x − {_fmt(mean, 2)}) / s, s = {_fmt(std, 2)}", xref="x2 domain", yref="y2 domain", x=0.02, y=0.98,
             xanchor="left", yanchor="top", showarrow=False, font=dict(size=12),
         )
 
@@ -371,8 +378,11 @@ def build_descent_figure(
     meta[DESCENT_META_KEY] = {
         "simulated": True,
         "estimator": estimator_name,
-        "objective": "mean squared error" + (" + (alpha/n)·theta_1²" if alpha > 0 else ""),
+        "objective": "mean squared error" + (
+            (" + (alpha/(n s²))·theta_1²" if scaled else " + (alpha/n)·theta_1²") if alpha > 0 else ""
+        ),
         "alpha": float(alpha),
+        "effective_alpha": float(effective_alpha),
         "learning_rate": float(run.learning_rate),
         "lipschitz_constant": float(run.lipschitz),
         "batch_size": int(run.batch_size),

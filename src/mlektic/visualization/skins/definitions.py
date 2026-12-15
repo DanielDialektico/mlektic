@@ -66,6 +66,11 @@ class SkinPalette:
     decrease: str
     classes: tuple[str, ...]
     control_background: str
+    # Opaque ``#rrggbb`` fill for buttons and dropdowns, mixed over ``background``.
+    # Controls carry no contrasting frame (their stroke equals this fill), so the
+    # fill alone must separate them from the canvas; a translucent
+    # ``control_background`` would leave a borderless button invisible.
+    control_surface: str
     control_border: str
     control_text: str
     slider_track: str
@@ -75,7 +80,8 @@ class SkinPalette:
     legend_text: str
     data_symbol: str | None = None
     loss_dash: str | None = None
-    # Button colours while the pointer is over them; None derives them.
+    # Button colours while the pointer is over them (opaque, one step more
+    # contrasted than ``control_surface``); None derives them.
     control_hover: str | None = None
     control_hover_text: str | None = None
 
@@ -131,6 +137,7 @@ AURORA = Skin(
         decrease="#fb7185",
         classes=("#67e8f9", "#f472b6", "#fbbf24", "#a78bfa", "#34d399", "#fb923c"),
         control_background="rgba(255,255,255,0.06)",
+        control_surface="#182e43",
         control_border="#67e8f9",
         control_text="#e0f2fe",
         slider_track="rgba(103,232,249,0.25)",
@@ -138,7 +145,7 @@ AURORA = Skin(
         legend_background="rgba(255,255,255,0.06)",
         legend_border="#67e8f9",
         legend_text="#e0f2fe",
-        control_hover="rgba(103,232,249,0.24)",
+        control_hover="#214459",
         control_hover_text="#ffffff",
     ),
     backdrop=Backdrop(kind="radial", colors=("#2a2470", "#111536", "#070a1a"), center=(0.15, 0.0)),
@@ -164,6 +171,7 @@ EDITORIAL = Skin(
         decrease="#c8553d",
         classes=("#2b4c7e", "#c8553d", "#2a9d8f", "#b08900", "#6a4c93", "#5c677d"),
         control_background="#fffdf8",
+        control_surface="#e9e1d0",
         control_border="#1f2328",
         control_text="#1f2328",
         slider_track="rgba(31,35,40,0.12)",
@@ -171,7 +179,7 @@ EDITORIAL = Skin(
         legend_background="#fffdf8",
         legend_border="#1f2328",
         legend_text="#1f2328",
-        control_hover="#efe6d3",
+        control_hover="#ddd2bc",
     ),
     font_family="Lora, Georgia, 'Times New Roman', serif",
     font_url="https://fonts.googleapis.com/css2?family=Lora:wght@400;600&display=swap",
@@ -196,6 +204,7 @@ BLUEPRINT = Skin(
         decrease="#ffb4a2",
         classes=("#ffffff", "#ffd166", "#9ad1ff", "#9ef0c4", "#ffb4a2", "#d4b8ff"),
         control_background="rgba(255,255,255,0.0)",
+        control_surface="#1a5a90",
         control_border="#eaf2ff",
         control_text="#eaf2ff",
         slider_track="rgba(255,255,255,0.25)",
@@ -205,7 +214,7 @@ BLUEPRINT = Skin(
         legend_text="#eaf2ff",
         data_symbol="circle-open",
         loss_dash="dot",
-        control_hover="rgba(255,255,255,0.18)",
+        control_hover="#226aa8",
     ),
     backdrop=Backdrop(kind="grid", colors=("#0d3866", "rgba(255,255,255,0.06)"), cell=20),
     font_family="'Architects Daughter', 'Segoe Print', 'Comic Sans MS', cursive",
@@ -231,6 +240,7 @@ DUSK = Skin(
         decrease="#cf8a8a",
         classes=("#8fb5c4", "#cf9585", "#d6b673", "#a29dc4", "#8fbf9f", "#c49f7d"),
         control_background="rgba(255,255,255,0.05)",
+        control_surface="#26303a",
         control_border="#8fb5c4",
         control_text="#e3e6eb",
         slider_track="rgba(143,181,196,0.25)",
@@ -238,7 +248,7 @@ DUSK = Skin(
         legend_background="rgba(255,255,255,0.05)",
         legend_border="#8fb5c4",
         legend_text="#e3e6eb",
-        control_hover="rgba(143,181,196,0.24)",
+        control_hover="#323f4a",
         control_hover_text="#ffffff",
     ),
     backdrop=Backdrop(kind="radial", colors=("#283042", "#1a2030", "#10141c"), center=(0.15, 0.0)),
@@ -265,6 +275,7 @@ CHALKBOARD = Skin(
         decrease="#f3a9bb",
         classes=("#f1f1ea", "#f5e27c", "#9fd2ee", "#f3a9bb", "#b9e3a2", "#f5b97c"),
         control_background="rgba(241,241,234,0.08)",
+        control_surface="#414f45",
         control_border="#f1f1ea",
         control_text="#f1f1ea",
         slider_track="rgba(241,241,234,0.25)",
@@ -273,7 +284,7 @@ CHALKBOARD = Skin(
         legend_border="#f1f1ea",
         legend_text="#f1f1ea",
         data_symbol="circle-open",
-        control_hover="rgba(241,241,234,0.24)",
+        control_hover="#516158",
         control_hover_text="#ffffff",
     ),
     backdrop=Backdrop(
@@ -310,6 +321,7 @@ DAVINCI = Skin(
         decrease="#9a3a24",
         classes=("#3a2a1a", "#9a3a24", "#a97b2c", "#4f6a3a", "#4a5d70", "#7a4f6a"),
         control_background="#f3e9cf",
+        control_surface="#dcc89b",
         control_border="#3a2a1a",
         control_text="#3a2a1a",
         slider_track="rgba(58,42,26,0.18)",
@@ -319,7 +331,7 @@ DAVINCI = Skin(
         legend_text="#3a2a1a",
         data_symbol="circle-open",
         loss_dash="dash",
-        control_hover="#e2cfa3",
+        control_hover="#cfb882",
     ),
     backdrop=Backdrop(
         kind="radial", colors=("#f1e3c0", "#e4cf9f", "#c7a86f"), center=(0.5, 0.45),
@@ -349,6 +361,7 @@ EMBER = Skin(
         decrease="#ff5a5f",
         classes=("#ffd166", "#ff5a1f", "#ff9a3c", "#e63946", "#ffe14d", "#c77dff"),
         control_background="rgba(255,90,31,0.12)",
+        control_surface="#331309",
         control_border="#ff7a3c",
         control_text="#ffe8d6",
         slider_track="rgba(255,122,60,0.25)",
@@ -356,7 +369,7 @@ EMBER = Skin(
         legend_background="rgba(255,90,31,0.10)",
         legend_border="#ff7a3c",
         legend_text="#ffe8d6",
-        control_hover="rgba(255,122,60,0.38)",
+        control_hover="#501e0c",
         control_hover_text="#ffffff",
     ),
     backdrop=Backdrop(
@@ -388,6 +401,7 @@ LUMEN = Skin(
         decrease="#f2836b",
         classes=("#7dd3fc", "#ef553b", "#00cc96", "#f4c26b", "#ab63fa", "#ff97c3"),
         control_background="rgba(255,255,255,0.07)",
+        control_surface="#2a2b2c",
         control_border="rgba(255,255,255,0.55)",
         control_text="#f1f2f4",
         slider_track="rgba(255,255,255,0.18)",
@@ -395,7 +409,7 @@ LUMEN = Skin(
         legend_background="rgba(255,255,255,0.06)",
         legend_border="rgba(255,255,255,0.35)",
         legend_text="#f1f2f4",
-        control_hover="rgba(255,255,255,0.20)",
+        control_hover="#3d3e3e",
         control_hover_text="#ffffff",
     ),
     backdrop=Backdrop(

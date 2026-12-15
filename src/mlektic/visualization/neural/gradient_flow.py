@@ -63,6 +63,8 @@ def build_nn_gradient_flow_figure(
         runs = dict(histories)
     else:
         runs = {f"run {k + 1}": h for k, h in enumerate(histories)}
+    if isinstance(labels, str):
+        labels = [labels]
     if labels is not None:
         if len(labels) != len(runs):
             raise ValueError("labels must name every history.")

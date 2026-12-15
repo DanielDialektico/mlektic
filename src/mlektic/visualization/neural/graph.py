@@ -1733,7 +1733,8 @@ def build_nn_graph_figure(
                 "x1": panel_x1,
                 "y0": 0.025,
                 "y1": 0.225,
-                "line": {"color": NEURAL_COLORS["grid"], "width": 1},
+                # Flat card: one solid fill, no frame.
+                "line": {"color": NEURAL_COLORS["panel"], "width": 0},
                 "fillcolor": NEURAL_COLORS["panel"],
                 "layer": "below",
             }

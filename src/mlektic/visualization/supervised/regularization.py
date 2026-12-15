@@ -70,16 +70,25 @@ def penalty_of(estimator: Any, n: int) -> Penalty:
     raise TypeError(f"visualize_regularization expects a fitted Ridge, Lasso, or ElasticNet; got {kind}.")
 
 
+def _regression_data(estimator, X, y):
+    """Profile out the intercept only when it is a free parameter."""
+    if estimator.fit_intercept:
+        return X - X.mean(axis=0), y - y.mean()
+    return X, y
+
+
 def alpha_grid(estimator: Any, penalty: Penalty, X: np.ndarray, y: np.ndarray, frames: int) -> np.ndarray:
     """From a penalty strong enough to (nearly) zero every coefficient down to the estimator's."""
-    Xc = X - X.mean(axis=0)
-    yc = y - y.mean()
+    Xc, yc = _regression_data(estimator, X, y)
     if penalty.name == "Ridge":
         # α well above the largest eigenvalue of XᵀX shrinks every coefficient below 1% of OLS.
         start = 100.0 * float(np.linalg.eigvalsh(Xc.T @ Xc).max())
     else:
         start = 1.05 * float(np.max(np.abs(Xc.T @ yc))) / (len(y) * max(penalty.l1_ratio, 1e-3))
     start = max(start, 10.0 * penalty.alpha)
+    if penalty.alpha == 0:
+        # Linear coordinates include the exact unpenalized endpoint.
+        return np.linspace(start or 1.0, 0.0, frames) if frames > 1 else np.zeros(1)
     return np.geomspace(start, penalty.alpha, frames)
 
 
@@ -94,6 +103,10 @@ def coefficient_path(estimator: Any, X: np.ndarray, y: np.ndarray, alphas: np.nd
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ConvergenceWarning)
         for alpha in alphas:
+            if alpha == 0 and np.asarray(estimator.alpha).item() == 0:
+                # Preserve the fitted solution even when least squares is non-unique.
+                rows.append(np.ravel(estimator.coef_).astype(float))
+                continue
             model = clone(estimator).set_params(alpha=float(alpha))
             rows.append(np.ravel(model.fit(X, y).coef_).astype(float))
     return np.asarray(rows)
@@ -116,12 +129,13 @@ def build_regularization_figure(
     penalty = penalty_of(estimator, n)
     alphas = alpha_grid(estimator, penalty, X, y, frames)
     # The faint full path continues past the estimator's α towards least squares.
-    tail = np.geomspace(penalty.alpha, penalty.alpha * 1e-4, 15)[1:]
     path = coefficient_path(estimator, X, y, alphas)
-    full = np.vstack([path, coefficient_path(estimator, X, y, tail)])
-    full_alphas = np.concatenate([alphas, tail])
-    Xc = X - X.mean(axis=0)
-    yc = y - y.mean()
+    full, full_alphas = path, alphas
+    if penalty.alpha > 0:
+        tail = np.geomspace(penalty.alpha, penalty.alpha * 1e-4, 15)[1:]
+        full = np.vstack([path, coefficient_path(estimator, X, y, tail)])
+        full_alphas = np.concatenate([alphas, tail])
+    Xc, yc = _regression_data(estimator, X, y)
     ols = np.linalg.lstsq(Xc, yc, rcond=None)[0]
     gram = Xc.T @ Xc
 
@@ -139,11 +153,41 @@ def build_regularization_figure(
         box = ([-reach, reach], [-reach, reach])
         rss_min = rss(ols)
         levels = np.quantile([rss(theta) - rss_min for theta in path], np.linspace(0.05, 0.95, CONTOUR_LEVELS))
-        inverse = np.linalg.pinv(gram)
+        rank = np.linalg.matrix_rank(gram)
+        if rank == 2:
+            inverse = np.linalg.inv(gram)
+        elif rank == 1:
+            eigenvalues, vectors = np.linalg.eigh(gram)
+            normal = vectors[:, -1]
+            tangent = vectors[:, 0]
+
+        def contour(level):
+            level = max(level, 0.0)
+            if rank == 2:
+                return ellipse(ols, inverse, np.sqrt(level))
+            if rank == 0:
+                return np.empty((0, 2))  # Every point has the same RSS.
+            # Each level is a pair of parallel lines. Clip to the coefficient box.
+            segments = []
+            for offset in np.unique(np.array([-1, 1]) * np.sqrt(level / eigenvalues[-1])):
+                point = normal * (ols @ normal + offset)
+                lo, hi = -np.inf, np.inf
+                for origin, direction in zip(point, tangent):
+                    if direction == 0:
+                        if abs(origin) > reach:
+                            lo, hi = 1, 0
+                        continue
+                    a, b = sorted(((-reach - origin) / direction, (reach - origin) / direction))
+                    lo, hi = max(lo, a), min(hi, b)
+                if lo <= hi:
+                    segments.extend([point + lo * tangent, point + hi * tangent, [np.nan, np.nan]])
+            return np.asarray(segments).reshape(-1, 2)
+
+
         xs: list = []
         ys: list = []
         for level in levels:
-            ring = ellipse(ols, inverse, float(np.sqrt(max(level, 1e-12))))
+            ring = contour(level)
             xs += ring[:, 0].tolist() + [None]
             ys += ring[:, 1].tolist() + [None]
         fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color="rgba(150,150,150,0.45)", width=1),
@@ -158,7 +202,7 @@ def build_regularization_figure(
         def frame_left(t: int) -> list[go.Scatter]:
             theta = path[t]
             region = penalty.boundary(penalty.value(theta))
-            touching = ellipse(ols, inverse, float(np.sqrt(max(rss(theta) - rss_min, 0.0))))
+            touching = contour(rss(theta) - rss_min)
             return [
                 go.Scatter(x=region[:, 0], y=region[:, 1], mode="lines", fill="toself",
                            fillcolor="rgba(99,110,250,0.18)", line=dict(color="#636efa", width=2),
@@ -230,6 +274,11 @@ def build_regularization_figure(
             + r"\le t(\alpha)$"
         )
 
+    if estimator.fit_intercept:
+        objective = objective.replace(r"y-X\theta", r"y_c-X_c\theta")
+        constraint = constraint.replace(r"y-X\theta", r"y_c-X_c\theta")
+        objective = objective[:-1] + r"\quad (X_c,y_c\ \text{centered})$"
+
     def state(t: int) -> str:
         theta = path[t]
         zeros = int(np.sum(np.abs(theta) <= zero_tol))
@@ -254,7 +303,9 @@ def build_regularization_figure(
         title=title,
         subtitle=(
             f"{penalty.name}: α falls from a strong penalty to the estimator's α = {penalty.alpha:.4g} · "
-            "the contour through θ(α) touches the penalty region"
+            + ("RSS is constant across the coefficient plane" if geometry and rank == 0
+               else "the contour through θ(α) touches the penalty region" if geometry
+               else "coefficient paths")
         ),
         annotations=[objective, constraint, state(0)],
         frame_names=[str(t) for t in range(len(alphas))],
@@ -264,7 +315,7 @@ def build_regularization_figure(
         feature_names=left_names,
         left_ranges=left_ranges,
         right_axes={
-            "x": dict(title="α (penalty strength)", type="log", autorange="reversed"),
+            "x": dict(title="α (penalty strength)", type="linear" if penalty.alpha == 0 else "log", autorange="reversed"),
             "y": dict(title="coefficient θⱼ", range=[-reach, reach]),
         },
         equal_scale=geometry,
@@ -282,6 +333,8 @@ def build_regularization_figure(
             "alphas": alphas.tolist(),
             "coefficients": path.tolist(),
             "least_squares": ols.tolist(),
+            "rss": [rss(theta) for theta in path],
+            "fit_intercept": bool(estimator.fit_intercept),
             "final_matches_estimator": bool(np.allclose(path[-1], np.ravel(estimator.coef_), rtol=1e-6, atol=1e-8)),
             "zero_counts": [int(np.sum(np.abs(row) <= zero_tol)) for row in path],
             "geometry": "constraint region in the coefficient plane" if geometry else "coefficient bars",

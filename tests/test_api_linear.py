@@ -329,11 +329,12 @@ class TestExplainLRPrediction:
         assert r"\vdots" in vector_text
 
 
-def test_buttons_remain_white_without_animation_state_tracking():
+def test_buttons_keep_a_solid_light_fill_without_animation_state_tracking():
     script = get_button_highlight_script()
 
     assert ".js-plotly-plot .updatemenu-button rect" in script
-    assert "fill: white !important" in script
+    # Classic buttons are one opaque light box (#eef1f5), not glaring pure white.
+    assert "fill: #eef1f5 !important" in script
     assert ".js-plotly-plot .updatemenu-button text" in script
     assert "fill: black !important" in script
     assert "!important" in script

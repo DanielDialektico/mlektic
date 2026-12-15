@@ -144,7 +144,8 @@ def build_nn_math_report(
 <title>{escape(title)}</title>
 <style>
 :root {{ color-scheme: dark; --bg:#17181c; --surface:#202126; --text:#f5f7fa; --muted:#aeb4bd;
-  --line:#353841; --learn:#77b7ff; --positive:#55d6be; --negative:#ff7d8e; }}
+  --line:#353841; --learn:#77b7ff; --positive:#55d6be; --negative:#ff7d8e;
+  --badge:#213636; --focus-ring:#77b7ff; }}
 * {{ box-sizing:border-box; }}
 body {{ margin:0; background:var(--bg); color:var(--text);
   font-family:Inter,Segoe UI,Arial,sans-serif; line-height:1.55; }}
@@ -158,8 +159,11 @@ p {{ margin:6px 0; }} .muted,.role {{ color:var(--muted); }}
 .formula {{ overflow-x:auto; padding:14px 0 18px; color:var(--text); }}
 section {{ padding:26px 0; border-bottom:1px solid var(--line); }}
 .layer-heading {{ display:flex; gap:14px; align-items:center; }}
-.index {{ display:grid; place-items:center; width:36px; height:36px;
-  border:1px solid var(--positive); color:var(--positive); }}
+.index {{ display:grid; place-items:center; width:36px; height:36px; flex:none;
+  border:0; border-radius:3px; background:var(--badge); color:var(--positive);
+  font-variant-numeric:tabular-nums; }}
+a {{ color:var(--learn); }}
+a:focus-visible, [tabindex]:focus-visible {{ outline:2px solid var(--focus-ring); outline-offset:2px; }}
 table {{ width:100%; border-collapse:collapse; margin-top:14px; }}
 th,td {{ padding:10px 12px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }}
 th {{ color:var(--muted); font-weight:500; width:24%; }} code {{ color:var(--positive); }}

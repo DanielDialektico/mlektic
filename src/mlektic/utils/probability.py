@@ -6,6 +6,8 @@ import numpy as np
 
 from .math import _sigmoid, _softmax
 
+sigmoid = _sigmoid
+
 MULTICLASS_LINKS = {"softmax", "ovr"}
 
 
@@ -17,8 +19,8 @@ def multiclass_probabilities(scores: np.ndarray, link: str) -> np.ndarray:
     if link == "softmax":
         probabilities = _softmax(values)
     elif link == "ovr":
-        independent = _sigmoid(values)
-        probabilities = independent / np.maximum(independent.sum(axis=1, keepdims=True), 1e-15)
+        # Normalize log-sigmoids before exponentiation, even in the far negative tail.
+        probabilities = _softmax(-np.logaddexp(0.0, -values))
     else:
         raise ValueError("multiclass_link must be 'auto', 'softmax', or 'ovr'.")
     return probabilities[0] if one_dimensional else probabilities
@@ -54,6 +56,7 @@ def multiclass_link_name(link: str) -> str:
 
 __all__ = [
     "MULTICLASS_LINKS",
+    "sigmoid",
     "infer_multiclass_link",
     "multiclass_link_latex",
     "multiclass_link_name",

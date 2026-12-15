@@ -82,7 +82,8 @@ def build_nn_hyperparameter_figure(
                 "x1": 0.98,
                 "y0": bottom,
                 "y1": top,
-                "line": {"color": NEURAL_COLORS["grid"], "width": 1},
+                # Flat card: one solid fill, no frame.
+                "line": {"color": NEURAL_COLORS["panel"], "width": 0},
                 "fillcolor": NEURAL_COLORS["panel"],
                 "layer": "below",
             }

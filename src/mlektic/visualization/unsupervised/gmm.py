@@ -11,9 +11,8 @@ Each iteration first computes the responsibilities
 (M step); the mean log-likelihood never decreases.  The replay is
 scikit-learn's own EM: a clone of the estimator initialised with the same
 settings and seed and advanced one iteration at a time with
-``warm_start=True``.  With ``n_init=1`` and an integer ``random_state`` it is
-the estimator's fit, state for state; otherwise the figure says whether it
-reached the estimator's components.
+``warm_start=True``.  The figure compares the final means, weights and covariances
+with the fitted estimator.
 """
 
 from __future__ import annotations
@@ -121,6 +120,7 @@ def build_gmm_figure(
     matches = bool(
         distance <= 1e-6 * max(scale, 1.0)
         and np.allclose(final.weights, np.asarray(estimator.weights_)[order], atol=1e-6)
+        and np.allclose(final.covariances, full_covariances(estimator)[order], atol=1e-6)
     )
     reach = np.vstack([X] + [ellipse(s.means[j], s.covariances[j], RADII[-1]) for s in states[-1:] for j in range(k)])
     box = padded_box(reach, pad=0.05)
@@ -129,6 +129,7 @@ def build_gmm_figure(
     def points(state: EMState) -> list[go.Scatter]:
         winner = state.responsibilities.argmax(axis=1)
         strength = state.responsibilities.max(axis=1)
+        confidence = np.ones_like(strength) if k == 1 else (strength - 1 / k) / (1 - 1 / k)
         traces = []
         for j in range(k):
             mask = winner == j
@@ -136,7 +137,7 @@ def build_gmm_figure(
             traces.append(
                 go.Scatter(
                     x=members[:, 0].tolist() or [None], y=members[:, 1].tolist() or [None], mode="markers",
-                    marker=dict(size=7, color=color(j), opacity=(0.25 + 0.75 * (strength[mask] - 1 / k) / (1 - 1 / k)).tolist() or 1.0,
+                    marker=dict(size=7, color=color(j), opacity=(0.25 + 0.75 * confidence[mask]).tolist() or 1.0,
                                 line=dict(color="rgba(0,0,0,0.35)", width=0.6)),
                     customdata=strength[mask].tolist() or [None],
                     name=f"Component {j + 1}", legendgroup=f"component{j}",
@@ -185,11 +186,18 @@ def build_gmm_figure(
             rf"\pi=({weights})$"
         )
 
+    covariance = {
+        "full": r"\Sigma_k=C_k",
+        "diag": r"\Sigma_k=\operatorname{Diag}(\operatorname{diag} C_k)",
+        "spherical": r"\Sigma_k=\frac{\operatorname{tr}(C_k)}{2}I",
+        "tied": r"\Sigma=\frac{1}{n}\sum_k N_k C_k",
+    }[estimator.covariance_type]
     equations = [
         r"$\text{E: }\ \gamma_{ik}=\frac{\pi_k\,\mathcal{N}(x_i\mid\mu_k,\Sigma_k)}"
-        r"{\sum_j\pi_j\,\mathcal{N}(x_i\mid\mu_j,\Sigma_j)}$",
-        r"$\text{M: }\ N_k=\sum_i\gamma_{ik},\quad \mu_k=\frac{1}{N_k}\sum_i\gamma_{ik}x_i,\quad "
-        r"\Sigma_k=\frac{1}{N_k}\sum_i\gamma_{ik}(x_i-\mu_k)(x_i-\mu_k)^\top,\quad \pi_k=\frac{N_k}{n}$",
+        r"{\sum_j\pi_j\,\mathcal{N}(x_i\mid\mu_j,\Sigma_j)},\quad N_k=\sum_i\gamma_{ik},\quad "
+        r"\text{M: }\ \pi_k=N_k/n,\quad \mu_k=\sum_i\gamma_{ik}x_i/N_k$",
+        r"$C_k=\sum_i\gamma_{ik}(x_i-\mu_k)(x_i-\mu_k)^\top/N_k,\quad "
+        + covariance + rf"+\epsilon I,\quad \epsilon={estimator.reg_covar:g}$",
     ]
 
     fig = go.Figure()
@@ -214,12 +222,14 @@ def build_gmm_figure(
         )
     fig.frames = frames
     span = max(likelihood) - min(likelihood) or 1.0
-    exact = matches and int(estimator.n_init) == 1
+    exact = (
+        matches and int(estimator.n_init) == 1 and len(states) - 1 == estimator.n_iter_
+        and isinstance(estimator.random_state, (int, np.integer)) and not estimator.warm_start
+    )
     subtitle = (
         f"scikit-learn's EM replayed from its initialisation ({estimator.init_params}, "
         f"{estimator.covariance_type} covariances) · {len(states) - 1} iterations · "
-        + ("the estimator's fit, state for state" if exact else
-           "reaches the estimator's components" if matches else "ends at different components than the estimator")
+        + ("reaches the estimator's components" if matches else "ends at different components than the estimator")
         + " · ellipses at 1σ and 2σ"
     )
     finish_layout(
@@ -245,6 +255,7 @@ def build_gmm_figure(
         {
             "replay": "scikit-learn EM, one warm-started iteration at a time",
             "covariance_type": estimator.covariance_type,
+            "reg_covar": float(estimator.reg_covar),
             "init_params": estimator.init_params,
             "iterations": len(states) - 1,
             "converged": bool(converged),

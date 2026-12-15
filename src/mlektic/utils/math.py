@@ -10,8 +10,8 @@ LOG_LOSS_EPS = float(np.finfo(float).eps)
 def _sigmoid(z):
     """Compute a numerically stable sigmoid."""
     z = np.asarray(z, dtype=float)
-    z = np.clip(z, -60.0, 60.0)
-    return 1.0 / (1.0 + np.exp(-z))
+    exp = np.exp(-np.abs(z))
+    return np.where(z >= 0, 1.0, exp) / (1.0 + exp)
 
 
 def _softmax(Z):
@@ -53,10 +53,12 @@ def _one_hot(y, classes):
     """Encode labels into one-hot matrix using provided class ordering."""
     y = np.asarray(y).ravel()
     classes = np.asarray(classes)
-    idx = np.searchsorted(classes, y)
-    Y = np.zeros((len(y), len(classes)), dtype=float)
-    Y[np.arange(len(y)), idx] = 1.0
-    return Y
+    if classes.ndim != 1 or np.unique(classes).size != classes.size:
+        raise ValueError("classes must be a vector of distinct labels.")
+    matches = y[:, None] == classes[None, :]
+    if not np.all(matches.sum(axis=1) == 1):
+        raise ValueError("Every label must occur exactly once in classes.")
+    return matches.astype(float)
 
 
 def _ema_smooth(arr, beta=0.85):

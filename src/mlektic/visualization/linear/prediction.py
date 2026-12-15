@@ -147,12 +147,15 @@ def _theta_to_original(w_s, b_s, scaler):
     return w_o, float(b_o)
 
 def _custom_updatemenus(buttons, btn_bg, btn_border, btn_font_color, x=0.5, y=1.10, xanchor="center"):
+    # ``btn_border`` is accepted for compatibility; the stroke takes the fill
+    # colour (one solid box per stage button) and ``borderwidth`` stays 1 so
+    # the stage buttons keep their measured geometry.
     return [dict(
         type="buttons",
         direction="left",
         x=x, y=y, xanchor=xanchor,
         bgcolor=btn_bg,
-        bordercolor=btn_border,
+        bordercolor=btn_bg,
         borderwidth=1,
         font=dict(color=btn_font_color, size=14),
         buttons=buttons,
@@ -253,7 +256,7 @@ def _explain_lr_1d(X_train, y_train, x_disp, w_disp, b_disp, yhat, title, dec, g
         return dict(
             type="rect", xref="x1", yref="y1",
             x0=0.02, x1=0.98, y0=y0, y1=y1,
-            line=dict(width=1),
+            line=dict(width=0),
             fillcolor="rgba(220,220,220,0.10)", layer="below",
         )
     shapes = [block_rect(0.68, 0.98), block_rect(0.35, 0.65), block_rect(0.02, 0.32)]
@@ -403,7 +406,7 @@ def _explain_lr_2d(X_train, y_train, x_disp, w_disp, b_disp, yhat, title, dec, g
         return dict(
             type="rect", xref="x1", yref="y1",
             x0=0.02, x1=0.98, y0=y0, y1=y1,
-            line=dict(width=1),
+            line=dict(width=0),
             fillcolor="rgba(220,220,220,0.10)", layer="below",
         )
     shapes = [block_rect(0.68, 0.98), block_rect(0.35, 0.65), block_rect(0.02, 0.32)]
@@ -556,7 +559,7 @@ def _explain_lr_nd(d, x_disp, w_disp, b_disp, yhat, title, dec, theme, p, text_c
             x_anch = "center" if align == "center" else "left"
             return dict(x=x_pos, y=y + DY, xref=f"x{col}", yref=f"y{col}", text=tex_body, showarrow=False, xanchor=x_anch, yanchor="top", align="left", font=dict(size=size, color=text_color))
         def block_rect(col, y0, y1):
-            return dict(type="rect", xref=f"x{col}", yref=f"y{col}", x0=0.02, x1=0.98, y0=y0, y1=y1 + DY, line=dict(width=1), fillcolor="rgba(220,220,220,0.10)", layer="below")
+            return dict(type="rect", xref=f"x{col}", yref=f"y{col}", x0=0.02, x1=0.98, y0=y0, y1=y1 + DY, line=dict(width=0), fillcolor="rgba(220,220,220,0.10)", layer="below")
 
         shapes = [block_rect(1, 0.02, 0.98), block_rect(2, 0.02, 0.98), block_rect(3, 0.02, 0.98)]
         T1, T2, T3 = r"Variables\ (Input)", r"Substitution", r"Result\ (Output)"
@@ -653,7 +656,7 @@ def _explain_lr_nd(d, x_disp, w_disp, b_disp, yhat, title, dec, theme, p, text_c
         x_anch = "center" if align == "center" else "left"
         return dict(x=x_pos, y=y + DY, xref=f"x{col}", yref=f"y{col}", text=tex_body, showarrow=False, xanchor=x_anch, yanchor="top", align="left", font=dict(size=size, color=text_color))
     def block_rect(col, y0, y1):
-        return dict(type="rect", xref=f"x{col}", yref=f"y{col}", x0=0.02, x1=0.98, y0=y0, y1=y1 + DY, line=dict(width=1), fillcolor="rgba(220,220,220,0.10)", layer="below")
+        return dict(type="rect", xref=f"x{col}", yref=f"y{col}", x0=0.02, x1=0.98, y0=y0, y1=y1 + DY, line=dict(width=0), fillcolor="rgba(220,220,220,0.10)", layer="below")
 
     shapes = [block_rect(1, 0.02, 0.98), block_rect(2, 0.02, 0.98), block_rect(3, 0.02, 0.98)]
     T1, T2, T3 = r"Variables\ (Input)", r"Substitution", r"Result\ (Output)"

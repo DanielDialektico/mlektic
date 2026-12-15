@@ -28,8 +28,9 @@ def _checkpoint_annotation(step: int, loss: float, *, final: bool = False) -> Di
         "xanchor": "left",
         "align": "left",
         "font": {"size": CHECKPOINT_TEXT_SIZE, "color": NEURAL_COLORS["text"]},
+        # Flat solid plate: stroke = fill, so no coloured frame is drawn.
         "bgcolor": NEURAL_COLORS["panel"],
-        "bordercolor": NEURAL_COLORS["activation"],
+        "bordercolor": NEURAL_COLORS["panel"],
         "borderwidth": 1,
         "borderpad": 8,
     }

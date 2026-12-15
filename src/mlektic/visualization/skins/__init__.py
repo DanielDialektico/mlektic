@@ -22,7 +22,7 @@ from .backdrop import backdrop_image
 from .definitions import SKINS, Backdrop, Skin, SkinEffects, SkinPalette
 from .effects import apply_effects
 from .neural import adapt_neural_colors
-from .styling import restyle, skin_hover_colors
+from .styling import control_hover_colors, control_surface, restyle, skin_hover_colors
 
 
 def available_skins() -> tuple[str, ...]:
@@ -77,7 +77,7 @@ def button_colors(theme: Any) -> tuple[str, str] | None:
     if not is_skin(theme):
         return None
     palette = get_skin(theme).palette
-    return palette.control_background, palette.control_text
+    return control_surface(palette), palette.control_text
 
 
 __all__ = [
@@ -89,6 +89,8 @@ __all__ = [
     "available_skins",
     "backdrop_image",
     "button_colors",
+    "control_hover_colors",
+    "control_surface",
     "get_skin",
     "is_skin",
     "skin_hover_colors",

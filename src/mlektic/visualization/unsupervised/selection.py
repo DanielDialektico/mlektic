@@ -1,6 +1,6 @@
 r"""Choosing how many: K-Means clusters (elbow and silhouette) and principal components (scree and reconstruction).
 
-Inertia always falls as :math:`k` grows, so the lesson pairs it with the
+Optimal inertia cannot increase as :math:`k` grows, so the lesson pairs it with the
 silhouette :math:`s_i=\frac{b_i-a_i}{\max(a_i,b_i)}` (:math:`a_i` the mean
 distance to the own cluster, :math:`b_i` to the nearest other one): the elbow
 is where inertia stops falling fast, and the best :math:`k` by silhouette is
@@ -121,7 +121,7 @@ def build_kmeans_selection_figure(
                                  uid="ELBOW_ESTIMATOR"))
     animated = [*range(left_count), first_right, first_right + 1]
     equations = [
-        r"$\text{inertia}(k)=\sum_i\lVert x_i-\mu_{c(i)}\rVert^2\ \ (\text{always falls with }k),\qquad "
+        r"$\text{inertia}(k)=\sum_i\lVert x_i-\mu_{c(i)}\rVert^2\ \ (\text{nonincreasing at the global optimum as }k\text{ grows}),\qquad "
         r"s_i=\frac{b_i-a_i}{\max(a_i,b_i)}\in[-1,1]$",
         r"$a_i=\text{mean distance to its own cluster},\quad b_i=\text{to the nearest other cluster}$",
     ]
@@ -187,6 +187,8 @@ def build_pca_reconstruction_figure(
     ks: list[int],
     rows: list[int],
     image_shape: tuple[int, int] | None,
+    inverse=None,
+    scores=None,
     title: str,
     dec: int = 3,
     frame_duration: int = 500,
@@ -194,16 +196,20 @@ def build_pca_reconstruction_figure(
 ) -> go.Figure:
     """Chosen rows and their k-component reconstruction (left); the scree plot with k marked (right)."""
     ratios = np.asarray(estimator.explained_variance_ratio_, dtype=float)
-    variances = np.asarray(estimator.explained_variance_, dtype=float)
     cumulative = np.cumsum(ratios)
     total = float(np.sum(np.var(X, axis=0, ddof=1)))
     errors = []
     reconstructions = []
     for k in ks:
-        rebuilt = reconstruct(estimator, X, k)
-        reconstructions.append(rebuilt[rows])
+        if scores is None:
+            rebuilt = reconstruct(estimator, X, k)
+        else:
+            retained_scores = np.array(scores, copy=True)
+            retained_scores[:, k:] = 0
+            rebuilt = estimator.inverse_transform(retained_scores)
+        reconstructions.append(rebuilt[rows] if inverse is None else inverse(rebuilt[rows]))
         errors.append(float(np.mean(np.sum((X - rebuilt) ** 2, axis=1))))
-    originals = X[rows]
+    originals = X[rows] if inverse is None else inverse(X[rows])
     components = np.arange(1, len(ratios) + 1)
     fig = go.Figure()
     if image_shape is not None:
@@ -262,8 +268,8 @@ def build_pca_reconstruction_figure(
     animated = [*range(left_count), first_right]
     equations = [
         r"$\hat x=\bar x+W_k^\top W_k\,(x-\bar x),\qquad W_k=\text{the first }k\text{ principal axes}$",
-        r"$\frac1n\sum_i\lVert x_i-\hat x_i\rVert^2=\frac{n-1}{n}\sum_{j>k}\lambda_j\quad"
-        r"(\text{the variance left out})$",
+        r"$\frac1n\sum_i\lVert x_i-\hat x_i\rVert^2="
+        r"\frac1n\sum_i\left(\lVert x_i-\bar x\rVert^2-\lVert W_k(x_i-\bar x)\rVert^2\right)$",
     ]
 
     def state(t: int) -> str:
@@ -297,7 +303,11 @@ def build_pca_reconstruction_figure(
         theme=theme,
     )
     fig.update_layout(xaxis=left_axes["x"], yaxis=left_axes["y"])
-    left_out = [float(np.sum(variances[k:])) * (len(X) - 1) / len(X) for k in ks]
+    # Orthogonal projection retains only the energy along the stored axes.
+    centred = X - estimator.mean_
+    energy = float(np.sum(centred**2))
+    retained = np.cumsum(np.sum((centred @ estimator.components_.T) ** 2, axis=0))
+    left_out = [max(0.0, energy - float(retained[k - 1])) / len(X) for k in ks]
     record(fig, SCREE_META_KEY, {
         "ks": list(ks), "explained_variance_ratio": ratios.tolist(), "reconstruction_mse": errors,
         "variance_left_out": left_out, "rows": list(rows), "total_variance": total,
