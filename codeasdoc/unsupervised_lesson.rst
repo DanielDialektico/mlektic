@@ -2,9 +2,14 @@
 Unsupervised learning
 =====================
 
-Three lessons animate how an unsupervised estimator reaches its solution, on
-two input features. Each one ends at the fitted estimator's own result and
-records in ``fig.layout.meta`` whether the replay reached it.
+These lessons animate how an unsupervised method reaches its solution. Where
+scikit-learn records one, each ends at the fitted estimator's own result and
+records in ``fig.layout.meta`` whether the replay reached it; t-SNE and UMAP,
+whose intermediate embeddings no library exposes, are labelled
+reimplementations. They run in ``notebooks/learn/learn_06_unsupervised.ipynb``
+(cases ``LEARN-UNSUP-KMEANS``, ``LEARN-UNSUP-PCA``, ``LEARN-UNSUP-GMM``,
+``LEARN-UNSUP-DBSCAN-HIERARCHY``, ``LEARN-UNSUP-TSNE-AUTOENCODER``,
+``LEARN-UNSUP-SELECTION``, and ``LEARN-UNSUP-UMAP``).
 
 .. code-block:: python
 
@@ -23,8 +28,9 @@ records in ``fig.layout.meta`` whether the replay reached it.
    Z = rng.multivariate_normal([2, 1], [[3, 1.6], [1.6, 1.4]], 150)
    visualize_pca(PCA().fit(Z), Z)
 
-The input must have exactly two columns; project wider data first (for
-example with PCA) and fit the estimator on the projection. A data frame's
+The clustering and PCA-direction lessons need exactly two columns; project
+wider data first (for example with PCA) and fit the estimator on the
+projection. A data frame's
 column names label the axes. Every lesson takes the visual-system options of
 the other figures (theme, format, size, ``fit_width``, ``reduced_motion``).
 
