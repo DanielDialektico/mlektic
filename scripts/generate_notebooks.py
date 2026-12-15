@@ -2270,6 +2270,40 @@ x=torch.randn(2,4)"""
                 "display(visualize_autoencoder(ae,enc,D,rec.to_history(),d.target[idx]))",
             ),
             markdown(
+                "## How many clusters, how many components\n\nInertia always falls with k; the silhouette does "
+                "not. Reconstruction error with k components is the variance of the components left out."
+            ),
+            *case(
+                "LEARN-UNSUP-SELECTION",
+                "the elbow and the best silhouette fall on the true number of blobs; digits sharpen as k grows "
+                "and the reconstruction error equals the variance left out",
+                "from sklearn.cluster import KMeans\n"
+                "from sklearn.decomposition import PCA\n"
+                "from mlektic import visualize_kmeans_selection, visualize_pca_reconstruction\n"
+                "s=visualize_kmeans_selection(KMeans(3,n_init=10,random_state=0).fit(X),X)\n"
+                "m=s.layout.meta['mlektic_kmeans_selection']\n"
+                "print(m['elbow_k'], m['best_silhouette_k'])\n"
+                "display(s)\n"
+                "p=visualize_pca_reconstruction(PCA().fit(d.data),d.data,rows=[0,1,2,3,4],image_shape=(8,8))\n"
+                "r=p.layout.meta['mlektic_pca_reconstruction']\n"
+                "print(np.allclose(r['reconstruction_mse'],r['variance_left_out']))\n"
+                "display(p)",
+            ),
+            markdown(
+                "## UMAP\n\nA reimplementation, like t-SNE: the fuzzy neighbour graph, a and b fitted to "
+                "min_dist, a spectral start, attraction along edges and repulsion from random pairs."
+            ),
+            *case(
+                "LEARN-UNSUP-UMAP",
+                "a and b match UMAP's for min_dist 0.1 (about 1.58 and 0.90); the digits separate and the share "
+                "of preserved neighbours rises after the first epochs",
+                "from mlektic import visualize_umap\n"
+                "u=visualize_umap(D,d.target[idx])\n"
+                "m=u.layout.meta['mlektic_umap']\n"
+                "print(round(m['a'],2), round(m['b'],2), round(m['neighbour_preservation'][-1],3))\n"
+                "display(u)",
+            ),
+            markdown(
                 "## Reflection\n\nK-Means and EM both alternate two steps that each improve one objective. "
                 "Why can both stop at a local optimum, and what does `n_init` do about it?"
             ),
@@ -2337,6 +2371,48 @@ x=torch.randn(2,4)"""
                 "s=visualize_svm(SVC(kernel='rbf',C=10,gamma=0.5).fit(C,binary),C,binary)\n"
                 "print(s.layout.meta['mlektic_svm']['final_matches_estimator'])\n"
                 "display(s)",
+            ),
+            markdown("## The kernel lift\n\nThe curved boundary is the flat cut f(x) = 0 through the lifted points."),
+            *case(
+                "LEARN-SUP-SVM-LIFT",
+                "points rise to f(x); the planes f = 0 and f = ±1 cut the surface along the boundary and margins; "
+                "the camera turns to a side view",
+                "from sklearn.datasets import make_circles\n"
+                "from mlektic import visualize_svm_lift\n"
+                "Q,q=make_circles(200,noise=0.1,factor=0.4,random_state=0)\n"
+                "display(visualize_svm_lift(SVC(kernel='rbf',C=3).fit(Q,q),Q,q))",
+            ),
+            markdown("## Calibration"),
+            *case(
+                "LEARN-SUP-CALIBRATION",
+                "the reliability curve grows bin by bin with scikit-learn's binning; the ECE accumulates; "
+                "the current bin is highlighted in the histogram",
+                "from sklearn.calibration import calibration_curve\n"
+                "from sklearn.ensemble import RandomForestClassifier\n"
+                "from mlektic import visualize_calibration\n"
+                "forest=RandomForestClassifier(50,random_state=0).fit(a,c)\n"
+                "f=visualize_calibration(forest,b,d)\n"
+                "observed,_=calibration_curve(d,forest.predict_proba(b)[:,1],n_bins=10)\n"
+                "print(np.allclose(f.layout.meta['mlektic_calibration']['fraction_positive'],observed))\n"
+                "display(f)",
+            ),
+            markdown("## Gaussian class models and the perceptron"),
+            *case(
+                "LEARN-SUP-GAUSSIAN-PERCEPTRON",
+                "QDA's ellipses settle as m grows and the last frame is the estimator's fit; the perceptron "
+                "moves only on mistakes and stops after an epoch without them",
+                "from sklearn.discriminant_analysis import QuadraticDiscriminantAnalysis\n"
+                "from sklearn.linear_model import Perceptron\n"
+                "from mlektic import visualize_gaussian_classifier, visualize_perceptron\n"
+                "g=visualize_gaussian_classifier(QuadraticDiscriminantAnalysis().fit(C,labels),C,labels)\n"
+                "print(g.layout.meta['mlektic_gaussian_classifier']['final_matches_estimator'])\n"
+                "display(g)\n"
+                "P=rng.normal(size=(80,2))\n"
+                "yp=(P[:,0]-P[:,1]>0).astype(int)\n"
+                "P[yp==1]+=[0.1,-0.1]\n"
+                "p=visualize_perceptron(Perceptron(),P,yp,epochs=50)\n"
+                "print(p.layout.meta['mlektic_perceptron']['converged'])\n"
+                "display(p)",
             ),
         ],
         "learn_07_supervised_lessons.ipynb",
@@ -3182,12 +3258,17 @@ def build_manifest() -> None:
             "LEARN-UNSUP-GMM",
             "LEARN-UNSUP-DBSCAN-HIERARCHY",
             "LEARN-UNSUP-TSNE-AUTOENCODER",
+            "LEARN-UNSUP-SELECTION",
+            "LEARN-UNSUP-UMAP",
         ],
         "codeasdoc/supervised_lessons.rst": [
             "LEARN-SUP-REGULARIZATION",
             "LEARN-SUP-BIAS-THRESHOLD",
             "LEARN-SUP-TREES-BOOSTING",
             "LEARN-SUP-KNN-SVM",
+            "LEARN-SUP-SVM-LIFT",
+            "LEARN-SUP-CALIBRATION",
+            "LEARN-SUP-GAUSSIAN-PERCEPTRON",
         ],
         "codeasdoc/logistic_lesson.rst": [
             "LEARN-LOGISTIC-BINARY",

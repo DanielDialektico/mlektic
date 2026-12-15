@@ -59,6 +59,19 @@ subtitle says whether the replay ended on them.
 ``fig.layout.meta["mlektic_kmeans"]`` records the steps, the inertia after
 each one, and the distance to the estimator's centres.
 
+How many clusters: elbow and silhouette
+=======================================
+
+``visualize_kmeans_selection(KMeans(...).fit(X2), X2, ks=range(1, 11))`` fits
+a clone of the estimator for every :math:`k` and shows its clusters and
+Voronoi cells. Inertia always falls as :math:`k` grows, so the right panel
+pairs it with the mean silhouette :math:`\bar s` (right axis), where
+:math:`s_i=(b_i-a_i)/\max(a_i,b_i)` compares a point's mean distance to its
+own cluster (:math:`a_i`) with that to the nearest other one (:math:`b_i`).
+Points with :math:`s_i<0` are marked; the elbow (the point farthest below the
+chord of the inertia curve) is a dashed line and the estimator's :math:`k` a
+star.
+
 PCA: the direction of largest variance
 ======================================
 
@@ -80,6 +93,19 @@ variance gains, because the two always add up to the total variance
 :math:`\lambda_1+\lambda_2`. Both axes share one scale, so projections are
 drawn at right angles. ``fig.layout.meta["mlektic_pca"]`` records the
 eigenvalues, the first direction, and every angle shown.
+
+PCA: reconstruction from k components
+-------------------------------------
+
+``visualize_pca_reconstruction(PCA().fit(X), X, rows=[...], image_shape=None)``
+rebuilds chosen rows from their first :math:`k` components,
+:math:`\hat x=\bar x+W_k^\top W_k(x-\bar x)`, for :math:`k=1,2,\dots`. With
+``image_shape`` (for example ``(8, 8)`` for scikit-learn's digits) the rows
+are drawn as images, originals above reconstructions; otherwise as feature
+profiles. The right panel is the scree plot with the kept components
+highlighted and the cumulative share of the variance. When the estimator
+keeps every component, the mean squared reconstruction error equals the
+variance left out, :math:`\frac{n-1}{n}\sum_{j>k}\lambda_j`.
 
 Gaussian mixtures: expectation–maximisation
 ===========================================
@@ -146,6 +172,25 @@ embedding grows by orders of magnitude; the KL divergence drops sharply when
 the exaggeration ends. Exact t-SNE is quadratic in the number of rows, so the
 lesson accepts at most 1000.
 
+UMAP
+====
+
+``visualize_umap(X, labels)`` animates UMAP (McInnes, Healy and Melville,
+2018) without ``umap-learn``, which exposes no intermediate embeddings either:
+the lesson builds the fuzzy :math:`k`-nearest-neighbour graph
+(:math:`w_{j|i}=e^{-(d_{ij}-\rho_i)/\sigma_i}`, symmetrised as
+:math:`w_{j|i}+w_{i|j}-w_{j|i}w_{i|j}`), fits :math:`a` and :math:`b` of
+:math:`(1+a\lVert y_i-y_j\rVert^{2b})^{-1}` to ``min_dist``, starts from the
+graph's spectral embedding, and runs UMAP's stochastic gradient descent (graph
+edges attract, randomly drawn pairs repel, the step shrinking linearly) in
+small shuffled batches. The figure says it is a reimplementation. The right
+panel plots neighbour preservation, the share of each point's input
+neighbours among its nearest points in the plane, rather than the
+cross-entropy: with negative sampling UMAP does not descend the exact
+cross-entropy (Damrich and Hamprecht, 2021), which can rise while the
+embedding improves. Both are recorded in ``fig.layout.meta["mlektic_umap"]``.
+Like the t-SNE lesson it accepts at most 1000 rows.
+
 Autoencoders
 ============
 
@@ -162,8 +207,8 @@ layer).
 What the lessons do not show
 ============================
 
-- They draw two input features (t-SNE and the autoencoder excepted); they do
-  not project wider data themselves.
+- They draw two input features (t-SNE, UMAP, the autoencoder, and the PCA
+  reconstruction excepted); they do not project wider data themselves.
 - K-Means with ``n_init > 1`` and a mixture with ``n_init > 1`` replay one
   initialisation, which may not be the one the estimator kept.
 - ``MiniBatchKMeans`` and ``BayesianGaussianMixture`` follow other updates and

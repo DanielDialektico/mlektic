@@ -17,7 +17,9 @@ from ..visualization.unsupervised.embedding import (
 )
 from ..visualization.unsupervised.gmm import build_gmm_figure, replay_em
 from ..visualization.unsupervised.kmeans import build_kmeans_figure, initial_centres, lloyd
+from ..visualization.unsupervised.manifold import build_umap_figure, run_umap
 from ..visualization.unsupervised.pca import build_pca_figure
+from ..visualization.unsupervised.selection import build_kmeans_selection_figure, build_pca_reconstruction_figure
 from ._lesson import check_count, finish_lesson
 
 
@@ -522,12 +524,250 @@ def visualize_autoencoder(
     return finish_lesson(fig, family="unsupervised", **_visual(locals()))
 
 
+def visualize_kmeans_selection(
+    trained_estimator,
+    X,
+    *,
+    ks=range(1, 11),
+    dec=3,
+    frame_duration=700,
+    transition_duration=None,
+    title=None,
+    theme=None,
+    format="dashboard",
+    density=None,
+    size="default",
+    width=None,
+    height=None,
+    responsive=False,
+    fit_width=True,
+    reduced_motion=False,
+):
+    """Compare K-Means fits for every k: the elbow of the inertia and the silhouette.
+
+    Every frame fits a clone of the estimator with one ``k`` and draws its
+    clusters, Voronoi cells, and the points whose silhouette is negative
+    (closer on average to another cluster than to their own). The right panel
+    plots inertia, which always falls, and the mean silhouette (right axis);
+    the elbow (the point farthest below the chord of the inertia curve) is a
+    dashed line and the estimator's own ``k`` a star.
+
+    Args:
+        trained_estimator: A ``KMeans`` (its settings are reused; ``n_clusters`` varies).
+        X: Input matrix with two columns.
+        ks: The numbers of clusters to compare, increasing.
+        dec: Decimal places in the state equation.
+        frame_duration: Display time per frame in milliseconds.
+        transition_duration: Visual interpolation between frames, or ``None``.
+        title: Optional figure title.
+        theme: Theme or skin name; ``None`` uses the default theme.
+        format: ``"dashboard"``, ``"compact"``, or ``"report"``.
+        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        size: Canvas preset, as in :func:`mlektic.visualize_lr`.
+        width: Explicit width in pixels, overriding ``size``.
+        height: Explicit height in pixels, overriding ``size``.
+        responsive: Let Plotly resize the figure with its container.
+        fit_width: Scale the figure down, never up, in a narrower container.
+        reduced_motion: Show the final state without animation controls.
+    """
+    _require(trained_estimator, ("KMeans",), "visualize_kmeans_selection")
+    matrix, names = two_features(X, "visualize_kmeans_selection")
+    values = [int(k) for k in ks]
+    if len(values) < 2 or values != sorted(set(values)) or values[0] < 1 or values[-1] > matrix.shape[0]:
+        raise ValueError("ks must hold at least two increasing cluster counts between 1 and the number of rows.")
+    _check_dec(dec)
+    fig = build_kmeans_selection_figure(
+        trained_estimator,
+        matrix,
+        ks=values,
+        feature_names=names,
+        title=title if title is not None else "How many clusters? Elbow and silhouette",
+        dec=dec,
+        frame_duration=int(frame_duration),
+        theme=default_theme(theme),
+    )
+    return finish_lesson(fig, family="unsupervised", **_visual(locals()))
+
+
+def visualize_pca_reconstruction(
+    trained_estimator,
+    X,
+    *,
+    rows=None,
+    image_shape=None,
+    max_frames=30,
+    dec=3,
+    frame_duration=500,
+    transition_duration=None,
+    title=None,
+    theme=None,
+    format="dashboard",
+    density=None,
+    size="default",
+    width=None,
+    height=None,
+    responsive=False,
+    fit_width=True,
+    reduced_motion=False,
+):
+    """Rebuild data from its first k principal components, next to the scree plot.
+
+    Each frame keeps ``k`` components, ``x̂ = x̄ + W_kᵀ W_k (x − x̄)``. With
+    ``image_shape`` the left panel shows the chosen rows as images, originals
+    on top and reconstructions below; otherwise it draws each row's feature
+    values, original dotted and reconstruction solid. The right panel is the
+    scree plot (share of the variance per component, the kept ones
+    highlighted) with the cumulative share. The mean squared reconstruction
+    error equals the variance of the components left out when the estimator
+    keeps all of them.
+
+    Args:
+        trained_estimator: Fitted ``PCA``.
+        X: Data with the estimator's number of features.
+        rows: Indices of the rows to rebuild; ``None`` takes the first four.
+        image_shape: ``(height, width)`` to draw each row as an image, or ``None``.
+        max_frames: Most values of ``k``; more components are sampled geometrically.
+        dec: Decimal places in the state equation.
+        frame_duration: Display time per frame in milliseconds.
+        transition_duration: Visual interpolation between frames, or ``None``.
+        title: Optional figure title.
+        theme: Theme or skin name; ``None`` uses the default theme.
+        format: ``"dashboard"``, ``"compact"``, or ``"report"``.
+        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        size: Canvas preset, as in :func:`mlektic.visualize_lr`.
+        width: Explicit width in pixels, overriding ``size``.
+        height: Explicit height in pixels, overriding ``size``.
+        responsive: Let Plotly resize the figure with its container.
+        fit_width: Scale the figure down, never up, in a narrower container.
+        reduced_motion: Show the final state without animation controls.
+    """
+    _require(trained_estimator, ("PCA",), "visualize_pca_reconstruction")
+    matrix = np.asarray(X, dtype=float)
+    if matrix.ndim != 2 or matrix.shape[1] != trained_estimator.n_features_in_:
+        raise ValueError("X must have the estimator's number of features.")
+    chosen = list(range(min(4, matrix.shape[0]))) if rows is None else [int(r) for r in rows]
+    if not chosen or any(r < 0 or r >= matrix.shape[0] for r in chosen):
+        raise ValueError("rows must be valid row indices of X.")
+    if image_shape is not None:
+        height_px, width_px = (int(v) for v in image_shape)
+        if height_px * width_px != matrix.shape[1]:
+            raise ValueError("image_shape must multiply to the number of features.")
+        image_shape = (height_px, width_px)
+    check_count("max_frames", max_frames, minimum=2)
+    _check_dec(dec)
+    count = int(trained_estimator.n_components_)
+    ks = (list(range(1, count + 1)) if count <= max_frames
+          else sorted(set(np.round(np.geomspace(1, count, max_frames)).astype(int).tolist())))
+    fig = build_pca_reconstruction_figure(
+        trained_estimator,
+        matrix,
+        ks=ks,
+        rows=chosen,
+        image_shape=image_shape,
+        title=title if title is not None else "PCA: reconstruction from k components",
+        dec=dec,
+        frame_duration=int(frame_duration),
+        theme=default_theme(theme),
+    )
+    return finish_lesson(fig, family="unsupervised", **_visual(locals()))
+
+
+def visualize_umap(
+    X,
+    labels=None,
+    *,
+    n_neighbors=15,
+    min_dist=0.1,
+    epochs=200,
+    random_state=0,
+    snapshots=40,
+    dec=3,
+    frame_duration=150,
+    transition_duration=None,
+    title=None,
+    theme=None,
+    format="dashboard",
+    density=None,
+    size="default",
+    width=None,
+    height=None,
+    responsive=False,
+    fit_width=True,
+    reduced_motion=False,
+):
+    """Animate UMAP's optimisation of a two-dimensional embedding (a labelled reimplementation).
+
+    The lesson builds UMAP's fuzzy k-nearest-neighbour graph, fits the curve
+    parameters ``a`` and ``b`` to ``min_dist``, starts from the graph's
+    spectral embedding, and runs UMAP's stochastic gradient descent (edges
+    attract, randomly drawn pairs repel, the step shrinking linearly). It does
+    not use ``umap-learn``, which exposes no intermediate embeddings either,
+    and processes each epoch's edges as one batch. The right panel plots the
+    fuzzy-set cross-entropy, computed exactly over every pair, so the lesson
+    accepts at most 1000 rows.
+
+    Args:
+        X: Data matrix with 5 to 1000 rows.
+        labels: Optional class of every row, used only for colour.
+        n_neighbors: Size of the neighbourhood graph.
+        min_dist: How tightly UMAP may pack points (sets ``a`` and ``b``).
+        epochs: Optimisation epochs.
+        random_state: Seed of the start and of the negative samples.
+        snapshots: Number of epochs shown, spaced geometrically.
+        dec: Decimal places in the state equation.
+        frame_duration: Display time per frame in milliseconds.
+        transition_duration: Visual interpolation between frames, or ``None``.
+        title: Optional figure title.
+        theme: Theme or skin name; ``None`` uses the default theme.
+        format: ``"dashboard"``, ``"compact"``, or ``"report"``.
+        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        size: Canvas preset, as in :func:`mlektic.visualize_lr`.
+        width: Explicit width in pixels, overriding ``size``.
+        height: Explicit height in pixels, overriding ``size``.
+        responsive: Let Plotly resize the figure with its container.
+        fit_width: Scale the figure down, never up, in a narrower container.
+        reduced_motion: Show the final state without animation controls.
+    """
+    matrix = np.asarray(X, dtype=float)
+    if matrix.ndim != 2 or not 5 <= matrix.shape[0] <= 1000:
+        raise ValueError("visualize_umap needs a matrix with 5 to 1000 rows.")
+    if not np.all(np.isfinite(matrix)):
+        raise ValueError("X must contain only finite values.")
+    check_count("n_neighbors", n_neighbors, minimum=2)
+    if n_neighbors >= matrix.shape[0]:
+        raise ValueError("n_neighbors must be below the number of rows.")
+    if not isinstance(min_dist, Real) or not 0 <= min_dist < 3:
+        raise ValueError("min_dist must be a number in [0, 3).")
+    check_count("epochs", epochs, minimum=1)
+    check_count("snapshots", snapshots, minimum=2)
+    _check_dec(dec)
+    label_array = None if labels is None else np.asarray(labels).ravel()
+    if label_array is not None and label_array.size != matrix.shape[0]:
+        raise ValueError("labels must have one entry per row.")
+    run = run_umap(matrix, n_neighbors=int(n_neighbors), min_dist=float(min_dist), epochs=int(epochs),
+                   random_state=random_state, snapshots=int(snapshots))
+    fig = build_umap_figure(
+        run,
+        label_array,
+        n_neighbors=int(n_neighbors),
+        min_dist=float(min_dist),
+        title=title if title is not None else "UMAP: pulling neighbours together, pushing the rest apart",
+        dec=dec,
+        frame_duration=int(frame_duration),
+        theme=default_theme(theme),
+    )
+    return finish_lesson(fig, family="unsupervised", **_visual(locals()))
+
+
 __all__ = [
     "visualize_autoencoder",
     "visualize_dbscan",
     "visualize_gmm",
     "visualize_hierarchical",
     "visualize_kmeans",
+    "visualize_kmeans_selection",
     "visualize_pca",
+    "visualize_pca_reconstruction",
     "visualize_tsne",
+    "visualize_umap",
 ]

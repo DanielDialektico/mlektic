@@ -70,11 +70,12 @@ the proposed action. Status is tracked in the last column of each table.
 
 **Status:** every addition below is implemented; see
 `codeasdoc/supervised_lessons.rst`, `codeasdoc/unsupervised_lesson.rst`, the
-linear lesson's gradient-descent section, and `learn_06`/`learn_07`. Not
-done: the calibration curve (D supervised 4), the SVM kernel lift to 3D,
-LDA/QDA/Naive Bayes ellipses and the Perceptron (D supervised 6), the
-K-Means elbow and silhouette, the PCA scree plot and `k`-component
-reconstruction (D unsupervised 1 and 3), and UMAP (D unsupervised 5).
+linear lesson's gradient-descent section, and `learn_06`/`learn_07`. The
+calibration curve is its own lesson (`visualize_calibration`) rather than a
+fifth panel of the threshold figure, which already has four. UMAP is a
+labelled reimplementation, like t-SNE, and needs no `umap-learn`; its right
+panel tracks neighbour preservation, because negative sampling does not
+descend the exact cross-entropy.
 
 ### Supervised learning
 

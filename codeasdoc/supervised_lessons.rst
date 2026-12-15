@@ -55,6 +55,21 @@ point along the precision–recall curve, and the confusion matrix. The
 estimator's own threshold (0.5, or decision value 0) is starred on both
 curves.
 
+Calibration
+===========
+
+``visualize_calibration(model, X_test, y_test, n_bins=10)`` asks whether the
+probabilities mean what they say: among the points given about 0.7, are about
+70% positive? It bins the predicted probabilities (``strategy="uniform"`` or
+``"quantile"``, exactly as ``sklearn.calibration.calibration_curve``) and adds
+one bin per frame: the point (mean predicted probability :math:`\bar p_b`,
+observed fraction of positives :math:`\bar y_b`), the gap to the diagonal, and
+its share of the expected calibration error
+:math:`\mathrm{ECE}=\sum_b\frac{n_b}{n}\lvert\bar p_b-\bar y_b\rvert`. The
+right panel is the histogram of the probabilities with the current bin
+highlighted; the Brier score is in the equations. Points below the diagonal
+are over-confident, above it under-confident.
+
 Decision trees
 ==============
 
@@ -92,3 +107,39 @@ boundary :math:`f(x)=0` and the margins :math:`f(x)=\pm1`, and circles the
 support vectors; small :math:`C` buys a wide margin with many violations. The
 right panel plots the fraction of support vectors and the training accuracy;
 a linear kernel also reports the margin width :math:`2/\lVert w\rVert`.
+
+``visualize_svm_lift(model, X, y)`` shows why a kernel SVM's curved boundary
+is still a hyperplane: :math:`f(x)=\langle w,\varphi(x)\rangle+b` is linear in
+the kernel's feature space. The points and the surface :math:`z=f(x)` rise
+from the input plane to their heights; the boundary is where the surface
+crosses the plane :math:`f=0`, the margins where it crosses :math:`f=\pm1`,
+and support vectors (drawn larger) lie between them. The camera then turns to
+a low side view. 3D frames redraw WebGL, so they play more slowly.
+
+Gaussian class models: LDA, QDA, naive Bayes
+============================================
+
+``visualize_gaussian_classifier(model, X, y)`` takes a fitted
+``LinearDiscriminantAnalysis``, ``QuadraticDiscriminantAnalysis``, or
+``GaussianNB`` on two inputs. All three predict
+:math:`\arg\max_k \pi_k\,\mathcal N(x;\mu_k,\Sigma_k)` and differ in
+:math:`\Sigma_k`: one pooled matrix (LDA, linear boundaries), one per class
+(QDA, quadratic boundaries), or a diagonal one per class (naive Bayes). Their
+fit is closed-form, so the lesson shows what it is made of: every frame
+refits a clone on the first :math:`m` points of a class-balanced shuffled
+order and draws the class means, the 1σ and 2σ ellipses, and the regions; the
+last frame uses every point and is the estimator's own fit. The right panel
+compares accuracy on the points used with accuracy on all of them.
+
+The perceptron
+==============
+
+``visualize_perceptron(Perceptron(), X, y)`` replays the perceptron rule with
+scikit-learn's own updates: a clone is fed one point at a time with
+``partial_fit``, and each frame is one change of the weights,
+:math:`w\leftarrow w+\eta\,y_ix_i` for a misclassified :math:`x_i`. The frame
+shows the boundary before and after, the point that moved it, the predicted
+half-plane, and the points still misclassified, whose count the right panel
+plots. The replay stops after an epoch without updates (on separable data it
+always comes, after at most :math:`(R/\gamma)^2` updates) or after
+``epochs`` passes; only the estimator's settings are used, not its fit.

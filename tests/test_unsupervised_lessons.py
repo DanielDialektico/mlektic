@@ -211,3 +211,58 @@ def test_autoencoder_reloads_every_checkpoint_and_restores_the_model():
         assert meta["reconstruction_error"][-1] == pytest.approx(float(loss_fn(model(data), data)), rel=1e-5)
     for name, tensor in model.state_dict().items():
         assert torch.equal(tensor, final[name])
+
+
+def test_kmeans_selection_fits_every_k(blobs):
+    from sklearn.cluster import KMeans
+    from sklearn.metrics import silhouette_score
+
+    from mlektic import visualize_kmeans_selection
+    from mlektic.visualization.unsupervised.selection import elbow_point
+
+    model = KMeans(3, n_init=10, random_state=0).fit(blobs)
+    meta = visualize_kmeans_selection(model, blobs, ks=range(1, 7)).layout.meta["mlektic_kmeans_selection"]
+    assert np.all(np.diff(meta["inertia"]) < 0)
+    assert meta["elbow_k"] == 3 and meta["best_silhouette_k"] == 3 and meta["estimator_k"] == 3
+    three = KMeans(3, n_init=10, random_state=0).fit(blobs)
+    assert meta["inertia"][2] == pytest.approx(three.inertia_)
+    assert meta["mean_silhouette"][2] == pytest.approx(silhouette_score(blobs, three.labels_))
+    assert elbow_point([1, 2, 3, 4, 5], [100, 40, 10, 8, 7]) == 3
+    with pytest.raises(ValueError, match="increasing"):
+        visualize_kmeans_selection(model, blobs, ks=[3, 2])
+
+
+def test_pca_reconstruction_error_is_the_variance_left_out():
+    from sklearn.decomposition import PCA
+
+    from mlektic import visualize_pca_reconstruction
+
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(120, 6)) @ rng.normal(size=(6, 6))
+    pca = PCA().fit(X)
+    meta = visualize_pca_reconstruction(pca, X, rows=[0, 5]).layout.meta["mlektic_pca_reconstruction"]
+    assert meta["ks"] == [1, 2, 3, 4, 5, 6]
+    np.testing.assert_allclose(meta["reconstruction_mse"], meta["variance_left_out"], atol=1e-9)
+    assert meta["reconstruction_mse"][-1] == pytest.approx(0.0, abs=1e-9)
+    images = visualize_pca_reconstruction(pca, X, image_shape=(2, 3))
+    assert images.data[0].type == "heatmap"
+    with pytest.raises(ValueError, match="image_shape"):
+        visualize_pca_reconstruction(pca, X, image_shape=(4, 4))
+
+
+def test_umap_reimplementation_matches_its_curve_and_improves_neighbourhoods(blobs):
+    from mlektic import visualize_umap
+    from mlektic.visualization.unsupervised.manifold import curve_parameters, fuzzy_graph
+
+    a, b = curve_parameters(0.1)
+    assert a == pytest.approx(1.577, abs=0.01) and b == pytest.approx(0.895, abs=0.01)
+    graph, _ = fuzzy_graph(blobs, 10)
+    dense = graph.toarray()
+    np.testing.assert_allclose(dense, dense.T)
+    assert dense.max() <= 1.0 + 1e-12
+    labels = np.repeat([0, 1, 2], 60)
+    meta = visualize_umap(blobs, labels, n_neighbors=10, epochs=80, snapshots=10).layout.meta["mlektic_umap"]
+    assert meta["reimplementation"].startswith("UMAP")
+    assert meta["neighbour_preservation"][-1] > meta["neighbour_preservation"][1]
+    with pytest.raises(ValueError, match="n_neighbors"):
+        visualize_umap(blobs[:10], n_neighbors=10)

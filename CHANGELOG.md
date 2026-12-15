@@ -50,6 +50,16 @@ back off with one argument.
   reimplementation, labelled as one), and `visualize_autoencoder` (latent
   codes and reconstruction error at every `TorchTrainingRecorder`
   checkpoint).
+- The remaining lessons of the audit's section D:
+  `visualize_calibration` (the reliability diagram bin by bin, with the
+  running ECE), `visualize_gaussian_classifier` (LDA, QDA, or Gaussian naive
+  Bayes refitted on a growing sample, with 1σ and 2σ class ellipses),
+  `visualize_perceptron` (one-sample `partial_fit` updates, one frame per
+  weight change), `visualize_svm_lift` (a kernel SVM's points and decision
+  surface lifted to `f(x)` in 3D), `visualize_kmeans_selection` (elbow and
+  silhouette for every k), `visualize_pca_reconstruction` (rows or images
+  rebuilt from k components, next to the scree plot), and `visualize_umap`
+  (a labelled UMAP reimplementation that needs no `umap-learn`).
 - Unsupervised lessons on two input features, each ending at the fitted
   estimator's own result (`mlektic.visualization.unsupervised`):
   - `visualize_kmeans` replays Lloyd's algorithm from scikit-learn's seeding
