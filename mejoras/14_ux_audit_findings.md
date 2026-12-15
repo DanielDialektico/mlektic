@@ -64,9 +64,17 @@ the proposed action. Status is tracked in the last column of each table.
 
 | ID | Finding | Action |
 |----|---------|--------|
-| C1 | Multiclass 2D exports are about 10 MB and play at ~145 ms per frame when 80 ms is requested (8.6 s instead of 4.8 s for 60 frames). | Every frame repeats the constant `x` and `y` grids of every surface, serialized as JSON lists instead of binary arrays. Send only `z` in frames, use NumPy arrays so Plotly encodes them in binary, and store float32. Expected reduction: more than two thirds. The same applies to binary 2D and linear 2D (~3.4 MB each). **Done:** 12.2 → 2.1 MB (multiclass), 3.9 → 0.7 MB (binary), 4.0 → 0.9 MB (plane). Frame time improved less (about 139 → 127 ms; 112 ms in the regions view): each frame also re-typesets its equations, which now dominates. |
+| C1 | Multiclass 2D exports are about 10 MB and play at ~145 ms per frame when 80 ms is requested (8.6 s instead of 4.8 s for 60 frames). | Every frame repeats the constant `x` and `y` grids of every surface, serialized as JSON lists instead of binary arrays. Send only `z` in frames, use NumPy arrays so Plotly encodes them in binary, and store float32. Expected reduction: more than two thirds. The same applies to binary 2D and linear 2D (~3.4 MB each). **Done:** 12.2 → 2.1 MB (multiclass), 3.9 → 0.7 MB (binary), 4.0 → 0.9 MB (plane). Frame time improved less (about 139 → 127 ms; 112 ms in the regions view): each frame also re-typesets its equations, which now dominates. **Measured again with the fluid controller at 80 ms requested:** the regions view, now the multiclass default, plays at 82.6 ms per frame (83.2 ms from an immediate play), on target. 3D surfaces still take about 136 ms: the WebGL replot of every surface (`Plotly.update` in the GL path) is the floor, so they stay opt-in. |
 
 ## D. Proposed additions
+
+**Status:** every addition below is implemented; see
+`codeasdoc/supervised_lessons.rst`, `codeasdoc/unsupervised_lesson.rst`, the
+linear lesson's gradient-descent section, and `learn_06`/`learn_07`. Not
+done: the calibration curve (D supervised 4), the SVM kernel lift to 3D,
+LDA/QDA/Naive Bayes ellipses and the Perceptron (D supervised 6), the
+K-Means elbow and silhouette, the PCA scree plot and `k`-component
+reconstruction (D unsupervised 1 and 3), and UMAP (D unsupervised 5).
 
 ### Supervised learning
 

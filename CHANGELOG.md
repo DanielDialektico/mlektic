@@ -34,6 +34,22 @@ back off with one argument.
   three or more inputs; `show_diagnostics=False` leaves it out.
 
 ### Added
+- Supervised lessons (`mlektic.api.lessons`): `visualize_regularization`
+  (Ridge/Lasso/ElasticNet paths down to the estimator's alpha, with the
+  penalty region touching the RSS contours for two inputs),
+  `visualize_bias_variance` (training and validation error per polynomial
+  degree), `visualize_threshold` (score histograms, ROC, precision–recall,
+  and confusion matrix at one moving threshold), `visualize_tree` (a fitted
+  tree cut at every depth with leaf impurity), `visualize_boosting`
+  (`staged_predict` stage by stage), `visualize_knn` (regions and
+  cross-validated accuracy as k grows), and `visualize_svm` (boundary,
+  margins, and support vectors as C rises to the estimator's).
+- More unsupervised lessons: `visualize_dbscan` (scikit-learn's expansion
+  order, ending on the estimator's labels), `visualize_hierarchical` (a
+  falling cut through the dendrogram), `visualize_tsne` (an exact t-SNE
+  reimplementation, labelled as one), and `visualize_autoencoder` (latent
+  codes and reconstruction error at every `TorchTrainingRecorder`
+  checkpoint).
 - Unsupervised lessons on two input features, each ending at the fitted
   estimator's own result (`mlektic.visualization.unsupervised`):
   - `visualize_kmeans` replays Lloyd's algorithm from scikit-learn's seeding
@@ -209,6 +225,9 @@ back off with one argument.
   colours travel with each figure (see Fixed).
 
 ### Fixed
+- Plotly's scatter transition wiped a static contour or heatmap sharing a
+  subplot with animated scatter traces; the shape conversion now covers
+  every figure that draws a raster, and converted open markers stay outlines.
 - Under Plotly's own playback (JupyterLab and VS Code, which run no figure
   scripts), two-input multiclass figures with the loss panel lost their
   regions and data points while playing: a frame that also moved scatter

@@ -27,6 +27,13 @@ off with one argument:
 Added
 -----
 
+- supervised lessons: ``visualize_regularization``,
+  ``visualize_bias_variance``, ``visualize_threshold``, ``visualize_tree``,
+  ``visualize_boosting``, ``visualize_knn``, and ``visualize_svm`` (see
+  :doc:`supervised_lessons`);
+- unsupervised lessons ``visualize_dbscan``, ``visualize_hierarchical``,
+  ``visualize_tsne`` (an exact reimplementation, labelled as one), and
+  ``visualize_autoencoder`` (see :doc:`unsupervised_lesson`);
 - unsupervised lessons on two input features: ``visualize_kmeans`` (Lloyd's
   assignment and update steps with Voronoi cells and inertia),
   ``visualize_pca`` (a direction turning to the largest projected variance),

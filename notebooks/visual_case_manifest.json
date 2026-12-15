@@ -1153,6 +1153,30 @@
     "LEARN-UNSUP-GMM": {
       "notebook": "notebooks/learn/learn_06_unsupervised.ipynb",
       "cell_index": 12
+    },
+    "LEARN-UNSUP-DBSCAN-HIERARCHY": {
+      "notebook": "notebooks/learn/learn_06_unsupervised.ipynb",
+      "cell_index": 15
+    },
+    "LEARN-UNSUP-TSNE-AUTOENCODER": {
+      "notebook": "notebooks/learn/learn_06_unsupervised.ipynb",
+      "cell_index": 18
+    },
+    "LEARN-SUP-REGULARIZATION": {
+      "notebook": "notebooks/learn/learn_07_supervised_lessons.ipynb",
+      "cell_index": 6
+    },
+    "LEARN-SUP-BIAS-THRESHOLD": {
+      "notebook": "notebooks/learn/learn_07_supervised_lessons.ipynb",
+      "cell_index": 9
+    },
+    "LEARN-SUP-TREES-BOOSTING": {
+      "notebook": "notebooks/learn/learn_07_supervised_lessons.ipynb",
+      "cell_index": 12
+    },
+    "LEARN-SUP-KNN-SVM": {
+      "notebook": "notebooks/learn/learn_07_supervised_lessons.ipynb",
+      "cell_index": 15
     }
   },
   "documents": {
@@ -1176,7 +1200,15 @@
     "codeasdoc/unsupervised_lesson.rst": [
       "LEARN-UNSUP-KMEANS",
       "LEARN-UNSUP-PCA",
-      "LEARN-UNSUP-GMM"
+      "LEARN-UNSUP-GMM",
+      "LEARN-UNSUP-DBSCAN-HIERARCHY",
+      "LEARN-UNSUP-TSNE-AUTOENCODER"
+    ],
+    "codeasdoc/supervised_lessons.rst": [
+      "LEARN-SUP-REGULARIZATION",
+      "LEARN-SUP-BIAS-THRESHOLD",
+      "LEARN-SUP-TREES-BOOSTING",
+      "LEARN-SUP-KNN-SVM"
     ],
     "codeasdoc/logistic_lesson.rst": [
       "LEARN-LOGISTIC-BINARY",

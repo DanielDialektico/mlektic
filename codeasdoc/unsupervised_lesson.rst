@@ -110,10 +110,60 @@ with the same settings and seed, advanced one warm-started iteration at a
 time. With ``n_init=1`` and an integer ``random_state`` it is the estimator's
 fit, state for state (``meta["mlektic_gmm"]["exact_replay"]``).
 
+DBSCAN
+======
+
+``visualize_dbscan(model, X)`` grows the clusters of a fitted ``DBSCAN``. A
+point is *core* when its :math:`\varepsilon`-ball holds at least
+``min_samples`` points; a cluster spreads through the balls of its core
+points, and whatever no cluster reaches is noise (drawn as ``×`` in the last
+frame). The replay follows scikit-learn's own expansion (points in index
+order, a stack of neighbours, the estimator's neighbour search), so it ends on
+the estimator's ``labels_``. Core points are drawn larger, and the balls of
+the core points expanded since the previous frame are outlined.
+
+Agglomerative clustering
+========================
+
+``visualize_hierarchical(model, X)`` draws the dendrogram of the same linkage
+(``ward``, ``complete``, ``average``, or ``single``) as a fitted
+``AgglomerativeClustering`` and lowers a cut from many clusters to the
+estimator's ``n_clusters_``; the points take the colour of their cluster at
+the cut (the six largest get colours, smaller ones stay grey).
+
+t-SNE
+=====
+
+``visualize_tsne(X, labels)`` animates t-SNE's optimisation. scikit-learn's
+``TSNE`` does not expose intermediate embeddings, so the lesson runs its own
+exact t-SNE (van der Maaten and Hinton, 2008): input affinities
+:math:`p_{ij}` at the requested perplexity, Student-t affinities
+:math:`q_{ij}` in the plane, gradient descent on
+:math:`\mathrm{KL}(P\Vert Q)` with early exaggeration (×12 for 250
+iterations), momentum, and adaptive gains. The figure says it is a
+reimplementation. Each frame is rescaled to unit spread, because the
+embedding grows by orders of magnitude; the KL divergence drops sharply when
+the exaggeration ends. Exact t-SNE is quadratic in the number of rows, so the
+lesson accepts at most 1000.
+
+Autoencoders
+============
+
+``visualize_autoencoder(model, encoder, X, history, labels)`` takes a PyTorch
+autoencoder trained with a :class:`~mlektic.TorchTrainingRecorder`. At every
+shown checkpoint it loads the recorded parameters into the model (restoring
+them afterwards), maps the data through ``encoder``, and measures the
+reconstruction error; the left panel draws the codes (on the principal axes
+of the final codes when the bottleneck is wider than two), the right panel
+the error. The recorder must capture every parameter
+(``capture_weights=True`` and ``max_tensor_elements`` above the largest
+layer).
+
 What the lessons do not show
 ============================
 
-- They draw two input features; they do not project wider data themselves.
+- They draw two input features (t-SNE and the autoencoder excepted); they do
+  not project wider data themselves.
 - K-Means with ``n_init > 1`` and a mixture with ``n_init > 1`` replay one
   initialisation, which may not be the one the estimator kept.
 - ``MiniBatchKMeans`` and ``BayesianGaussianMixture`` follow other updates and

@@ -108,9 +108,26 @@ fig.show()
 
 Binary views connect the linear score, sigmoid probability, fitted class order, and decision. Multiclass views resolve supported Softmax or normalized one-vs-rest probability semantics and retain the estimator's `classes_` ordering.
 
+## Supervised lessons
+
+Each lesson animates one idea and ends at (or marks) the fitted estimator's own state:
+
+```python
+from mlektic import (visualize_bias_variance, visualize_boosting, visualize_knn,
+                     visualize_regularization, visualize_svm, visualize_threshold, visualize_tree)
+
+visualize_regularization(Lasso(alpha=0.3).fit(X2, y), X2, y)          # penalty region touching the RSS contours
+visualize_bias_variance(x, y, degrees=range(1, 13))                   # training vs validation error per degree
+visualize_threshold(LogisticRegression().fit(X_tr, y_tr), X_te, y_te) # ROC, precision–recall, confusion matrix
+visualize_tree(DecisionTreeClassifier(max_depth=4).fit(X2, c), X2, c) # the tree cut at every depth
+visualize_boosting(GradientBoostingRegressor().fit(x1, y), x1, y)     # staged_predict, stage by stage
+visualize_knn(KNeighborsClassifier(7).fit(X2, c), X2, c)              # regions as k grows
+visualize_svm(SVC(kernel="rbf").fit(X2, b), X2, b)                    # margins as C rises
+```
+
 ## Unsupervised lessons
 
-Three lessons animate how an unsupervised estimator reaches its solution on two input features, and end at the fitted estimator's own result:
+These lessons animate how an unsupervised method reaches its solution, ending at the fitted estimator's own result where scikit-learn records one:
 
 ```python
 from sklearn.cluster import KMeans
@@ -121,9 +138,13 @@ from mlektic import visualize_gmm, visualize_kmeans, visualize_pca
 visualize_kmeans(KMeans(3, n_init=1, random_state=7).fit(X2), X2)   # assign / update, Voronoi cells, inertia
 visualize_pca(PCA().fit(X2), X2)                                    # a direction turning to the largest variance
 visualize_gmm(GaussianMixture(3, random_state=0).fit(X2), X2)       # EM: responsibilities, 1σ/2σ ellipses, log-likelihood
+visualize_dbscan(DBSCAN(eps=0.2).fit(X2), X2)                      # clusters growing through core points
+visualize_hierarchical(AgglomerativeClustering(4).fit(X2), X2)      # a falling cut through the dendrogram
+visualize_tsne(X, labels)                                           # exact t-SNE, reimplemented and labelled so
+visualize_autoencoder(model, model.encoder, X, recorder.to_history(), labels)  # latent codes per checkpoint
 ```
 
-K-Means replays Lloyd's algorithm from scikit-learn's own seeding and the mixture replays scikit-learn's own EM one iteration at a time; with `n_init=1` and an integer `random_state` both reproduce the fit exactly, and `layout.meta` records whether the replay reached the estimator's result.
+K-Means replays Lloyd's algorithm from scikit-learn's own seeding and the mixture replays scikit-learn's own EM one iteration at a time; with `n_init=1` and an integer `random_state` both reproduce the fit exactly. DBSCAN follows scikit-learn's expansion order and ends on its labels. scikit-learn exposes no intermediate t-SNE embeddings, so `visualize_tsne` runs its own exact t-SNE and says so. `layout.meta` records whether each replay reached the estimator's result.
 
 ## Academic mathematical detail
 

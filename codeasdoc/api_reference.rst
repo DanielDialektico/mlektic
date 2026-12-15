@@ -19,6 +19,25 @@ Public tabular visualization
 
 .. autofunction:: mlektic.api.logistic.explain_logistic_prediction
 
+Public supervised lessons
+=========================
+
+.. module:: mlektic.api.lessons
+
+.. autofunction:: mlektic.api.lessons.visualize_regularization
+
+.. autofunction:: mlektic.api.lessons.visualize_bias_variance
+
+.. autofunction:: mlektic.api.lessons.visualize_threshold
+
+.. autofunction:: mlektic.api.lessons.visualize_tree
+
+.. autofunction:: mlektic.api.lessons.visualize_boosting
+
+.. autofunction:: mlektic.api.lessons.visualize_knn
+
+.. autofunction:: mlektic.api.lessons.visualize_svm
+
 Public unsupervised lessons
 ===========================
 
@@ -29,6 +48,14 @@ Public unsupervised lessons
 .. autofunction:: mlektic.api.unsupervised.visualize_pca
 
 .. autofunction:: mlektic.api.unsupervised.visualize_gmm
+
+.. autofunction:: mlektic.api.unsupervised.visualize_dbscan
+
+.. autofunction:: mlektic.api.unsupervised.visualize_hierarchical
+
+.. autofunction:: mlektic.api.unsupervised.visualize_tsne
+
+.. autofunction:: mlektic.api.unsupervised.visualize_autoencoder
 
 History services
 ================

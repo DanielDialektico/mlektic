@@ -2174,7 +2174,8 @@ x=torch.randn(2,4)"""
             code(
                 "from sklearn.cluster import KMeans\nfrom sklearn.decomposition import PCA\n"
                 "from sklearn.mixture import GaussianMixture\n"
-                "from mlektic import visualize_gmm, visualize_kmeans, visualize_pca\n"
+                "from mlektic import (visualize_autoencoder, visualize_dbscan, visualize_gmm, visualize_hierarchical,\n"
+                "    visualize_kmeans, visualize_pca, visualize_tsne)\n"
                 "rng=np.random.default_rng(0)\n"
                 "X=np.vstack([rng.normal(c,0.9,(70,2)) for c in [(0,0),(3,1),(1.5,3)]])"
             ),
@@ -2222,11 +2223,123 @@ x=torch.randn(2,4)"""
                 "display(f)",
             ),
             markdown(
+                "## DBSCAN and agglomerative clustering\n\nDBSCAN grows clusters through the ε-balls of core points "
+                "and leaves the rest as noise; agglomerative clustering merges the closest clusters, and cutting "
+                "its dendrogram lower leaves fewer of them."
+            ),
+            *case(
+                "LEARN-UNSUP-DBSCAN-HIERARCHY",
+                "DBSCAN ends on the estimator's labels (core points larger, noise as ×); "
+                "the dendrogram cut falls to the estimator's clusters",
+                "from sklearn.cluster import DBSCAN, AgglomerativeClustering\n"
+                "from sklearn.datasets import make_moons\n"
+                "M,_=make_moons(200,noise=0.07,random_state=0)\n"
+                "M=np.vstack([M,rng.uniform(-1.5,2.5,(15,2))])\n"
+                "db=DBSCAN(eps=0.2,min_samples=5).fit(M)\n"
+                "f=visualize_dbscan(db,M)\n"
+                "print(f.layout.meta['mlektic_dbscan']['matches_estimator'])\n"
+                "display(f)\n"
+                "h=visualize_hierarchical(AgglomerativeClustering(3).fit(X),X)\n"
+                "print(h.layout.meta['mlektic_hierarchy']['agreement_with_estimator'])\n"
+                "display(h)",
+            ),
+            markdown(
+                "## t-SNE and autoencoders\n\nt-SNE is a reimplementation (scikit-learn keeps no intermediate "
+                "embeddings); the autoencoder lesson reloads every checkpoint a recorder captured."
+            ),
+            *case(
+                "LEARN-UNSUP-TSNE-AUTOENCODER",
+                "t-SNE separates the digits after early exaggeration and the KL divergence drops; "
+                "autoencoder codes spread out while the reconstruction error falls",
+                "from sklearn.datasets import load_digits\n"
+                "import torch\n"
+                "from mlektic import TorchTrainingRecorder\n"
+                "d=load_digits()\n"
+                "idx=rng.choice(len(d.data),300,replace=False)\n"
+                "D=d.data[idx]/16\n"
+                "display(visualize_tsne(D,d.target[idx]))\n"
+                "torch.manual_seed(0)\n"
+                "enc=torch.nn.Sequential(torch.nn.Linear(64,16),torch.nn.Tanh(),torch.nn.Linear(16,2))\n"
+                "ae=torch.nn.Sequential(enc,torch.nn.Sequential(torch.nn.Linear(2,16),torch.nn.Tanh(),torch.nn.Linear(16,64)))\n"
+                "T=torch.tensor(D,dtype=torch.float32)\n"
+                "opt=torch.optim.Adam(ae.parameters(),lr=0.01)\n"
+                "loss_fn=torch.nn.MSELoss()\n"
+                "rec=TorchTrainingRecorder(ae,optimizer=opt,loss_fn=loss_fn,record_every=10)\n"
+                "for step in range(401):\n"
+                "    opt.zero_grad(); loss=loss_fn(ae(T),T); loss.backward(); opt.step(); rec.record(step,loss=loss)\n"
+                "display(visualize_autoencoder(ae,enc,D,rec.to_history(),d.target[idx]))",
+            ),
+            markdown(
                 "## Reflection\n\nK-Means and EM both alternate two steps that each improve one objective. "
                 "Why can both stop at a local optimum, and what does `n_init` do about it?"
             ),
         ],
         "learn_06_unsupervised.ipynb",
+    )
+    lesson_common(
+        "Learn 07 — supervised lessons",
+        "Regularization, bias and variance, thresholds, trees, boosting, neighbours, and margins, one idea per figure.",
+        [
+            code(
+                "from sklearn.ensemble import GradientBoostingRegressor\n"
+                "from sklearn.linear_model import Lasso, LogisticRegression, Ridge\n"
+                "from sklearn.model_selection import train_test_split\n"
+                "from sklearn.neighbors import KNeighborsClassifier\n"
+                "from sklearn.svm import SVC\n"
+                "from sklearn.tree import DecisionTreeClassifier\n"
+                "from mlektic import (visualize_bias_variance, visualize_boosting, visualize_knn,\n"
+                "    visualize_regularization, visualize_svm, visualize_threshold, visualize_tree)\n"
+                "rng=np.random.default_rng(0)\n"
+                "X2=rng.normal(size=(80,2))@np.array([[1,0.6],[0,0.8]])\n"
+                "y2=3*X2[:,0]-1.5*X2[:,1]+rng.normal(0,1,80)\n"
+                "C=np.vstack([rng.normal(c,0.9,(60,2)) for c in [(0,0),(3,1),(1.5,3)]])\n"
+                "labels=np.repeat([0,1,2],60)\n"
+                "x1=np.sort(rng.uniform(-3,3,80))\n"
+                "t1=np.sin(x1)+0.25*rng.normal(size=80)"
+            ),
+            markdown("## Regularization paths\n\nThe contour through θ(α) touches the penalty region."),
+            *case(
+                "LEARN-SUP-REGULARIZATION",
+                "Lasso's diamond meets the contours at a corner (a zero coefficient); Ridge's circle does not; "
+                "both paths end at the estimator's coefficients",
+                "f=visualize_regularization(Lasso(alpha=0.3).fit(X2,y2),X2,y2)\n"
+                "m=f.layout.meta['mlektic_regularization']\n"
+                "print(m['final_matches_estimator'], m['zero_counts'][0], m['zero_counts'][-1])\n"
+                "display(f)\n"
+                "display(visualize_regularization(Ridge(alpha=20).fit(X2,y2),X2,y2))",
+            ),
+            markdown("## Bias, variance, and the decision threshold"),
+            *case(
+                "LEARN-SUP-BIAS-THRESHOLD",
+                "validation error is U-shaped in the degree; the threshold point runs the ROC from (0,0) to (1,1) "
+                "and the confusion matrix shifts rows",
+                "display(visualize_bias_variance(x1,t1,degrees=range(1,13)))\n"
+                "yb=(C[:,0]+0.6*C[:,1]+rng.normal(0,0.8,180)>2).astype(int)\n"
+                "a,b,c,d=train_test_split(C,yb,random_state=0)\n"
+                "display(visualize_threshold(LogisticRegression().fit(a,c),b,d))",
+            ),
+            markdown("## Trees and boosting"),
+            *case(
+                "LEARN-SUP-TREES-BOOSTING",
+                "leaf impurity falls with depth and each level names its best split; boosting frames are "
+                "scikit-learn's staged predictions and the residuals shrink",
+                "display(visualize_tree(DecisionTreeClassifier(max_depth=4,random_state=0).fit(C,labels),C,labels))\n"
+                "g=GradientBoostingRegressor(n_estimators=150,max_depth=2).fit(x1.reshape(-1,1),t1)\n"
+                "display(visualize_boosting(g,x1.reshape(-1,1),t1))",
+            ),
+            markdown("## Neighbours and margins"),
+            *case(
+                "LEARN-SUP-KNN-SVM",
+                "k = 1 has training accuracy 1 and a jagged boundary; small C gives wide margins and many "
+                "support vectors, ending at the estimator's C",
+                "display(visualize_knn(KNeighborsClassifier(7).fit(C,labels),C,labels))\n"
+                "binary=(labels>0).astype(int)\n"
+                "s=visualize_svm(SVC(kernel='rbf',C=10,gamma=0.5).fit(C,binary),C,binary)\n"
+                "print(s.layout.meta['mlektic_svm']['final_matches_estimator'])\n"
+                "display(s)",
+            ),
+        ],
+        "learn_07_supervised_lessons.ipynb",
     )
 
 
@@ -3063,7 +3176,19 @@ def build_manifest() -> None:
             "STYLE-DEFAULTS-FIT-REGIONS",
             "LEARN-LINEAR-DESCENT",
         ],
-        "codeasdoc/unsupervised_lesson.rst": ["LEARN-UNSUP-KMEANS", "LEARN-UNSUP-PCA", "LEARN-UNSUP-GMM"],
+        "codeasdoc/unsupervised_lesson.rst": [
+            "LEARN-UNSUP-KMEANS",
+            "LEARN-UNSUP-PCA",
+            "LEARN-UNSUP-GMM",
+            "LEARN-UNSUP-DBSCAN-HIERARCHY",
+            "LEARN-UNSUP-TSNE-AUTOENCODER",
+        ],
+        "codeasdoc/supervised_lessons.rst": [
+            "LEARN-SUP-REGULARIZATION",
+            "LEARN-SUP-BIAS-THRESHOLD",
+            "LEARN-SUP-TREES-BOOSTING",
+            "LEARN-SUP-KNN-SVM",
+        ],
         "codeasdoc/logistic_lesson.rst": [
             "LEARN-LOGISTIC-BINARY",
             "LEARN-LOGISTIC-MULTI",
