@@ -259,9 +259,10 @@ def visualize_nn(
         view: One of ``"architecture"``, ``"blocks"``, ``"hyperparameters"``,
             ``"graph"``, ``"training"``, ``"weights"``, ``"activations"``,
             ``"backpropagation"``, ``"gradient_flow"``, ``"decision"``,
-            ``"representation"``, or ``"training_step"``. The last three use
-            ``input_sample`` as the input batch (or the single example) and
-            ``targets`` as its labels; ``"training_step"`` also needs ``loss_fn``.
+            ``"representation"``, ``"training_step"``, or ``"loss_landscape"``.
+            The last four use ``input_sample`` as the input batch (or the
+            single example) and ``targets`` as its labels; ``"training_step"``
+            and ``"loss_landscape"`` also need ``loss_fn``.
         targets: Labels or values for ``"decision"``, ``"representation"``,
             and ``"training_step"``.
         optimizer: Optional live PyTorch optimizer used by the hyperparameter view.
@@ -354,6 +355,19 @@ def visualize_nn(
         figure = build_nn_training_step_figure(
             model, input_sample, targets, loss_fn, history, max_neurons=max_neurons, title=title
         )
+    elif view == "loss_landscape":
+        if input_sample is None or targets is None or loss_fn is None:
+            raise ValueError("view='loss_landscape' requires input_sample, targets, and loss_fn.")
+        figure = build_nn_loss_landscape_figure(
+            model,
+            input_sample,
+            targets,
+            loss_fn,
+            history=history,
+            max_frames=max_frames,
+            frame_duration=frame_duration,
+            title=title,
+        )
     elif history is None:
         raise ValueError(f"view='{view}' requires a history from TorchTrainingRecorder.")
     elif view == "gradient_flow":
@@ -432,7 +446,7 @@ def visualize_nn(
         raise ValueError(
             "view must be 'architecture', 'blocks', 'hyperparameters', 'graph', "
             "'training', 'weights', 'activations', 'backpropagation', 'gradient_flow', "
-            "'decision', 'representation', or 'training_step'."
+            "'decision', 'representation', 'training_step', or 'loss_landscape'."
         )
     return _apply_nn_visual_system(
         figure,
@@ -1125,6 +1139,7 @@ def visualize_nn_representation(
     max_layers: int = 3,
     max_points: int = 400,
     stage_duration: int = 2600,
+    frame_duration: int | None = None,
     transition: int = 1800,
     title: str | None = None,
     theme: str | None = None,
@@ -1161,6 +1176,7 @@ def visualize_nn_representation(
         max_layers: Hidden layers shown before intermediate ones are skipped.
         max_points: Maximum data points drawn (a fixed random subset).
         stage_duration: Milliseconds each stage stays on screen during playback.
+        frame_duration: Optional alias overriding ``stage_duration`` when given.
         transition: Milliseconds of the visual interpolation between stages.
         title: Optional figure title.
         theme: Additive visual theme or skin; ``None`` uses the ``"dusk"`` skin.
@@ -1176,6 +1192,7 @@ def visualize_nn_representation(
         reduced_motion: Show the exact final state without animation controls.
         math_font_scale: Scale mathematical annotations from 0.75 to 2.0.
     """
+    resolved_stage_duration = stage_duration if frame_duration is None else int(frame_duration)
     figure = build_nn_representation_figure(
         model,
         inputs,
@@ -1187,7 +1204,7 @@ def visualize_nn_representation(
         grid_lines=grid_lines,
         max_layers=max_layers,
         max_points=max_points,
-        stage_duration=stage_duration,
+        stage_duration=resolved_stage_duration,
         transition=transition,
         title=title,
     )
@@ -1389,10 +1406,14 @@ __all__ = [
     "visualize_nn",
     "visualize_nn_architecture",
     "visualize_nn_blocks",
+    "visualize_nn_decision",
+    "visualize_nn_gradient_flow",
     "visualize_nn_graph",
     "visualize_nn_hyperparameters",
     "visualize_nn_loss_landscape",
     "visualize_nn_backpropagation",
+    "visualize_nn_representation",
     "visualize_nn_training",
+    "visualize_nn_training_step",
     "visualize_nn_weights",
 ]

@@ -17,6 +17,7 @@ from ..feature_terms import (
 from ..stages import open_at_stage
 from ..theme import (
     _resolve,
+    apply_feature_axis_names,
     attach_highlight,
     data_3d_marker_style,
     data_marker_style,
@@ -826,6 +827,7 @@ def explain_lr_prediction(
     prediction_source="model",
     validation_rtol=1e-7,
     validation_atol=1e-9,
+    feature_names=None,
     theme=None,
     format="dashboard",
     density=None,
@@ -844,6 +846,11 @@ def explain_lr_prediction(
     are explicitly marked as extrapolations and remain visible in the plot.
     """
     theme = default_theme(theme)
+    raw_feature_names = (
+        [str(col) for col in feature_names]
+        if feature_names is not None
+        else ([str(col) for col in X_train.columns] if hasattr(X_train, "columns") else None)
+    )
     visual_spec = resolve_visual_spec(
         detail="essential",
         theme=theme,
@@ -988,6 +995,10 @@ def explain_lr_prediction(
     )
     open_at_stage(fig)  # every card filled; the buttons still walk the stages
     apply_visual_system(fig, visual_spec, family="linear-prediction")
+    if raw_feature_names is not None:
+        if len(raw_feature_names) != d:
+            raise ValueError(f"feature_names must contain exactly {d} name(s); got {len(raw_feature_names)}.")
+        apply_feature_axis_names(fig, raw_feature_names)
     # Button colours (including the active stage) travel with the figure.
     return attach_highlight(fig)
 

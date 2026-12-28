@@ -27,6 +27,10 @@ off with one argument:
 Added
 -----
 
+- **Model-aware dispatch (``mlektic.suggest_views``, ``mlektic.visualize``)**:
+  discover recommended views or route Scikit-learn estimators, Pipelines, and
+  PyTorch ``torch.nn.Module`` instances directly without eagerly importing
+  ``torch`` (see :doc:`getting_started` and :doc:`api_reference`);
 - **PyTorch Mathematical Corpus (``mlektic.corpus``)**: hierarchical
   block-graph intermediate representation (``MathGraph``, ``MathBlock``,
   ``MathSpec``) with PyTorch-free core import, :class:`~mlektic.corpus.DepthPolicy`
@@ -269,6 +273,24 @@ Fixed
 Changed
 -------
 
+- **Corpus UX & offline notice**: ``display_corpus_html(..., height=760)``
+  isolates the viewer in an ``<iframe srcdoc="...">``; ``export_corpus_latex``
+  escapes LaTeX text metacharacters in headings; ``resolve_corpus_theme``
+  accepts Mlektic layout aliases (``classic``, ``academic``, ``classroom``,
+  ``compact``, ``accessible``) and is validated eagerly across builders; and
+  the viewer displays an offline banner when KaTeX CDN is unavailable (see
+  :doc:`torch_corpus`);
+- **Lesson parity, ``feature_names``, and neural routing**: consistent
+  ``NotFittedError`` checks on unfitted estimators, unfitted ``Pipeline``
+  support in ``visualize_perceptron``, fold-safe CV in ``visualize_knn``,
+  ``RidgeCV``/``LassoCV``/``ElasticNetCV`` in ``visualize_regularization``,
+  affine 1D ``Pipeline`` support in ``visualize_lr_descent``, ``feature_names``
+  and DataFrame column propagation across explainers and 2D lessons,
+  ``visualize_nn(..., view="loss_landscape")``, and ``frame_duration`` alias
+  in ``visualize_nn_representation``;
+- **Performance and payload optimizations**: single-pass frame rebuilding in
+  ``apply_effects``, vectorized/sampled ``legend_layout``, compacted
+  ``raster_frames`` shapes, and auto-height wrapper in ``show_optimized``.
 - the neural graph colours edges on a symmetric ``±M`` scale through
   ``sign(θ)·√(|θ|/M)``, so small early weights keep their colour, with a
   colourbar sampled from the same mapping; its header is 50 px shorter, and

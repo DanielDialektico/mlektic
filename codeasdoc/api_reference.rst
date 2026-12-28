@@ -2,6 +2,15 @@
 API reference
 =============
 
+Model-aware dispatch
+====================
+
+.. module:: mlektic.api.dispatch
+
+.. autofunction:: mlektic.api.dispatch.suggest_views
+
+.. autofunction:: mlektic.api.dispatch.visualize
+
 Public tabular visualization
 ============================
 

@@ -24,6 +24,7 @@ from .ir import (
     TensorSnapshot,
     TensorStats,
 )
+from .themes import resolve_corpus_theme
 
 
 @dataclass(frozen=True)
@@ -616,6 +617,7 @@ class MathObserver:
         Returns:
             Complete :class:`MathCorpusDocument` ready for export or serialization.
         """
+        resolved_theme = resolve_corpus_theme(theme)
         graph = self.graph
         initial_expanded = self.depth_policy.initial_expanded_ids(graph)
         global_math = build_global_math(
@@ -631,7 +633,7 @@ class MathObserver:
             depth_policy=self.depth_policy.to_dict(),
             snapshots=SnapshotBook(snapshots=tuple(self._snapshots)),
             global_math=global_math,
-            theme=theme,
+            theme=resolved_theme,
         )
 
     def export_html(self, path: str | Path, *, title: str | None = None, theme: str = "davinci") -> Path:
@@ -640,11 +642,11 @@ class MathObserver:
 
         return export_corpus_html(self.to_document(title=title, theme=theme), path, theme=theme)
 
-    def display_html(self, *, title: str | None = None, theme: str = "davinci"):
-        """Return an IPython HTML display widget for notebooks."""
+    def display_html(self, *, title: str | None = None, theme: str = "davinci", height: int = 760):
+        """Return an isolated IPython HTML iframe wrapper for notebooks."""
         from .exporter import display_corpus_html
 
-        return display_corpus_html(self.to_document(title=title, theme=theme), theme=theme)
+        return display_corpus_html(self.to_document(title=title, theme=theme), theme=theme, height=height)
 
     def export_latex(
         self,
@@ -733,6 +735,7 @@ def capture_snapshot(
     Returns:
         :class:`MathCorpusDocument` containing the graph and captured snapshot.
     """
+    resolved_theme = resolve_corpus_theme(theme)
     observer = MathObserver(
         subject,
         loss_fn=loss_fn,
@@ -753,7 +756,7 @@ def capture_snapshot(
         targets=targets,
         capture_grads=True,
     )
-    return observer.to_document(title=title, theme=theme)
+    return observer.to_document(title=title, theme=resolved_theme)
 
 
 def build_math_corpus(
@@ -798,6 +801,7 @@ def build_math_corpus(
     Returns:
         Complete :class:`MathCorpusDocument`.
     """
+    resolved_theme = resolve_corpus_theme(theme)
     if include_snapshot:
         return capture_snapshot(
             subject,
@@ -813,7 +817,7 @@ def build_math_corpus(
             backend=backend,
             config=config,
             title=title,
-            theme=theme,
+            theme=resolved_theme,
         )
 
     policy = normalize_depth_policy(depth)
@@ -836,7 +840,7 @@ def build_math_corpus(
         depth_policy=policy.to_dict(),
         snapshots=SnapshotBook(),
         global_math=build_global_math(graph, loss_fn=loss_fn, optimizer=optimizer, scheduler=scheduler),
-        theme=theme,
+        theme=resolved_theme,
     )
 
 
@@ -875,6 +879,7 @@ def snapshots_from_recorder(
     Raises:
         ValueError: If steps or required model state are missing or incompatible.
     """
+    resolved_theme = resolve_corpus_theme(theme)
     torch = _require_torch()
     recorded_steps = [int(s) for s in history.get("steps", [])]
     if not recorded_steps:
@@ -999,7 +1004,7 @@ def snapshots_from_recorder(
                 if name in orig_buffers:
                     buf.copy_(orig_buffers[name])
 
-    return observer.to_document(title=title, theme=theme)
+    return observer.to_document(title=title, theme=resolved_theme)
 
 
 __all__ = [

@@ -6,7 +6,9 @@ These lessons animate one idea each. Every one ends at the fitted estimator's
 own state (or, for the threshold and bias–variance lessons, marks it) and
 records what it drew in ``fig.layout.meta``. They take the visual-system
 options of the other figures (theme, format, size, ``fit_width``,
-``reduced_motion``).
+``reduced_motion``). Two-input lessons accept ``feature_names`` in addition to
+DataFrame column names, and ``density`` is recorded in
+``fig.layout.meta["mlektic_visual"]`` while keeping lesson layouts compact.
 
 Every lesson below runs in ``notebooks/learn/learn_07_supervised_lessons.ipynb``
 (cases ``LEARN-SUP-REGULARIZATION``, ``LEARN-SUP-BIAS-THRESHOLD``,
@@ -17,8 +19,9 @@ gradient-descent lesson for linear models is in :doc:`linear_lesson`.
 Regularization paths
 ====================
 
-``visualize_regularization(model, X, y)`` takes a fitted ``Ridge``, ``Lasso``,
-or ``ElasticNet`` and lowers :math:`\alpha` from a penalty strong enough to
+``visualize_regularization(model, X, y)`` takes a fitted ``Ridge``,
+``RidgeCV``, ``Lasso``, ``LassoCV``, ``ElasticNet``, or ``ElasticNetCV`` and
+lowers :math:`\alpha` from a penalty strong enough to
 (nearly) zero every coefficient down to the estimator's own, refitting a clone
 at every step. The right panel draws each coefficient's path against
 :math:`\alpha` (log scale, strongest penalty on the left; the faint tail

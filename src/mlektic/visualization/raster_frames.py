@@ -86,12 +86,23 @@ def _trace_geometry(trace: dict) -> tuple[list[list[tuple[float, float]]], list[
     return lines, markers
 
 
-def _trace_shapes(trace: dict, line_slots: int, marker_slots: int) -> list[dict]:
+def _fmt_coord(value: float) -> str:
+    return f"{value:.6g}"
+
+
+def _trace_shapes(
+    trace: dict,
+    line_slots: int,
+    marker_slots: int,
+    *,
+    omit_default_opacity: bool = False,
+    omit_default_dash: bool = False,
+) -> list[dict]:
     """Shapes for one trace state, in a fixed number of slots.
 
     Plotly merges a frame's shapes into the previous ones by position, so
-    every slot keeps its kind and sets every attribute; unused slots are
-    hidden rather than dropped.
+    every slot keeps its kind and sets every attribute it needs when visible;
+    unused slots emit a minimal hidden dict.
     """
     lines, markers = _trace_geometry(trace)
     xref = trace.get("xaxis") or "x"
@@ -99,57 +110,63 @@ def _trace_shapes(trace: dict, line_slots: int, marker_slots: int) -> list[dict]
     opacity = trace.get("opacity")
     opacity = 1.0 if opacity is None else float(opacity)
     line = trace.get("line") or {}
+    line_dash = line.get("dash", "solid")
     marker = trace.get("marker") or {}
     outline = marker.get("line") or {}
     radius = float(marker.get("size", 6)) / 2.0
     shapes: list[dict] = []
     for slot in range(line_slots):
         segment = lines[slot] if slot < len(lines) else None
-        shapes.append(
-            {
-                "type": "path",
-                "visible": segment is not None,
-                "path": "M" + "L".join(f"{x!r},{y!r}" for x, y in segment) if segment else _HIDDEN_PATH,
-                "xref": xref,
-                "yref": yref,
-                "layer": "above",
-                "opacity": opacity,
-                "fillcolor": "rgba(0,0,0,0)",
-                "line": {"color": line.get("color"), "width": line.get("width", 2), "dash": line.get("dash", "solid")},
-            }
-        )
+        if segment is None:
+            shapes.append({"type": "path", "visible": False})
+            continue
+        line_style: dict[str, Any] = {"color": line.get("color"), "width": line.get("width", 2)}
+        if not (omit_default_dash and line_dash == "solid"):
+            line_style["dash"] = line_dash
+        shape: dict[str, Any] = {
+            "type": "path",
+            "visible": True,
+            "path": "M" + "L".join(f"{_fmt_coord(x)},{_fmt_coord(y)}" for x, y in segment),
+            "xref": xref,
+            "yref": yref,
+            "line": line_style,
+        }
+        if not (omit_default_opacity and opacity == 1.0):
+            shape["opacity"] = opacity
+        shapes.append(shape)
     colors = marker.get("color")
     symbol = marker.get("symbol")
     hollow = isinstance(symbol, str) and symbol.endswith("-open")
     for slot in range(marker_slots):
         point = markers[slot] if slot < len(markers) else None
-        x, y = point if point is not None else (0.0, 0.0)
+        if point is None:
+            shapes.append({"type": "circle", "visible": False})
+            continue
+        x, y = point
         # A per-point colour list colours each circle; an open symbol is an outline only.
         fill = colors[slot % len(colors)] if isinstance(colors, (list, tuple)) and colors else colors
-        shapes.append(
-            {
-                "type": "circle",
-                "visible": point is not None,
-                "xref": xref,
-                "yref": yref,
-                "xsizemode": "pixel",
-                "ysizemode": "pixel",
-                "xanchor": x,
-                "yanchor": y,
-                "x0": -radius,
-                "x1": radius,
-                "y0": -radius,
-                "y1": radius,
-                "layer": "above",
-                "opacity": opacity,
-                "fillcolor": "rgba(0,0,0,0)" if hollow else fill,
-                "line": {
-                    "color": fill if hollow else outline.get("color", fill),
-                    "width": outline.get("width", 1.5 if hollow else 0),
-                    "dash": "solid",
-                },
-            }
-        )
+        circle: dict[str, Any] = {
+            "type": "circle",
+            "visible": True,
+            "xref": xref,
+            "yref": yref,
+            "xsizemode": "pixel",
+            "ysizemode": "pixel",
+            "xanchor": x,
+            "yanchor": y,
+            "x0": -radius,
+            "x1": radius,
+            "y0": -radius,
+            "y1": radius,
+            "fillcolor": "rgba(0,0,0,0)" if hollow else fill,
+            "line": {
+                "color": fill if hollow else outline.get("color", fill),
+                "width": outline.get("width", 1.5 if hollow else 0),
+            },
+        }
+        if not (omit_default_opacity and opacity == 1.0):
+            circle["opacity"] = opacity
+        shapes.append(circle)
     return shapes
 
 
@@ -200,14 +217,27 @@ def draw_animated_scatter_as_shapes(fig: Any) -> dict | None:
                 states[index] = _merge(base_traces[index], _plain(frame.data[position]))
         frame_states.append(states)
     slots: dict[int, tuple[int, int]] = {}
+    shape_flags: dict[int, tuple[bool, bool]] = {}
+    all_states = [base_traces, *frame_states]
     for index in converted:
-        geometries = [_trace_geometry(states[index]) for states in [base_traces, *frame_states]]
+        geometries = [_trace_geometry(states[index]) for states in all_states]
         slots[index] = (max(len(lines) for lines, _ in geometries), max(len(points) for _, points in geometries))
+        omit_opacity = all((states[index].get("opacity") in (None, 1, 1.0)) for states in all_states)
+        omit_dash = all(((states[index].get("line") or {}).get("dash") in (None, "solid")) for states in all_states)
+        shape_flags[index] = (omit_opacity, omit_dash)
 
     def shapes_for(states: dict[int, dict]) -> list[dict]:
         shapes: list[dict] = []
         for index in converted:
-            shapes.extend(_trace_shapes(states[index], *slots[index]))
+            omit_opacity, omit_dash = shape_flags[index]
+            shapes.extend(
+                _trace_shapes(
+                    states[index],
+                    *slots[index],
+                    omit_default_opacity=omit_opacity,
+                    omit_default_dash=omit_dash,
+                )
+            )
         return shapes
 
     for frame, states in zip(frames, frame_states):

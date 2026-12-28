@@ -23,6 +23,16 @@ _DEFAULT_MARGIN = {"l": 80, "r": 80, "t": 100, "b": 80}
 _INSET = 0.012  # paper units kept between the legend and the subplot frame
 _SAMPLES_PER_SEGMENT = 24
 _SCAN_STEPS = 21
+_MAX_SAMPLED_FRAMES = 40
+_SEGMENT_T = np.linspace(0.0, 1.0, _SAMPLES_PER_SEGMENT)[1:, None]
+
+
+def _sampled_frames(frames: Any) -> list[Any]:
+    frame_list = list(frames or ())
+    if len(frame_list) <= _MAX_SAMPLED_FRAMES:
+        return frame_list
+    indices = sorted({int(i) for i in np.linspace(0, len(frame_list) - 1, _MAX_SAMPLED_FRAMES, dtype=int)})
+    return [frame_list[i] for i in indices]
 
 
 def _axis_key(name: str | None, letter: str) -> str:
@@ -50,14 +60,14 @@ def _trace_points(trace: Any, *, x: Any = None, y: Any = None) -> np.ndarray:
     points = np.column_stack([xs, ys])
     mode = str(getattr(trace, "mode", "") or "")
     if "lines" in mode and len(points) > 1:
-        dense = [points[:1]]
-        for start, end in zip(points[:-1], points[1:]):
-            if np.isfinite(start).all() and np.isfinite(end).all():
-                t = np.linspace(0.0, 1.0, _SAMPLES_PER_SEGMENT)[1:, None]
-                dense.append(start + (end - start) * t)
-            else:
-                dense.append(end[None, :])
-        points = np.vstack(dense)
+        starts = points[:-1]
+        ends = points[1:]
+        finite = np.isfinite(starts).all(axis=1) & np.isfinite(ends).all(axis=1)
+        if np.any(finite):
+            valid_starts = starts[finite]
+            valid_ends = ends[finite]
+            interp = valid_starts[:, None, :] + (valid_ends - valid_starts)[:, None, :] * _SEGMENT_T[None, :, :]
+            points = np.vstack([points, interp.reshape(-1, 2)])
     return points[np.isfinite(points).all(axis=1)]
 
 
@@ -142,7 +152,7 @@ def _marks(fig: Any, x_key: str, y_key: str) -> np.ndarray:
         owners.append(index)
         collected.append(_trace_points(trace))
     owned = set(owners)
-    for frame in fig.frames or ():
+    for frame in _sampled_frames(fig.frames):
         targets = list(frame.traces) if frame.traces is not None else list(range(len(frame.data or ())))
         for target, update in zip(targets, frame.data or ()):
             if int(target) in owned:
@@ -254,28 +264,64 @@ def _paper_coordinate(value: Any, ref: str, axes: dict) -> float | None:
 def _annotation_boxes(fig: Any, axes: dict, plot_w: float, plot_h: float) -> list[tuple[float, float, float, float]]:
     """Paper-unit boxes of every annotation drawn in the layout or any frame."""
     groups = [fig.layout.annotations or ()]
-    for frame in fig.frames or ():
+    for frame in _sampled_frames(fig.frames):
         if frame.layout is not None and frame.layout.annotations:
             groups.append(frame.layout.annotations)
     boxes = []
     seen = set()
+    raw_seen = set()
     for group in groups:
         for item in group:
-            annotation = item.to_plotly_json() if hasattr(item, "to_plotly_json") else dict(item)
-            if annotation.get("visible") is False or not annotation.get("text"):
+            if isinstance(item, dict):
+                visible = item.get("visible")
+                text = item.get("text")
+                raw_x = item.get("x")
+                raw_y = item.get("y")
+                xref = item.get("xref") or "x"
+                yref = item.get("yref") or "y"
+                xshift = item.get("xshift") or 0
+                yshift = item.get("yshift") or 0
+                xanchor = item.get("xanchor") or "auto"
+                yanchor = item.get("yanchor") or "auto"
+                font = item.get("font")
+                font_size = font.get("size") if isinstance(font, dict) else None
+                borderpad = item.get("borderpad")
+                borderwidth = item.get("borderwidth")
+            else:
+                visible = getattr(item, "visible", None)
+                text = getattr(item, "text", None)
+                raw_x = getattr(item, "x", None)
+                raw_y = getattr(item, "y", None)
+                xref = getattr(item, "xref", None) or "x"
+                yref = getattr(item, "yref", None) or "y"
+                xshift = getattr(item, "xshift", None) or 0
+                yshift = getattr(item, "yshift", None) or 0
+                xanchor = getattr(item, "xanchor", None) or "auto"
+                yanchor = getattr(item, "yanchor", None) or "auto"
+                font = getattr(item, "font", None)
+                font_size = getattr(font, "size", None) if font is not None else None
+                borderpad = getattr(item, "borderpad", None)
+                borderwidth = getattr(item, "borderwidth", None)
+            if visible is False or not text:
                 continue
-            xref = annotation.get("xref") or "x"
-            yref = annotation.get("yref") or "y"
-            x = _paper_coordinate(annotation.get("x"), xref, axes)
-            y = _paper_coordinate(annotation.get("y"), yref, axes)
+            raw_key = (raw_x, raw_y, text, xref, yref, xshift, yshift, xanchor, yanchor, font_size)
+            if raw_key in raw_seen:
+                continue
+            raw_seen.add(raw_key)
+            x = _paper_coordinate(raw_x, xref, axes)
+            y = _paper_coordinate(raw_y, yref, axes)
             if x is None or y is None:
                 continue
+            annotation = {
+                "text": text,
+                "font": {"size": font_size},
+                "borderpad": borderpad,
+                "borderwidth": borderwidth,
+            }
             width, height = _annotation_extent(annotation)
-            x += float(annotation.get("xshift") or 0) / plot_w
-            y += float(annotation.get("yshift") or 0) / plot_h
+            x += float(xshift) / plot_w
+            y += float(yshift) / plot_h
             box_w, box_h = width / plot_w, height / plot_h
-            xanchor = annotation.get("xanchor") or "auto"
-            yanchor = annotation.get("yanchor") or "auto"
             xanchor = "center" if xanchor == "auto" else xanchor
             yanchor = "middle" if yanchor == "auto" else yanchor
             box = _box(x, y, xanchor, yanchor, box_w, box_h)

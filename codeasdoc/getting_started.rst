@@ -18,6 +18,23 @@ optional:
 
    pip install -e ".[torch]"
 
+Model-aware dispatch
+====================
+
+If you are unsure which visualizer matches an estimator, inspect the
+recommended views or dispatch directly:
+
+.. code-block:: python
+
+   from mlektic import suggest_views, visualize
+
+   suggest_views(model)
+   fig = visualize(model, X, y)
+
+``suggest_views`` and ``visualize`` recognize Scikit-learn estimators,
+Pipelines, and PyTorch ``torch.nn.Module`` instances without eagerly importing
+``torch``.
+
 Linear regression
 =================
 

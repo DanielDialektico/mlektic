@@ -223,7 +223,8 @@ views scale each axis on its own, so a cloud that is long in one direction
 still fills the panel, and the view line says "axes scaled separately". The
 boundary is drawn only where data are, inside their convex hull grown by 10 %.
 Motion between stages is a Plotly transition between exact stages, not a
-network state.
+network state. ``frame_duration`` is accepted as an alias for
+``stage_duration``.
 
 **How it learns.** ``visualize_nn_training_step`` follows one example: pulses
 of :math:`s^{(\ell)}_{ji}=\theta^{(\ell)}_{ji}a^{(\ell-1)}_i`, the per-sample loss,
@@ -257,7 +258,8 @@ centre :math:`\theta_*`. Each grid point is one full-batch loss evaluation, so
 the default ``grid_size=None`` picks the finest odd grid with
 :math:`n_{grid}^2\times n_{samples}\times n_{parameters}\le 10^9`, between 23
 and 41 points per side; pass ``grid_size`` (9 to 61) to fix it. The metadata
-records ``grid_size`` and ``grid_mode``.
+records ``grid_size`` and ``grid_mode``. It is also reachable via
+``visualize_nn(..., view="loss_landscape")``.
 
 Inspect ``LEARN-NN-DECISION``, ``LEARN-NN-REPRESENTATION``,
 ``LEARN-NN-TRAINING-STEP``, and ``LEARN-NN-GRADIENT-FLOW`` in

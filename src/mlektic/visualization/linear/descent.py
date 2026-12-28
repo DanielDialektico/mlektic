@@ -208,6 +208,8 @@ def build_descent_figure(
     frame_duration: int = 80,
     max_frames: int | None = 60,
     theme: str | None = None,
+    feature_name: str | None = None,
+    input_affine: tuple[float, float] | None = None,
 ) -> go.Figure:
     """The two-panel lesson: the line in the data, and θ over the level curves of J."""
     x_original = np.asarray(x_original, dtype=float).ravel()
@@ -215,6 +217,8 @@ def build_descent_figure(
     shown = _displayed_states(len(run.theta), max_frames)
     mean, std = run.scale
     scaled = run.scale != (0.0, 1.0)
+    pre_scale, pre_shift = input_affine if input_affine is not None else (1.0, 0.0)
+    preprocessed = input_affine is not None
 
     # Contour of J over a box holding the whole path and the minimiser.
     points = np.vstack([run.theta, run.optimum[None, :]])
@@ -235,7 +239,8 @@ def build_descent_figure(
 
     # The data panel draws the line in the original input units.
     x_line = np.linspace(*_span(x_original, 0.05), 60)
-    z_line = (x_line - mean) / std
+    x_model_line = x_line * pre_scale + pre_shift
+    z_line = (x_model_line - mean) / std
 
     def line(theta: np.ndarray) -> np.ndarray:
         return theta[0] + theta[1] * z_line
@@ -299,7 +304,7 @@ def build_descent_figure(
     penalty = r" + \frac{\alpha}{n}\theta_1^2" if alpha > 0 else ""
     if scaled and alpha > 0:
         penalty = r" + \frac{\alpha}{n s^2}\theta_1^2"
-    feature = r"z_i" if scaled else r"x_i"
+    feature = r"z_i" if (scaled or preprocessed) else r"x_i"
     objective_tex = rf"$J(\theta)=\frac{{1}}{{n}}\sum_{{i=1}}^{{n}}\left(y_i-\theta_0-\theta_1{feature}\right)^2{penalty}$"
     full_batch = run.batch_size >= len(y)
     batch_text = r"\nabla J" if full_batch else r"\nabla J_{\mathcal{B}}"
@@ -355,13 +360,15 @@ def build_descent_figure(
     data_range_x = _span(x_original, 0.05)
     all_lines = np.concatenate([line(run.theta[t]) for t in shown] + [y])
     data_range_y = _span(np.clip(all_lines, *_span(y, 1.0)), 0.05)
+    x_label = feature_name if feature_name else "x"
+    xaxis_title = x_label if not (scaled or preprocessed) else f"{x_label} (original units)"
     fig.update_layout(
         **layout,
         annotations=annotations(0),
         sliders=sliders,
         updatemenus=get_updatemenus(frame_duration, theme=theme),
         legend=get_legend_props(x=0.44, y=0.02, theme=theme),
-        xaxis=dict(domain=[0.0, 0.44], title="x" if not scaled else "x (original units)", range=data_range_x),
+        xaxis=dict(domain=[0.0, 0.44], title=xaxis_title, range=data_range_x),
         yaxis=dict(domain=[0.0, 0.86], title="y", range=data_range_y),
         xaxis2=dict(domain=[0.55, 0.94], title="θ₀", range=range0, anchor="y2"),
         yaxis2=dict(domain=[0.0, 0.86], title="θ₁", range=range1, anchor="x2",

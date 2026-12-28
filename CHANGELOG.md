@@ -34,6 +34,10 @@ back off with one argument.
   three or more inputs; `show_diagnostics=False` leaves it out.
 
 ### Added
+- **Model-aware dispatch (`mlektic.suggest_views`, `mlektic.visualize`)**:
+  inspect recommended views or route Scikit-learn estimators, Pipelines, and
+  PyTorch `torch.nn.Module` instances directly to their primary visualizer
+  without eagerly importing `torch`.
 - **PyTorch Mathematical Corpus (`mlektic.corpus`)**: hierarchical block-graph IR
   (`MathGraph`, `MathBlock`, `MathSpec`) with lazy PyTorch imports, `DepthPolicy`
   granularity control, 125 built-in PyTorch mathematical definitions (modules,
@@ -159,6 +163,38 @@ back off with one argument.
   covering the exact values, routing, payload size, and skins of the new views.
 
 ### Changed
+- **Corpus UX and offline fallback**: `display_corpus_html(..., height=760)`
+  now wraps the viewer inside an isolated `<iframe srcdoc="...">` so styles and
+  DOM IDs never leak into notebooks; `export_corpus_latex` escapes LaTeX
+  text-mode metacharacters in titles and block headers; `resolve_corpus_theme`
+  accepts Mlektic layout theme aliases (`classic`, `academic`, `classroom`,
+  `compact`, `accessible`) and is validated eagerly in `build_math_corpus`,
+  `capture_snapshot`, `snapshots_from_recorder`, and `MathObserver.to_document`;
+  and the viewer displays a discreet offline notice banner when the KaTeX CDN
+  is unavailable.
+- **Sklearn lesson parity and validation**: unfitted estimators consistently
+  raise `NotFittedError` via `check_fitted`; `visualize_perceptron` clones and
+  fits the preprocessing prefix of an unfitted `Pipeline`; `visualize_knn`
+  skips cross-validation cleanly when `k` exceeds the minimum fold training
+  size; `visualize_regularization` accepts fitted `RidgeCV`, `LassoCV`, and
+  `ElasticNetCV`; and `visualize_lr_descent` accepts per-feature affine 1D
+  `Pipeline`s.
+- **Consistent `feature_names` and neural API parity**: `feature_names` and
+  DataFrame `.columns` propagate through `explain_lr_prediction`,
+  `explain_logistic_prediction`, `visualize_lr_descent`, and 2D supervised and
+  unsupervised lessons; lesson docstrings clarify that `density` is recorded in
+  metadata; `visualize_nn(..., view="loss_landscape")` routes to
+  `visualize_nn_loss_landscape`; `visualize_nn_representation` accepts
+  `frame_duration` as an alias for `stage_duration`; and
+  `mlektic.api.neural.__all__` now lists all public neural views.
+- **Performance and payload optimizations**: `apply_effects` batches all effect
+  insertions so `fig.frames` is rebuilt once instead of once per effect (~37%
+  faster default 1D `visualize_lr`); `legend_layout.py` vectorizes segment
+  densification, samples up to 40 representative frames, and deduplicates
+  annotations before conversion; `raster_frames.py` emits minimal hidden
+  shapes, compact `:.6g` path coordinates, and omits invariant defaults
+  (11–37% smaller HTML on 2D raster lessons); and `show_optimized` uses an
+  auto-height wrapper so `fit_width=True` leaves no blank vertical gap.
 - ``visualize_nn_graph`` colours edges on a symmetric ``±M`` scale (``M`` is
   the largest ``|θ|`` over the displayed checkpoints) through
   ``sign(θ)·√(|θ|/M)``, so small early weights are no longer one neutral grey;
