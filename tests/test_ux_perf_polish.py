@@ -142,12 +142,13 @@ def test_importing_mlektic_and_dispatch_stays_torch_free():
 
 def test_display_corpus_html_isolates_viewer_in_iframe():
     doc = _minimal_corpus_doc()
+    with pytest.raises(ValueError, match="height"):
+        display_corpus_html(doc, height=100)
+    pytest.importorskip("IPython")
     wrapper = display_corpus_html(doc, height=640)
     assert wrapper.data.startswith('<iframe srcdoc="')
     assert "height: 640px;" in wrapper.data
     assert "<!doctype html>" not in wrapper.data.lower()
-    with pytest.raises(ValueError, match="height"):
-        display_corpus_html(doc, height=100)
 
 
 def test_export_corpus_latex_escapes_text_headers_and_keeps_angle_brackets():
