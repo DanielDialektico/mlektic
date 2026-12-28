@@ -2365,6 +2365,10 @@
     boot();
   }
   window.addEventListener("load", () => {
+    const offlineBanner = document.getElementById("katex-offline-banner");
+    if (offlineBanner) {
+      offlineBanner.hidden = Boolean(window.katex && typeof window.katex.renderToString === "function");
+    }
     renderAll();
   });
 })();

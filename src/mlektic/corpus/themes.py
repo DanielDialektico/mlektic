@@ -24,6 +24,11 @@ _ALIASES: Dict[str, str] = {
     "light": "editorial",
     "da_vinci": "davinci",
     "da-vinci": "davinci",
+    "classic": "dusk",
+    "academic": "editorial",
+    "classroom": "editorial",
+    "compact": "editorial",
+    "accessible": "dusk",
 }
 
 _LABELS: Dict[str, str] = {

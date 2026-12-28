@@ -27,7 +27,7 @@ from ..visualization.unsupervised.kmeans import build_kmeans_figure, initial_cen
 from ..visualization.unsupervised.manifold import build_umap_figure, run_umap
 from ..visualization.unsupervised.pca import build_pca_figure
 from ..visualization.unsupervised.selection import build_kmeans_selection_figure, build_pca_reconstruction_figure
-from ._lesson import check_count, finish_lesson
+from ._lesson import check_count, check_fitted, finish_lesson
 
 
 def _visual(kwargs):
@@ -48,11 +48,16 @@ def _require(estimator, names, function):
         raise TypeError(f"{function} expects a fitted {' or '.join(names)}; got {kind}.")
 
 
-def _replay_plane(model, X, function):
+def _replay_plane(model, X, function, feature_names=None):
     raw, names = two_features(X, function)
+    if feature_names is not None:
+        custom = [str(column) for column in feature_names]
+        if len(custom) != 2:
+            raise ValueError(f"feature_names must contain exactly 2 names; got {len(custom)}.")
+        names = custom
     matrix, _ = two_features(model_matrix(model, X), function)
     inverse = plane_inverse(model, raw, matrix)
-    if preprocessing(model) is not None and inverse is None:
+    if preprocessing(model) is not None and inverse is None and feature_names is None:
         names = ["Transformed feature 1", "Transformed feature 2"]
     return final_estimator(model), matrix, names, inverse
 
@@ -66,6 +71,7 @@ def visualize_kmeans(
     frame_duration=600,
     transition_duration=None,
     title=None,
+    feature_names=None,
     theme=None,
     format="dashboard",
     density=None,
@@ -98,9 +104,11 @@ def visualize_kmeans(
         frame_duration: Display time per frame in milliseconds.
         transition_duration: Visual interpolation between frames, or ``None``.
         title: Optional figure title.
+        feature_names: Optional sequence naming the two input features.
+            DataFrame columns are used automatically when omitted.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.
@@ -109,7 +117,10 @@ def visualize_kmeans(
         reduced_motion: Show the final state without animation controls.
     """
     _require(final_estimator(trained_estimator), ("KMeans",), "visualize_kmeans")
-    trained_estimator, matrix, names, inverse = _replay_plane(trained_estimator, X, "visualize_kmeans")
+    check_fitted(trained_estimator)
+    trained_estimator, matrix, names, inverse = _replay_plane(
+        trained_estimator, X, "visualize_kmeans", feature_names=feature_names
+    )
     check_count("max_iter", max_iter, allow_none=True)
     _check_dec(dec)
     if matrix.shape[0] != len(trained_estimator.labels_):
@@ -145,6 +156,7 @@ def visualize_pca(
     frame_duration=90,
     transition_duration=None,
     title=None,
+    feature_names=None,
     theme=None,
     format="dashboard",
     density=None,
@@ -173,9 +185,11 @@ def visualize_pca(
         frame_duration: Display time per frame in milliseconds.
         transition_duration: Visual interpolation between frames, or ``None``.
         title: Optional figure title.
+        feature_names: Optional sequence naming the two input features.
+            DataFrame columns are used automatically when omitted.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.
@@ -184,7 +198,10 @@ def visualize_pca(
         reduced_motion: Show the final state without animation controls.
     """
     _require(final_estimator(trained_estimator), ("PCA",), "visualize_pca")
-    trained_estimator, matrix, names, inverse = _replay_plane(trained_estimator, X, "visualize_pca")
+    check_fitted(trained_estimator)
+    trained_estimator, matrix, names, inverse = _replay_plane(
+        trained_estimator, X, "visualize_pca", feature_names=feature_names
+    )
     check_count("frames", frames, minimum=2)
     _check_dec(dec)
     if getattr(trained_estimator, "n_features_in_", 2) != 2:
@@ -212,6 +229,7 @@ def visualize_gmm(
     frame_duration=500,
     transition_duration=None,
     title=None,
+    feature_names=None,
     theme=None,
     format="dashboard",
     density=None,
@@ -243,9 +261,11 @@ def visualize_gmm(
         frame_duration: Display time per frame in milliseconds.
         transition_duration: Visual interpolation between frames, or ``None``.
         title: Optional figure title.
+        feature_names: Optional sequence naming the two input features.
+            DataFrame columns are used automatically when omitted.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.
@@ -254,7 +274,10 @@ def visualize_gmm(
         reduced_motion: Show the final state without animation controls.
     """
     _require(final_estimator(trained_estimator), ("GaussianMixture",), "visualize_gmm")
-    trained_estimator, matrix, names, inverse = _replay_plane(trained_estimator, X, "visualize_gmm")
+    check_fitted(trained_estimator)
+    trained_estimator, matrix, names, inverse = _replay_plane(
+        trained_estimator, X, "visualize_gmm", feature_names=feature_names
+    )
     check_count("max_iter", max_iter, allow_none=True)
     _check_dec(dec)
     states, converged = replay_em(trained_estimator, matrix, max_iter=max_iter)
@@ -281,6 +304,7 @@ def visualize_dbscan(
     frame_duration=250,
     transition_duration=None,
     title=None,
+    feature_names=None,
     theme=None,
     format="dashboard",
     density=None,
@@ -306,9 +330,11 @@ def visualize_dbscan(
         frame_duration: Display time per frame in milliseconds.
         transition_duration: Visual interpolation between frames, or ``None``.
         title: Optional figure title.
+        feature_names: Optional sequence naming the two input features.
+            DataFrame columns are used automatically when omitted.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.
@@ -317,7 +343,10 @@ def visualize_dbscan(
         reduced_motion: Show the final state without animation controls.
     """
     _require(final_estimator(trained_estimator), ("DBSCAN",), "visualize_dbscan")
-    trained_estimator, matrix, names, inverse = _replay_plane(trained_estimator, X, "visualize_dbscan")
+    check_fitted(trained_estimator)
+    trained_estimator, matrix, names, inverse = _replay_plane(
+        trained_estimator, X, "visualize_dbscan", feature_names=feature_names
+    )
     check_count("max_frames", max_frames, minimum=2)
     if matrix.shape[0] != len(trained_estimator.labels_):
         raise ValueError("X must be the data the estimator was fitted on.")
@@ -342,6 +371,7 @@ def visualize_hierarchical(
     frame_duration=500,
     transition_duration=None,
     title=None,
+    feature_names=None,
     theme=None,
     format="dashboard",
     density=None,
@@ -367,9 +397,11 @@ def visualize_hierarchical(
         frame_duration: Display time per frame in milliseconds.
         transition_duration: Visual interpolation between frames, or ``None``.
         title: Optional figure title.
+        feature_names: Optional sequence naming the two input features.
+            DataFrame columns are used automatically when omitted.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.
@@ -378,7 +410,10 @@ def visualize_hierarchical(
         reduced_motion: Show the final state without animation controls.
     """
     _require(final_estimator(trained_estimator), ("AgglomerativeClustering",), "visualize_hierarchical")
-    trained_estimator, matrix, names, inverse = _replay_plane(trained_estimator, X, "visualize_hierarchical")
+    check_fitted(trained_estimator)
+    trained_estimator, matrix, names, inverse = _replay_plane(
+        trained_estimator, X, "visualize_hierarchical", feature_names=feature_names
+    )
     check_count("max_frames", max_frames, minimum=2)
     if str(getattr(trained_estimator, "metric", "euclidean")) not in {"euclidean", "None"}:
         raise ValueError("visualize_hierarchical draws euclidean linkage.")
@@ -442,7 +477,7 @@ def visualize_tsne(
         title: Optional figure title.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.
@@ -519,7 +554,7 @@ def visualize_autoencoder(
         title: Optional figure title.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.
@@ -554,6 +589,7 @@ def visualize_kmeans_selection(
     frame_duration=700,
     transition_duration=None,
     title=None,
+    feature_names=None,
     theme=None,
     format="dashboard",
     density=None,
@@ -581,9 +617,11 @@ def visualize_kmeans_selection(
         frame_duration: Display time per frame in milliseconds.
         transition_duration: Visual interpolation between frames, or ``None``.
         title: Optional figure title.
+        feature_names: Optional sequence naming the two input features.
+            DataFrame columns are used automatically when omitted.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.
@@ -592,7 +630,9 @@ def visualize_kmeans_selection(
         reduced_motion: Show the final state without animation controls.
     """
     _require(final_estimator(trained_estimator), ("KMeans",), "visualize_kmeans_selection")
-    trained_estimator, matrix, names, inverse = _replay_plane(trained_estimator, X, "visualize_kmeans_selection")
+    trained_estimator, matrix, names, inverse = _replay_plane(
+        trained_estimator, X, "visualize_kmeans_selection", feature_names=feature_names
+    )
     values = [int(k) for k in ks]
     if len(values) < 2 or values != sorted(set(values)) or values[0] < 1 or values[-1] > matrix.shape[0]:
         raise ValueError("ks must hold at least two increasing cluster counts between 1 and the number of rows.")
@@ -655,7 +695,7 @@ def visualize_pca_reconstruction(
         title: Optional figure title.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.
@@ -664,6 +704,7 @@ def visualize_pca_reconstruction(
         reduced_motion: Show the final state without animation controls.
     """
     matrix = model_matrix(trained_estimator, X)
+    check_fitted(trained_estimator)
     inverse = plane_inverse(trained_estimator, X, matrix)
     scores = None
     if preprocessing(trained_estimator) is not None:
@@ -752,7 +793,7 @@ def visualize_umap(
         title: Optional figure title.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.

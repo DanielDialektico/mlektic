@@ -317,8 +317,20 @@ Additional Exports & Notebook Display
    export_corpus_latex(doc, "report.tex")
    export_corpus_markdown(doc, "report.md")
    export_corpus_json(doc, "report.json")
-   # In Jupyter / Colab notebooks:
-   # display_corpus_html(doc, theme="editorial")
+   # In Jupyter / Colab notebooks (isolated in an <iframe srcdoc="...">):
+   # display_corpus_html(doc, theme="editorial", height=760)
+
+``display_corpus_html`` wraps the standalone document inside an isolated
+``<iframe srcdoc="...">`` so viewer styles and DOM IDs never leak into the
+notebook page or collide across cells (``height`` defaults to ``760`` px,
+minimum ``200``). Theme names are validated eagerly in
+``build_math_corpus``, ``capture_snapshot``, ``snapshots_from_recorder``, and
+``MathObserver.to_document`` via :func:`mlektic.corpus.themes.resolve_corpus_theme`,
+which also accepts Mlektic layout theme aliases (``classic``, ``academic``,
+``classroom``, ``compact``, and ``accessible``). ``export_corpus_latex`` escapes
+LaTeX text-mode metacharacters in titles and block headers while leaving math
+blocks untouched. When the KaTeX CDN cannot be reached offline, the viewer
+falls back to raw LaTeX and displays a discreet offline notice banner.
 
 API Reference
 =============

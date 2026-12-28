@@ -3,6 +3,7 @@
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _distribution_version
 
+from .api.dispatch import suggest_views, visualize
 from .api.lessons import (
     visualize_bias_variance,
     visualize_boosting,
@@ -84,6 +85,8 @@ except PackageNotFoundError:  # pragma: no cover - source tree without installat
 
 __all__ = [
     "__version__",
+    "suggest_views",
+    "visualize",
     "fit_history",
     "build_lr_figure",
     "build_simple_lr_figure",

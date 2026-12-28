@@ -132,6 +132,14 @@ from notebooks._support import case_heading, linear_case, binary_case, multiclas
             "c=linear_case(1)\ndisplay(visualize_lr(c.model,c.X,c.y,steps=8,max_frames=6))",
         ),
         (
+            "SMOKE-DISPATCH-VIEWS",
+            "unified mlektic.visualize dispatch and mlektic.suggest_views discovery",
+            "from mlektic import suggest_views, visualize\n"
+            "c=linear_case(1)\n"
+            "print('Suggested views:', suggest_views(c.model))\n"
+            "display(visualize(c.model,c.X,c.y,steps=6,max_frames=5))",
+        ),
+        (
             "SMOKE-LR-2D",
             "two-feature regression plane",
             "c=linear_case(2)\ndisplay(visualize_lr(c.model,c.X,c.y,steps=8,max_frames=6))",
@@ -271,6 +279,17 @@ from notebooks._support import case_heading, linear_case, polynomial_linear_case
             "LR-PRED-COUNTERFACTUAL",
             "explicit user-provided counterfactual separated from model output",
             "c=linear_case(1)\ndisplay(explain_lr_prediction(c.model,c.X,c.y,x_query=[[0.2]],yhat=8.0,prediction_source='provided'))",
+        ),
+        (
+            "LR-DESCENT-PIPELINE",
+            "simulated gradient descent on an affine one-input StandardScaler + Ridge pipeline with named input axis",
+            "from sklearn.pipeline import make_pipeline\n"
+            "from sklearn.preprocessing import StandardScaler\n"
+            "from sklearn.linear_model import Ridge\n"
+            "from mlektic import visualize_lr_descent\n"
+            "c=linear_case(1)\n"
+            "m=make_pipeline(StandardScaler(),Ridge(alpha=2.0)).fit(c.X,c.y)\n"
+            "display(visualize_lr_descent(m,c.X,c.y,steps=16,max_frames=6,feature_names=['study_hours']))",
         ),
     ]
     for item in cases:
@@ -1388,6 +1407,18 @@ values, captions, cards, curves, and colour bars must stay readable.
             "rec_doc=snapshots_from_recorder(blob_model,blob_X[:4],blob_history,depth='all',title='Recorded Training Corpus',theme='editorial')\n"
             "display(display_corpus_html(rec_doc,theme='editorial'))",
         ),
+        (
+            "NN-ROUTER-LOSS-LANDSCAPE",
+            "unified visualize_nn router launching the loss-landscape view",
+            "display(visualize_nn(blob_model,blob_X,history=blob_history,targets=blob_y,loss_fn=blob_loss,view='loss_landscape',max_frames=6))",
+        ),
+        (
+            "NN-CORPUS-IFRAME-ALIAS",
+            "isolated iframe display_corpus_html using an Mlektic layout theme alias and escaped LaTeX title",
+            "from mlektic.corpus import build_math_corpus, display_corpus_html\n"
+            "alias_doc=build_math_corpus(blob_model,blob_X[:4],targets=blob_y[:4],loss_fn=blob_loss,depth='all',title='Alias_Theme_Check',theme='academic')\n"
+            "display(display_corpus_html(alias_doc,height=640))",
+        ),
     ]
     for item in geometry_cases:
         cells.extend(case(*item))
@@ -1809,6 +1840,15 @@ from notebooks._support import binary_case, case_heading, linear_case, multiclas
             "HYPER-LR-L2",
             "SGDRegressor L2 regularization strength exposed in the complete panel",
             "c=linear_case(2)\nm=SGDRegressor(penalty='l2',alpha=0.001,max_iter=500,random_state=17).fit(c.X,c.y)\ndisplay(visualize_lr(m,c.X,c.y,steps=16,max_frames=7,detail='complete'))",
+        ),
+        (
+            "SUP-REG-RIDGECV",
+            "regularization path from a fitted RidgeCV estimator with custom feature names",
+            "from sklearn.linear_model import RidgeCV\n"
+            "from mlektic import visualize_regularization\n"
+            "c=linear_case(2)\n"
+            "m=RidgeCV(alphas=[0.1,1.0,5.0]).fit(c.X,c.y)\n"
+            "display(visualize_regularization(m,c.X,c.y,frames=8,feature_names=['feature_a','feature_b']))",
         ),
         (
             "HYPER-LR-L1",
@@ -3258,13 +3298,18 @@ def build_manifest() -> None:
     documents = {
         "codeasdoc/introduction.rst": ["SMOKE-LR-1D"],
         "codeasdoc/installation.rst": ["LEARN-GETTING-STARTED"],
-        "codeasdoc/getting_started.rst": ["LEARN-GETTING-PREDICTION", "STYLE-DEFAULTS-FIT-REGIONS"],
+        "codeasdoc/getting_started.rst": [
+            "LEARN-GETTING-PREDICTION",
+            "STYLE-DEFAULTS-FIT-REGIONS",
+            "SMOKE-DISPATCH-VIEWS",
+        ],
         "codeasdoc/linear_lesson.rst": [
             "LEARN-LINEAR-PLANE",
             "LEARN-LINEAR-POLY",
             "LR-ND-DIAGNOSTICS",
             "STYLE-DEFAULTS-FIT-REGIONS",
             "LEARN-LINEAR-DESCENT",
+            "LR-DESCENT-PIPELINE",
         ],
         "codeasdoc/unsupervised_lesson.rst": [
             "LEARN-UNSUP-KMEANS",
@@ -3283,6 +3328,7 @@ def build_manifest() -> None:
             "LEARN-SUP-SVM-LIFT",
             "LEARN-SUP-CALIBRATION",
             "LEARN-SUP-GAUSSIAN-PERCEPTRON",
+            "SUP-REG-RIDGECV",
         ],
         "codeasdoc/logistic_lesson.rst": [
             "LEARN-LOGISTIC-BINARY",
@@ -3305,6 +3351,7 @@ def build_manifest() -> None:
             "LEARN-NN-BRANCHES",
             "LEARN-NN-ATTENTION",
             "MOTION-OUTPUT-STAGE-PRECISION",
+            "NN-ROUTER-LOSS-LANDSCAPE",
         ],
         "codeasdoc/neural_execution_graphs.rst": [
             "NN-ROUTER-ARCHITECTURE",
@@ -3352,6 +3399,7 @@ def build_manifest() -> None:
         "codeasdoc/torch_corpus.rst": [
             "NN-CORPUS-CODEX",
             "NN-CORPUS-RECORDER",
+            "NN-CORPUS-IFRAME-ALIAS",
         ],
         "codeasdoc/history_semantics.rst": [
             "MOTION-NATIVE-SLOW",

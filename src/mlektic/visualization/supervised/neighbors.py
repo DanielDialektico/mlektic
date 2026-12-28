@@ -70,13 +70,17 @@ def build_knn_figure(
     gx, gy, grid = _grid(box)
     regions, train, validation = [], [], []
     folds = int(min(5, np.min(np.unique(y, return_counts=True)[1])))
+    min_train_fold = len(y) - int(np.ceil(len(y) / folds)) if folds >= 2 else 0
     for k in ks:
         model = clone(estimator)
         final_estimator(model).set_params(n_neighbors=int(k))
         model = estimator if k == final_estimator(estimator).n_neighbors else model.fit(X, y)
         regions.append(np.vectorize(index.get)(model.predict(grid)).reshape(GRID, GRID).astype(np.min_scalar_type(len(classes))))
         train.append(float(model.score(X, y)))
-        validation.append(float(np.mean(cross_val_score(clone(model), X, y, cv=folds))) if folds >= 2 else float("nan"))
+        if folds >= 2 and int(k) <= min_train_fold:
+            validation.append(float(np.mean(cross_val_score(clone(model), X, y, cv=folds))))
+        else:
+            validation.append(float("nan"))
     fig = go.Figure()
 
     def left(t: int) -> list:

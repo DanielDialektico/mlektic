@@ -39,6 +39,17 @@ pip install -e ".[dev,torch]"
 
 Core dependencies are NumPy, Scikit-learn, and Plotly. Notebook-specific IPython functionality is loaded only when requested.
 
+## Quick dispatch
+
+If you are unsure which visualizer fits your model, ask Mlektic or call the unified dispatcher:
+
+```python
+import mlektic
+
+mlektic.suggest_views(model)        # ordered tuple of recommended view names
+fig = mlektic.visualize(model, X, y)  # routes sklearn estimators, Pipelines, and torch.nn.Module
+```
+
 ## Linear regression quickstart
 
 ```python
@@ -443,6 +454,18 @@ misleading. See the Sphinx neural lesson and
 ``notebooks/qa/qa_08_neural_structures.ipynb`` for the exhaustive human visual
 matrix.
 
+## PyTorch Mathematical Corpus
+
+`mlektic.corpus` captures any PyTorch model or function into a hierarchical block-graph IR with optional multi-stage numerical snapshots and an interactive standalone HTML/KaTeX codex viewer:
+
+```python
+from mlektic.corpus import build_math_corpus, display_corpus_html, export_corpus_html
+
+doc = build_math_corpus(network, inputs[:2], loss_fn=criterion, optimizer=optimizer, theme="davinci")
+export_corpus_html(doc, "model_corpus.html")   # standalone file (KaTeX loaded from CDN)
+display_corpus_html(doc, height=760)           # isolated iframe for notebooks
+```
+
 ## HTML export
 
 ```python
@@ -552,7 +575,7 @@ python scripts/validate_notebook_policy.py
 Canonical notebooks are separated by audience:
 
 - [`notebooks/learn`](notebooks/learn) contains focused student lessons;
-- [`notebooks/qa`](notebooks/qa) contains 98 stable human visual-QA cases across
+- [`notebooks/qa`](notebooks/qa) contains 306 stable human visual-QA cases across
   model families, dimensionalities, data regimes, parameters, hyperparameters,
   provenance, motion, predictions, themes, formats, density, and sizes;
 - [`notebooks/archive`](notebooks/archive) preserves earlier phase notebooks and

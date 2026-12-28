@@ -56,18 +56,30 @@ class Penalty:
 
 
 def penalty_of(estimator: Any, n: int) -> Penalty:
-    """The penalty of a fitted Ridge, Lasso, or ElasticNet."""
+    """The penalty of a fitted Ridge, RidgeCV, Lasso, LassoCV, ElasticNet, or ElasticNetCV."""
     kind = type(estimator).__name__
     if kind == "Ridge":
         alpha = np.asarray(estimator.alpha, dtype=float)
         if alpha.size != 1:
             raise ValueError("visualize_regularization supports a single Ridge alpha.")
         return Penalty("Ridge", float(alpha), 0.0, 1.0)
+    if kind == "RidgeCV":
+        alpha = np.asarray(estimator.alpha_, dtype=float)
+        if alpha.size != 1:
+            raise ValueError("visualize_regularization supports a single RidgeCV alpha.")
+        return Penalty("Ridge", float(alpha.item()), 0.0, 1.0)
     if kind == "Lasso":
         return Penalty("Lasso", float(estimator.alpha), 1.0, 1.0 / (2 * n))
+    if kind == "LassoCV":
+        return Penalty("Lasso", float(estimator.alpha_), 1.0, 1.0 / (2 * n))
     if kind == "ElasticNet":
         return Penalty("ElasticNet", float(estimator.alpha), float(estimator.l1_ratio), 1.0 / (2 * n))
-    raise TypeError(f"visualize_regularization expects a fitted Ridge, Lasso, or ElasticNet; got {kind}.")
+    if kind == "ElasticNetCV":
+        return Penalty("ElasticNet", float(estimator.alpha_), float(estimator.l1_ratio_), 1.0 / (2 * n))
+    raise TypeError(
+        "visualize_regularization expects a fitted Ridge, RidgeCV, Lasso, LassoCV, "
+        f"ElasticNet, or ElasticNetCV; got {kind}."
+    )
 
 
 def _regression_data(estimator, X, y):
@@ -92,22 +104,55 @@ def alpha_grid(estimator: Any, penalty: Penalty, X: np.ndarray, y: np.ndarray, f
     return np.geomspace(start, penalty.alpha, frames)
 
 
+def _fixed_alpha_model(estimator: Any, alpha: float) -> Any:
+    """Build an unfitted fixed-alpha regressor matching ``estimator`` (including *CV variants)."""
+    from sklearn.base import clone
+    from sklearn.linear_model import ElasticNet, Lasso, Ridge
+
+    kind = type(estimator).__name__
+    if kind == "RidgeCV":
+        return Ridge(
+            alpha=float(alpha),
+            fit_intercept=bool(getattr(estimator, "fit_intercept", True)),
+        )
+    if kind == "LassoCV":
+        return Lasso(
+            alpha=float(alpha),
+            fit_intercept=bool(getattr(estimator, "fit_intercept", True)),
+            positive=bool(getattr(estimator, "positive", False)),
+            max_iter=int(getattr(estimator, "max_iter", 1000)),
+            tol=float(getattr(estimator, "tol", 1e-4)),
+        )
+    if kind == "ElasticNetCV":
+        return ElasticNet(
+            alpha=float(alpha),
+            l1_ratio=float(estimator.l1_ratio_),
+            fit_intercept=bool(getattr(estimator, "fit_intercept", True)),
+            positive=bool(getattr(estimator, "positive", False)),
+            max_iter=int(getattr(estimator, "max_iter", 1000)),
+            tol=float(getattr(estimator, "tol", 1e-4)),
+        )
+    return clone(estimator).set_params(alpha=float(alpha))
+
+
 def coefficient_path(estimator: Any, X: np.ndarray, y: np.ndarray, alphas: np.ndarray) -> np.ndarray:
     """The coefficients of a clone of the estimator at every α."""
     import warnings
 
-    from sklearn.base import clone
     from sklearn.exceptions import ConvergenceWarning
 
+    fitted_alpha = float(
+        np.asarray(estimator.alpha_ if hasattr(estimator, "alpha_") else estimator.alpha, dtype=float).item()
+    )
     rows = []
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ConvergenceWarning)
         for alpha in alphas:
-            if alpha == 0 and np.asarray(estimator.alpha).item() == 0:
-                # Preserve the fitted solution even when least squares is non-unique.
+            if alpha == fitted_alpha or (alpha == 0 and fitted_alpha == 0):
+                # Preserve the fitted solution at the estimator's own α.
                 rows.append(np.ravel(estimator.coef_).astype(float))
                 continue
-            model = clone(estimator).set_params(alpha=float(alpha))
+            model = _fixed_alpha_model(estimator, float(alpha))
             rows.append(np.ravel(model.fit(X, y).coef_).astype(float))
     return np.asarray(rows)
 

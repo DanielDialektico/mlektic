@@ -51,8 +51,6 @@ def show_optimized(fig, *, fluid_playback=True):
     if fluid_playback is False:
         # The step button needs the fluid controller; without it it would do nothing.
         fig = without_step_control(fig)
-    fig_height = fig.layout.height if fig.layout.height else 600
-    wrapper_height = fig_height + 40
     responsive = _resolved_responsive(fig, None)
     html_str = fig.to_html(
         include_plotlyjs="cdn",
@@ -62,7 +60,7 @@ def show_optimized(fig, *, fluid_playback=True):
         **_fluid_kwargs(fig, fluid_playback, False),
     )
     html_str = compact_html_escapes(html_str)
-    return HTML(f'<div style="height: {wrapper_height}px; width: 100%; overflow: hidden;">{html_str}</div>')
+    return HTML(f'<div style="width: 100%; overflow-x: auto;">{html_str}</div>')
 
 
 # Plotly writes each "/" of its embedded JSON as a backslash followed by

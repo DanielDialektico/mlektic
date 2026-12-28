@@ -17,7 +17,7 @@ from ..visualization.supervised.perceptron import build_perceptron_figure, repla
 from ..visualization.supervised.regularization import build_regularization_figure, penalty_of
 from ..visualization.supervised.threshold import build_threshold_figure
 from ..visualization.supervised.trees import build_boosting_figure, build_tree_figure
-from ._lesson import check_count, finish_lesson
+from ._lesson import check_count, check_fitted, finish_lesson
 
 _VISUAL = (
     "theme", "format", "density", "size", "width", "height", "responsive", "fit_width", "reduced_motion",
@@ -34,7 +34,12 @@ def _check_dec(dec):
         raise ValueError("dec must be a non-negative integer.")
 
 
-def _names(X, count):
+def _names(X, count, feature_names=None):
+    if feature_names is not None:
+        names = [str(column) for column in feature_names]
+        if len(names) != count:
+            raise ValueError(f"feature_names must contain exactly {count} name(s); got {len(names)}.")
+        return names
     if hasattr(X, "columns"):
         return [str(column) for column in X.columns]
     return [f"x{chr(0x2080 + j + 1)}" if j < 9 else f"x{j + 1}" for j in range(count)]
@@ -60,6 +65,7 @@ def visualize_regularization(
     frame_duration=150,
     transition_duration=None,
     title=None,
+    feature_names=None,
     theme=None,
     format="dashboard",
     density=None,
@@ -91,9 +97,11 @@ def visualize_regularization(
         frame_duration: Display time per frame in milliseconds.
         transition_duration: Visual interpolation between frames, or ``None``.
         title: Optional figure title.
+        feature_names: Optional sequence naming the input features. DataFrame
+            columns are used automatically when omitted.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.
@@ -102,7 +110,8 @@ def visualize_regularization(
         reduced_motion: Show the final state without animation controls.
     """
     matrix, target = _matrix(X, y)
-    names = _names(X, matrix.shape[1])
+    names = _names(X, matrix.shape[1], feature_names)
+    check_fitted(trained_estimator)
     if preprocessing(trained_estimator) is not None:
         matrix = model_matrix(trained_estimator, X)
         names = [f"Transformed feature {j + 1}" for j in range(matrix.shape[1])]
@@ -170,7 +179,7 @@ def visualize_bias_variance(
         title: Optional figure title.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.
@@ -243,7 +252,7 @@ def visualize_threshold(
         title: Optional figure title.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.
@@ -291,6 +300,7 @@ def visualize_tree(
     frame_duration=900,
     transition_duration=None,
     title=None,
+    feature_names=None,
     theme=None,
     format="dashboard",
     density=None,
@@ -320,9 +330,11 @@ def visualize_tree(
         frame_duration: Display time per frame in milliseconds.
         transition_duration: Visual interpolation between frames, or ``None``.
         title: Optional figure title.
+        feature_names: Optional sequence naming the input features. DataFrame
+            columns are used automatically when omitted.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.
@@ -331,10 +343,13 @@ def visualize_tree(
         reduced_motion: Show the final state without animation controls.
     """
     if _is_forest(trained_estimator):
-        return visualize_boosting(trained_estimator, X, y, dec=dec, title=title, **_visual(locals()))
+        return visualize_boosting(
+            trained_estimator, X, y, dec=dec, title=title, feature_names=feature_names, **_visual(locals())
+        )
     kind = type(final_estimator(trained_estimator)).__name__
     if kind not in {"DecisionTreeClassifier", "DecisionTreeRegressor"}:
         raise TypeError(f"visualize_tree expects a fitted DecisionTreeClassifier or DecisionTreeRegressor; got {kind}.")
+    check_fitted(trained_estimator)
     matrix, target = _matrix(X, y)
     expected = 2 if kind == "DecisionTreeClassifier" else 1
     if matrix.shape[1] != expected:
@@ -346,7 +361,7 @@ def visualize_tree(
         trained_estimator,
         matrix,
         target if expected == 2 else target.astype(float),
-        feature_names=_names(X, matrix.shape[1]),
+        feature_names=_names(X, matrix.shape[1], feature_names),
         title=title if title is not None else "Decision tree, one depth at a time",
         dec=dec,
         frame_duration=int(frame_duration),
@@ -365,6 +380,7 @@ def visualize_boosting(
     frame_duration=250,
     transition_duration=None,
     title=None,
+    feature_names=None,
     theme=None,
     format="dashboard",
     density=None,
@@ -395,9 +411,11 @@ def visualize_boosting(
         frame_duration: Display time per frame in milliseconds.
         transition_duration: Visual interpolation between frames, or ``None``.
         title: Optional figure title.
+        feature_names: Optional sequence naming the input features. DataFrame
+            columns are used automatically when omitted.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.
@@ -407,6 +425,7 @@ def visualize_boosting(
     """
     if not hasattr(final_estimator(trained_estimator), "staged_predict") and not _is_forest(trained_estimator):
         raise TypeError("visualize_boosting expects a fitted ensemble with staged_predict.")
+    check_fitted(trained_estimator)
     matrix, target = _matrix(X, y)
     classifier = hasattr(trained_estimator, "classes_")
     expected = 2 if classifier else 1
@@ -419,7 +438,7 @@ def visualize_boosting(
         trained_estimator,
         matrix,
         target if classifier else target.astype(float),
-        feature_names=_names(X, matrix.shape[1]),
+        feature_names=_names(X, matrix.shape[1], feature_names),
         max_frames=max_frames,
         title=title if title is not None else f"{type(final_estimator(trained_estimator)).__name__}, stage by stage",
         dec=dec,
@@ -439,6 +458,7 @@ def visualize_knn(
     frame_duration=500,
     transition_duration=None,
     title=None,
+    feature_names=None,
     theme=None,
     format="dashboard",
     density=None,
@@ -465,9 +485,11 @@ def visualize_knn(
         frame_duration: Display time per frame in milliseconds.
         transition_duration: Visual interpolation between frames, or ``None``.
         title: Optional figure title.
+        feature_names: Optional sequence naming the input features. DataFrame
+            columns are used automatically when omitted.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.
@@ -477,6 +499,7 @@ def visualize_knn(
     """
     if type(final_estimator(trained_estimator)).__name__ != "KNeighborsClassifier":
         raise TypeError("visualize_knn expects a fitted KNeighborsClassifier.")
+    check_fitted(trained_estimator)
     matrix, target = _two_column_classifier(trained_estimator, X, y, "visualize_knn")
     if ks is None:
         k_values = list(range(1, max(15, 2 * int(final_estimator(trained_estimator).n_neighbors)) + 1))
@@ -490,7 +513,7 @@ def visualize_knn(
         matrix,
         target,
         ks=k_values,
-        feature_names=_names(X, 2),
+        feature_names=_names(X, 2, feature_names),
         title=title if title is not None else "k-nearest neighbours as k grows",
         dec=dec,
         frame_duration=int(frame_duration),
@@ -509,6 +532,7 @@ def visualize_svm(
     frame_duration=400,
     transition_duration=None,
     title=None,
+    feature_names=None,
     theme=None,
     format="dashboard",
     density=None,
@@ -537,9 +561,11 @@ def visualize_svm(
         frame_duration: Display time per frame in milliseconds.
         transition_duration: Visual interpolation between frames, or ``None``.
         title: Optional figure title.
+        feature_names: Optional sequence naming the input features. DataFrame
+            columns are used automatically when omitted.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.
@@ -549,6 +575,7 @@ def visualize_svm(
     """
     if type(final_estimator(trained_estimator)).__name__ != "SVC":
         raise TypeError("visualize_svm expects a fitted SVC.")
+    check_fitted(trained_estimator)
     matrix, target = _two_column_classifier(trained_estimator, X, y, "visualize_svm")
     if len(trained_estimator.classes_) != 2:
         raise ValueError("visualize_svm draws one margin, so the SVC must be binary.")
@@ -561,7 +588,7 @@ def visualize_svm(
         matrix,
         target,
         Cs=np.geomspace(C / 100.0, C, frames),
-        feature_names=_names(X, 2),
+        feature_names=_names(X, 2, feature_names),
         title=title if title is not None else f"Support-vector margin ({svc.kernel} kernel)",
         dec=dec,
         frame_duration=int(frame_duration),
@@ -613,7 +640,7 @@ def visualize_calibration(
         title: Optional figure title.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.
@@ -657,6 +684,7 @@ def visualize_gaussian_classifier(
     frame_duration=400,
     transition_duration=None,
     title=None,
+    feature_names=None,
     theme=None,
     format="dashboard",
     density=None,
@@ -689,9 +717,11 @@ def visualize_gaussian_classifier(
         frame_duration: Display time per frame in milliseconds.
         transition_duration: Visual interpolation between frames, or ``None``.
         title: Optional figure title.
+        feature_names: Optional sequence naming the input features. DataFrame
+            columns are used automatically when omitted.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.
@@ -703,6 +733,7 @@ def visualize_gaussian_classifier(
     if kind not in KINDS:
         raise TypeError("visualize_gaussian_classifier expects a fitted LinearDiscriminantAnalysis, "
                         "QuadraticDiscriminantAnalysis, or GaussianNB.")
+    check_fitted(trained_estimator)
     matrix, target = _two_column_classifier(trained_estimator, X, y, "visualize_gaussian_classifier")
     check_count("frames", frames, minimum=2)
     _check_dec(dec)
@@ -718,7 +749,7 @@ def visualize_gaussian_classifier(
         target,
         sizes=sizes,
         order=balanced_order(target, random_state),
-        feature_names=_names(X, 2),
+        feature_names=_names(X, 2, feature_names),
         title=title if title is not None else f"{KINDS[kind]}: Gaussian class models",
         dec=dec,
         frame_duration=int(frame_duration),
@@ -739,6 +770,7 @@ def visualize_perceptron(
     frame_duration=350,
     transition_duration=None,
     title=None,
+    feature_names=None,
     theme=None,
     format="dashboard",
     density=None,
@@ -770,9 +802,11 @@ def visualize_perceptron(
         frame_duration: Display time per frame in milliseconds.
         transition_duration: Visual interpolation between frames, or ``None``.
         title: Optional figure title.
+        feature_names: Optional sequence naming the input features. DataFrame
+            columns are used automatically when omitted.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.
@@ -780,10 +814,21 @@ def visualize_perceptron(
         fit_width: Scale the figure down, never up, in a narrower container.
         reduced_motion: Show the final state without animation controls.
     """
-    names = _names(X, 2)
-    if preprocessing(estimator) is not None:
-        X = model_matrix(estimator, X)
-        names = ["Transformed feature 1", "Transformed feature 2"]
+    names = _names(X, 2, feature_names)
+    prefix = preprocessing(estimator)
+    if prefix is not None:
+        from sklearn.base import clone
+        from sklearn.exceptions import NotFittedError
+        from sklearn.utils.validation import check_is_fitted
+
+        try:
+            check_is_fitted(prefix)
+            X = model_matrix(estimator, X)
+        except NotFittedError:
+            fitted_prefix = clone(prefix).fit(X, np.asarray(y).ravel())
+            transformed = fitted_prefix.transform(X.copy() if hasattr(X, "copy") else X)
+            X = np.asarray(transformed.toarray() if hasattr(transformed, "toarray") else transformed, dtype=float)
+        names = ["Transformed feature 1", "Transformed feature 2"] if feature_names is None else names
     estimator = final_estimator(estimator)
     if type(estimator).__name__ != "Perceptron":
         raise TypeError("visualize_perceptron expects a Perceptron.")
@@ -822,6 +867,7 @@ def visualize_svm_lift(
     frame_duration=120,
     transition_duration=None,
     title=None,
+    feature_names=None,
     theme=None,
     format="dashboard",
     density=None,
@@ -850,9 +896,11 @@ def visualize_svm_lift(
         frame_duration: Display time per frame in milliseconds.
         transition_duration: Visual interpolation between frames, or ``None``.
         title: Optional figure title.
+        feature_names: Optional sequence naming the input features. DataFrame
+            columns are used automatically when omitted.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
-        density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
+        density: Recorded in ``layout.meta["mlektic_visual"]``; lesson layouts stay compact.
         size: Canvas preset, as in :func:`mlektic.visualize_lr`.
         width: Explicit width in pixels, overriding ``size``.
         height: Explicit height in pixels, overriding ``size``.
@@ -862,6 +910,7 @@ def visualize_svm_lift(
     """
     if type(final_estimator(trained_estimator)).__name__ != "SVC":
         raise TypeError("visualize_svm_lift expects a fitted SVC.")
+    check_fitted(trained_estimator)
     matrix, target = _two_column_classifier(trained_estimator, X, y, "visualize_svm_lift")
     if len(trained_estimator.classes_) != 2:
         raise ValueError("visualize_svm_lift draws one surface, so the SVC must be binary.")
@@ -875,7 +924,7 @@ def visualize_svm_lift(
         lift_frames=int(lift_frames),
         reduced_motion=reduced_motion,
         turn_frames=int(turn_frames),
-        feature_names=_names(X, 2),
+        feature_names=_names(X, 2, feature_names),
         title=title if title is not None else f"Kernel lift: the {final_estimator(trained_estimator).kernel} SVM in 3D",
         dec=dec,
         frame_duration=int(frame_duration),

@@ -8,6 +8,8 @@ import numpy as np
 
 from ..mathematics import attach_math_contract, build_linear_math_contract
 from ..services.linear_history import fit_history
+from ..utils.preprocessing import affine_preprocessing
+from ..visualization._lesson_pipeline import final_estimator, model_matrix, preprocessing
 from ..visualization.design import apply_visual_system, default_theme, resolve_visual_spec
 from ..visualization.feature_terms import fold_constant_features, transformed_feature_space
 from ..visualization.linear.descent import build_descent_figure, descent_objective, simulate_descent
@@ -21,7 +23,7 @@ from ..visualization.theme import (
     configure_animation,
 )
 from ..visualization.titles import linear_title
-from ._lesson import check_count, finish_lesson
+from ._lesson import check_count, check_fitted, finish_lesson
 
 
 def visualize_lr(
@@ -310,6 +312,7 @@ def visualize_lr_descent(
     frame_duration=80,
     transition_duration=None,
     title=None,
+    feature_names=None,
     theme=None,
     format="dashboard",
     density=None,
@@ -333,7 +336,8 @@ def visualize_lr_descent(
 
     Args:
         trained_estimator: Fitted ``LinearRegression``, ``Ridge``, or
-            ``RidgeCV`` with one input and ``fit_intercept=True``.
+            ``RidgeCV`` (or an affine ``Pipeline`` ending in one) with one
+            input and ``fit_intercept=True``.
         X: Input matrix with one column (or a 1D array).
         y: Targets.
         learning_rate: Step size ``η``. ``None`` uses ``1/L``, where ``L`` is
@@ -353,6 +357,8 @@ def visualize_lr_descent(
         frame_duration: Display time per frame in milliseconds.
         transition_duration: Visual interpolation between frames, or ``None``.
         title: Optional figure title.
+        feature_names: Optional sequence of length 1 naming the input axis.
+            DataFrame column names are used automatically when omitted.
         theme: Theme or skin name; ``None`` uses the default theme.
         format: ``"dashboard"``, ``"compact"``, or ``"report"``.
         density: ``"essential"``, ``"academic"``, ``"complete"``, or ``None``.
@@ -363,7 +369,10 @@ def visualize_lr_descent(
         fit_width: Scale the figure down, never up, in a narrower container.
         reduced_motion: Show the final state without animation controls.
     """
-    alpha, name = descent_objective(trained_estimator)
+    prefix = preprocessing(trained_estimator)
+    final = final_estimator(trained_estimator)
+    alpha, name = descent_objective(final)
+    check_fitted(trained_estimator)
     X_array = np.asarray(X, dtype=float)
     if X_array.ndim == 2:
         if X_array.shape[1] != 1:
@@ -376,6 +385,28 @@ def visualize_lr_descent(
     y_array = np.asarray(y, dtype=float).ravel()
     if y_array.size != x.size:
         raise ValueError("X and y must have the same number of rows.")
+    if feature_names is not None:
+        names = [str(item) for item in feature_names]
+        if len(names) != 1:
+            raise ValueError("feature_names must contain exactly one name for visualize_lr_descent.")
+        x_feature_name = names[0]
+    elif hasattr(X, "columns") and len(X.columns) == 1:
+        x_feature_name = str(X.columns[0])
+    else:
+        x_feature_name = None
+    input_affine = None
+    x_fit = x
+    if prefix is not None:
+        try:
+            affine = affine_preprocessing(trained_estimator)
+        except ValueError as exc:
+            raise TypeError(
+                "visualize_lr_descent only supports per-feature affine preprocessing "
+                "(for example StandardScaler or MinMaxScaler) in a Pipeline."
+            ) from exc
+        if affine is not None:
+            input_affine = (float(affine.scale[0]), float(affine.shift[0]))
+            x_fit = model_matrix(trained_estimator, X)[:, 0]
     check_count("steps", steps)
     check_count("max_frames", max_frames, minimum=2, allow_none=True)
     check_count("batch_size", batch_size, allow_none=True)
@@ -392,7 +423,7 @@ def visualize_lr_descent(
         raise ValueError("start must be two finite numbers (θ₀, θ₁).")
 
     run = simulate_descent(
-        x,
+        x_fit,
         y_array,
         alpha=alpha,
         learning_rate=learning_rate,
@@ -413,9 +444,11 @@ def visualize_lr_descent(
         frame_duration=int(frame_duration),
         max_frames=max_frames,
         theme=default_theme(theme),
+        feature_name=x_feature_name,
+        input_affine=input_affine,
     )
     # The estimator's own coefficients, in the coordinates the run used.
-    fitted = np.array([float(np.ravel(trained_estimator.intercept_)[0]), float(np.ravel(trained_estimator.coef_)[0])])
+    fitted = np.array([float(np.ravel(final.intercept_)[0]), float(np.ravel(final.coef_)[0])])
     if scale_features:
         mean, std = run.scale
         fitted = np.array([fitted[0] + fitted[1] * mean, fitted[1] * std])

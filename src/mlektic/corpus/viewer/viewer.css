@@ -1202,6 +1202,15 @@ body.skin-chalkboard .plate-frame { border-color: rgba(241, 241, 234, 0.14); }
   opacity: 0.78;
 }
 
+.offline-banner {
+  background: var(--banner-bg);
+  color: var(--text);
+  border: 0;
+  padding: 6px 14px;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
 @media (max-width: 1180px) {
   #view-graph.active { grid-template-columns: 1fr 400px; }
   .outline-panel { display: none; }

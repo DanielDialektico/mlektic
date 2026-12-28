@@ -23,6 +23,18 @@ def check_count(name: str, value: Any, *, minimum: int = 1, allow_none: bool = F
         raise ValueError(f"{name} must be an integer of at least {minimum}{suffix}.")
 
 
+def check_fitted(estimator: Any) -> None:
+    """Raise scikit-learn's ``NotFittedError`` when an estimator (or pipeline) is unfitted."""
+    from sklearn.utils.validation import check_is_fitted
+
+    from ..visualization._lesson_pipeline import final_estimator
+
+    check_is_fitted(estimator)
+    final = final_estimator(estimator)
+    if final is not estimator:
+        check_is_fitted(final)
+
+
 def check_duration(name: str, value: Any, *, allow_none: bool = False) -> None:
     if value is None and allow_none:
         return
@@ -68,4 +80,4 @@ def finish_lesson(
     return attach_highlight(fig)
 
 
-__all__ = ["check_count", "check_duration", "finish_lesson"]
+__all__ = ["check_count", "check_duration", "check_fitted", "finish_lesson"]

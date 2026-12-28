@@ -81,6 +81,12 @@ the estimator's own solution.
    visualize_lr_descent(model, X, y, batch_size=8)         # mini-batches
    visualize_lr_descent(model, X, y, learning_rate=0.05)   # too large: diverges
 
+``visualize_lr_descent`` also accepts per-feature affine one-input pipelines
+(for example ``make_pipeline(StandardScaler(), Ridge(alpha=2.0))``), running
+descent in the transformed coordinate where the final estimator minimized its
+objective while keeping original units on the data axis. Pass
+``feature_names=["study_hours"]`` (or a DataFrame) to label the input axis.
+
 - **Step size.** By default :math:`\eta=1/L`, where :math:`L` is the largest
   eigenvalue of the Hessian of :math:`J`: the largest step that never
   overshoots along the steepest direction. Steps above :math:`2/L` diverge;

@@ -26,6 +26,95 @@ _TRAIL_SPAN = 30  # roughly how many trail strides fit in one playback
 _DECOR_POINTS = 64
 
 
+class _EffectEditor:
+    """Buffer trace insertions across effects so ``fig.frames`` is rebuilt once."""
+
+    def __init__(self, fig: Any) -> None:
+        self.fig = fig
+        self.data: list[Any] = list(fig.data)
+        self.frames_raw: list[Any] = list(fig.frames or ())
+        self.animated = bool(self.frames_raw)
+        self.dirty = False
+        self._order: list[int] = list(range(len(self.data)))
+        self._added: list[go.Scatter] = []
+        self.frame_data: list[list[Any]] = [list(frame.data or ()) for frame in self.frames_raw]
+        self.frame_traces: list[list[int]] = [
+            [int(t) for t in frame.traces] if frame.traces is not None else list(range(len(frame.data or ())))
+            for frame in self.frames_raw
+        ]
+
+    def find(self, role: str) -> int | None:
+        for index, trace in enumerate(self.data):
+            if roles.trace_role(trace) == role and roles.is_flat(trace) and "lines" in str(trace.mode or "lines"):
+                return index
+        return None
+
+    def find_data(self, model: Any) -> int | None:
+        for index, trace in enumerate(self.data):
+            if (
+                roles.trace_role(trace) == roles.DATA
+                and roles.is_flat(trace)
+                and trace.xaxis == model.xaxis
+                and trace.yaxis == model.yaxis
+                and trace.x is not None
+                and trace.y is not None
+            ):
+                return index
+        return None
+
+    def states(self, index: int) -> list[tuple[Any, Any]]:
+        base = self.data[index]
+        current = (base.x, base.y)
+        out: list[tuple[Any, Any]] = []
+        for targets, updates in zip(self.frame_traces, self.frame_data):
+            if index in targets:
+                update = updates[targets.index(index)]
+                ux = update.get("x") if isinstance(update, dict) else update.x
+                uy = update.get("y") if isinstance(update, dict) else update.y
+                current = (
+                    ux if ux is not None else current[0],
+                    uy if uy is not None else current[1],
+                )
+            out.append(current)
+        return out
+
+    def insert(self, position: int, base: list[go.Scatter], per_frame: list[list[dict[str, Any]]]) -> None:
+        count = len(base)
+        start = len(self.fig.data) + len(self._added)
+        self._added.extend(base)
+        self.data[position:position] = base
+        self._order[position:position] = list(range(start, start + count))
+        new_indices = list(range(position, position + count))
+        for k in range(len(self.frame_traces)):
+            targets = self.frame_traces[k]
+            self.frame_traces[k] = [t + count if t >= position else t for t in targets]
+            updates = per_frame[k] if per_frame else []
+            if updates:
+                self.frame_data[k].extend(updates)
+                self.frame_traces[k].extend(new_indices)
+        self.dirty = True
+
+    def commit(self) -> None:
+        if not self.dirty:
+            return
+        if self._added:
+            self.fig.add_traces(self._added)
+        all_traces = list(self.fig.data)
+        self.fig.data = tuple(all_traces[i] for i in self._order)
+        if self.animated:
+            self.fig.frames = [
+                go.Frame(
+                    data=updates,
+                    traces=targets,
+                    name=frame.name,
+                    layout=frame.layout,
+                    group=frame.group,
+                    baseframe=frame.baseframe,
+                )
+                for frame, updates, targets in zip(self.frames_raw, self.frame_data, self.frame_traces)
+            ]
+
+
 def apply_effects(fig: Any, skin: Skin) -> dict[str, Any]:
     """Apply the skin's enabled effects and report which ones ran or why they did not."""
     effects = skin.effects
@@ -38,38 +127,40 @@ def apply_effects(fig: Any, skin: Skin) -> dict[str, Any]:
         report["skipped"]["all"] = "controls address traces by index"
         return report
 
-    animated = bool(fig.frames)
+    editor = _EffectEditor(fig)
+    animated = editor.animated
     palette = skin.palette
 
     def run(name: str, enabled: Any, role: str, action: Callable[[int], None], *, needs_frames: bool) -> None:
         if not enabled:
             return
         # Each insertion shifts trace indices, so the target is looked up when the effect runs.
-        target = _find(fig, role)
+        target = editor.find(role)
         if target is None:
             report["skipped"][name] = "no matching mark"
         elif needs_frames and not animated:
             report["skipped"][name] = "figure is not animated"
-        elif not _fixed_axes(fig, fig.data[target]):
+        elif not _fixed_axes(fig, editor.data[target]):
             report["skipped"][name] = "axis autoranges"
         else:
             action(target)
             report["applied"].append(name)
 
-    run("trail", effects.trail, roles.MODEL, lambda i: _trail(fig, i, palette.model, effects), needs_frames=True)
-    run("glow", effects.glow, roles.MODEL, lambda i: _glow(fig, i, palette.model, effects), needs_frames=False)
-    run("loss_progress", effects.loss_progress, roles.LOSS, lambda i: _loss_progress(fig, i, palette),
+    run("trail", effects.trail, roles.MODEL, lambda i: _trail(editor, i, palette.model, effects), needs_frames=True)
+    run("glow", effects.glow, roles.MODEL, lambda i: _glow(editor, i, palette.model, effects), needs_frames=False)
+    run("loss_progress", effects.loss_progress, roles.LOSS, lambda i: _loss_progress(editor, i, palette),
         needs_frames=True)
     if effects.residuals:
-        model = _find(fig, roles.MODEL)
-        data = _find_data(fig, fig.data[model]) if model is not None else None
+        model = editor.find(roles.MODEL)
+        data = editor.find_data(editor.data[model]) if model is not None else None
         if model is None or data is None:
             report["skipped"]["residuals"] = "no data points on the model's axes"
-        elif not _fixed_axes(fig, fig.data[model]):
+        elif not _fixed_axes(fig, editor.data[model]):
             report["skipped"]["residuals"] = "axis autoranges"
         else:
-            _residuals(fig, model, data, palette.accent)
+            _residuals(editor, model, data, palette.accent)
             report["applied"].append("residuals")
+    editor.commit()
     if effects.equation_delta:
         if animated and _equation_delta(fig, palette.increase, palette.decrease):
             report["applied"].append("equation_delta")
@@ -165,10 +256,10 @@ def _quiet(trace: Any, effect: str, **kwargs: Any) -> go.Scatter:
 # ── effects ──────────────────────────────────────────────────────────
 
 
-def _trail(fig: Any, index: int, color: str, effects: Any) -> None:
-    model = fig.data[index]
-    states = _states(fig, index)
-    stride = max(1, round(len(fig.frames) / _TRAIL_SPAN))
+def _trail(editor: _EffectEditor, index: int, color: str, effects: Any) -> None:
+    model = editor.data[index]
+    states = editor.states(index)
+    stride = max(1, round(len(states) / _TRAIL_SPAN))
     count = int(effects.trail)
     low, high = effects.trail_opacity
     opacities = [low + (high - low) * n / max(1, count - 1) for n in range(count)]
@@ -182,19 +273,23 @@ def _trail(fig: Any, index: int, color: str, effects: Any) -> None:
     thinned = [_thin(state) for state in states]
     base = [trace(initial, opacity, n) for n, opacity in enumerate(opacities)]
     per_frame = [
-        [go.Scatter(x=thinned[max(0, k - lag)][0], y=thinned[max(0, k - lag)][1]) for lag in lags]
-        for k in range(len(fig.frames))
+        [{"type": "scatter", "x": thinned[max(0, k - lag)][0], "y": thinned[max(0, k - lag)][1]} for lag in lags]
+        for k in range(len(states))
     ]
-    _insert(fig, index, base, per_frame)
+    editor.insert(index, base, per_frame)
 
 
-def _glow(fig: Any, index: int, color: str, effects: Any) -> None:
-    model = fig.data[index]
+def _glow(editor: _EffectEditor, index: int, color: str, effects: Any) -> None:
+    model = editor.data[index]
     x, y = _thin((model.x, model.y))
     base = [_quiet(model, "glow", x=x, y=y, mode="lines",
                    line={"color": color, "width": effects.glow_width}, opacity=effects.glow_opacity)]
-    per_frame = [[go.Scatter(x=x, y=y)] for x, y in map(_thin, _states(fig, index))] if fig.frames else []
-    _insert(fig, index, base, per_frame)
+    per_frame = (
+        [[{"type": "scatter", "x": tx, "y": ty}] for tx, ty in map(_thin, editor.states(index))]
+        if editor.animated
+        else []
+    )
+    editor.insert(index, base, per_frame)
 
 
 def _thin(state: tuple[Any, Any]) -> tuple[list[Any], list[Any]]:
@@ -246,36 +341,36 @@ def _residual_path(data_x: Any, data_y: Any, state: tuple[Any, Any]) -> tuple[li
     return xs, ys
 
 
-def _residuals(fig: Any, model_index: int, data_index: int, color: str) -> None:
+def _residuals(editor: _EffectEditor, model_index: int, data_index: int, color: str) -> None:
     import numpy as np
 
-    data = fig.data[data_index]
+    data = editor.data[data_index]
     data_x = np.asarray(data.x, dtype=float)[:_MAX_RESIDUALS]
     data_y = np.asarray(data.y, dtype=float)[:_MAX_RESIDUALS]
-    model = fig.data[model_index]
-    states = _states(fig, model_index) if fig.frames else []
+    model = editor.data[model_index]
+    states = editor.states(model_index) if editor.animated else []
 
     def path(state):
         return _residual_path(data_x, data_y, state)
 
     x0, y0 = path((model.x, model.y))
     base = [_quiet(model, "residuals", x=x0, y=y0, mode="lines", line={"color": color, "width": 1.4}, opacity=0.55)]
-    per_frame = [[go.Scatter(x=x, y=y)] for x, y in map(path, states)]
+    per_frame = [[{"type": "scatter", "x": x, "y": y}] for x, y in map(path, states)]
     # Under the data points, so every point stays visible on top of its segment.
-    _insert(fig, data_index, base, per_frame)
+    editor.insert(data_index, base, per_frame)
 
 
 def _finite(value: Any) -> bool:
     return value is not None and not (isinstance(value, float) and math.isnan(value))
 
 
-def _loss_progress(fig: Any, index: int, palette: Any) -> None:
-    loss = fig.data[index]
-    states = _states(fig, index)
+def _loss_progress(editor: _EffectEditor, index: int, palette: Any) -> None:
+    loss = editor.data[index]
+    states = editor.states(index)
     final_x, final_y = states[-1]
     future = [_quiet(loss, "loss_future", x=final_x, y=final_y, mode="lines",
                      line={"color": palette.loss, "width": 2, "dash": "dot"}, opacity=0.3)]
-    _insert(fig, index, future, [[] for _ in fig.frames])
+    editor.insert(index, future, [])
     loss_index = index + 1
 
     def comet(state):
@@ -290,7 +385,11 @@ def _loss_progress(fig: Any, index: int, palette: Any) -> None:
     def traces(state, base_style: bool):
         tail_x, tail_y, head_x, head_y = comet(state)
         if not base_style:
-            return [go.Scatter(x=tail_x, y=tail_y), go.Scatter(x=head_x, y=head_y), go.Scatter(x=head_x, y=head_y)]
+            return [
+                {"type": "scatter", "x": tail_x, "y": tail_y},
+                {"type": "scatter", "x": head_x, "y": head_y},
+                {"type": "scatter", "x": head_x, "y": head_y},
+            ]
         return [
             _quiet(loss, "comet_tail", x=tail_x, y=tail_y, mode="lines", line={"color": palette.accent, "width": 5}, opacity=0.55),
             _quiet(loss, "comet_halo", x=head_x, y=head_y, mode="markers", marker={"size": 22, "color": palette.accent},
@@ -299,8 +398,8 @@ def _loss_progress(fig: Any, index: int, palette: Any) -> None:
                    marker={"size": 10, "color": palette.accent, "line": {"color": palette.text, "width": 1.5}}),
         ]
 
-    base_state = (fig.data[loss_index].x, fig.data[loss_index].y)
-    _insert(fig, len(fig.data), traces(base_state, True), [traces(state, False) for state in states])
+    base_state = (editor.data[loss_index].x, editor.data[loss_index].y)
+    editor.insert(len(editor.data), traces(base_state, True), [traces(state, False) for state in states])
 
 
 def _equation_delta(fig: Any, increase: str, decrease: str) -> bool:
