@@ -575,7 +575,7 @@ python scripts/validate_notebook_policy.py
 Canonical notebooks are separated by audience:
 
 - [`notebooks/learn`](notebooks/learn) contains focused student lessons;
-- [`notebooks/qa`](notebooks/qa) contains 306 stable human visual-QA cases across
+- [`notebooks/qa`](notebooks/qa) contains 308 stable human visual-QA cases across
   model families, dimensionalities, data regimes, parameters, hyperparameters,
   provenance, motion, predictions, themes, formats, density, and sizes;
 - [`notebooks/archive`](notebooks/archive) preserves earlier phase notebooks and

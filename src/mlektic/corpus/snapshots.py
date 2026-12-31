@@ -194,7 +194,98 @@ def _numeric_substitution_tex(block: MathBlock, block_snap: BlockSnapshot) -> st
             op_sym = "+" if block.label == "Add" else "-"
             return rf"{_tex_matrix(in0.preview)} {op_sym} {_tex_matrix(in1.preview)} = {_tex_matrix(out0.preview)}"
 
+    if block.module_type in {"LayerNorm", "RMSNorm", "BatchNorm1d", "BatchNorm2d", "BatchNorm3d", "GroupNorm"}:
+        mean_v = in0.stats.mean
+        std_v = in0.stats.std
+        if mean_v is not None and std_v is not None:
+            mode_note = ""
+            if block.math and "mode" in block.math.hyperparameters:
+                m_txt = str(block.math.hyperparameters["mode"]).replace("_", r"\_")
+                mode_note = rf"\;\text{{[{m_txt}]}}"
+            return (
+                rf"\mu={mean_v:.3f},\;\sigma={std_v:.3f}:\;"
+                rf"{_tex_matrix(in0.preview, max_rows=2, max_cols=4)} \longrightarrow "
+                rf"{_tex_matrix(out0.preview, max_rows=2, max_cols=4)}{mode_note}"
+            )
+
+    if block.module_type in {"Softmax", "LogSoftmax"} or block.label in {"Softmax", "LogSoftmax", "softmax"}:
+        if in0.stats.numel <= 6 and out0.stats.numel <= 6:
+            op_name = "log\\,softmax" if "log" in (block.module_type or block.label).lower() else "softmax"
+            return rf"\operatorname{{{op_name}}}\!\left({_tex_matrix(in0.preview)}\right) = {_tex_matrix(out0.preview)}"
+
+    if block.label in {"scaled_dot_product_attention", "ScaledDotProductAttention"}:
+        return (
+            rf"\operatorname{{Attn}}(Q,K,V) = "
+            rf"{_tex_matrix(out0.preview, max_rows=3, max_cols=4)}"
+        )
+
+    if block.role == "loss" and out0.stats.mean is not None:
+        if in0.is_exact_preview and in0.stats.numel <= 6:
+            label = block.label.replace("_", r"\_")
+            return rf"\operatorname{{{label}}}\!\left({_tex_matrix(in0.preview)}\right) = {out0.stats.mean:.4f}"
+        return rf"\mathcal{{L}} = {out0.stats.mean:.4f}"
+
     return None
+
+
+def _verify_vjp_sanity(subject: Any, inputs: Any, input_kwargs: Mapping[str, Any] | None) -> Dict[str, Any]:
+    """Run a non-mutating autograd vs finite-difference check on small differentiable inputs."""
+    torch = _require_torch()
+    args, kwargs = _prepare_call(subject, inputs, input_kwargs)
+    first_tensor = next(
+        (t for t in args if isinstance(t, torch.Tensor) and t.is_floating_point() and t.numel() <= 32),
+        None,
+    )
+    if first_tensor is None:
+        return {"status": "skipped", "reason": "no small floating-point input tensor (numel <= 32)"}
+
+    was_training = getattr(subject, "training", None)
+    if hasattr(subject, "eval"):
+        subject.eval()
+    try:
+        x_probe = first_tensor.detach().clone().requires_grad_(True)
+        rest_args = [
+            a.detach().clone() if isinstance(a, torch.Tensor) else a
+            for a in args[1:]
+        ]
+        with torch.enable_grad():
+            out = subject(x_probe, *rest_args, **dict(kwargs))
+            out_t = out[0] if isinstance(out, (tuple, list)) else out
+            if not isinstance(out_t, torch.Tensor) or not out_t.is_floating_point() or not out_t.requires_grad:
+                return {"status": "skipped", "reason": "output is not differentiable with respect to input"}
+            scalar = out_t.sum()
+            grad = torch.autograd.grad(scalar, x_probe, retain_graph=False, allow_unused=True)[0]
+            if grad is None:
+                return {"status": "skipped", "reason": "input gradient is unused"}
+
+        eps = 1e-3 if x_probe.dtype == torch.float32 else 1e-6
+        idx = (0,) * x_probe.ndim
+        x_plus = x_probe.detach().clone()
+        x_minus = x_probe.detach().clone()
+        x_plus[idx] += eps
+        x_minus[idx] -= eps
+        with torch.no_grad():
+            o_plus = subject(x_plus, *rest_args, **dict(kwargs))
+            o_minus = subject(x_minus, *rest_args, **dict(kwargs))
+            o_plus = o_plus[0] if isinstance(o_plus, (tuple, list)) else o_plus
+            o_minus = o_minus[0] if isinstance(o_minus, (tuple, list)) else o_minus
+            fd = float((o_plus.sum() - o_minus.sum()).item() / (2.0 * eps))
+        ag = float(grad[idx].item())
+        abs_err = abs(ag - fd)
+        rel_err = abs_err / max(abs(ag), abs(fd), 1e-8)
+        ok = bool(math.isfinite(abs_err) and (abs_err < 1e-2 or rel_err < 5e-2))
+        return {
+            "status": "passed" if ok else "mismatch",
+            "autograd": ag,
+            "finite_diff": fd,
+            "abs_error": abs_err,
+            "rel_error": rel_err,
+        }
+    except Exception as exc:  # noqa: BLE001 - diagnostic helper never breaks capture
+        return {"status": "skipped", "reason": f"{type(exc).__name__}: {exc}"}
+    finally:
+        if was_training is True and hasattr(subject, "train"):
+            subject.train()
 
 
 class MathObserver:
@@ -278,6 +369,7 @@ class MathObserver:
         metrics: Mapping[str, Any] | None = None,
         capture_grads: bool = False,
         run_forward: bool = True,
+        verify_vjp: bool = False,
     ) -> MathSnapshot:
         """Capture a point-in-time mathematical photograph without mutating model state.
 
@@ -299,6 +391,8 @@ class MathObserver:
                 attached at the moment of capture.
             run_forward: Set ``False`` to record only parameter/gradient/loss
                 state without running an extra forward observation pass.
+            verify_vjp: When ``True``, run a non-mutating autograd vs
+                finite-difference sanity check on small floating-point inputs.
 
         Returns:
             Newly captured :class:`MathSnapshot` appended to the observer.
@@ -584,6 +678,20 @@ class MathObserver:
             if math.isfinite(val):
                 clean_metrics[str(k)] = val
 
+        vjp_info = (
+            _verify_vjp_sanity(self.subject, inputs, input_kwargs)
+            if verify_vjp and inputs is not None
+            else None
+        )
+        snap_metadata: Dict[str, Any] = {
+            "activation_mode": "eval" if is_module and forward_output is not None else None,
+            "loss_source": "provided" if loss is not None else (
+                "reevaluated" if "training_loss" in captured_io else None
+            ),
+        }
+        if vjp_info is not None:
+            snap_metadata["vjp_verification"] = vjp_info
+
         snap_id = f"snap_{len(self._snapshots)}_{tag}"
         snap = MathSnapshot(
             id=snap_id,
@@ -596,12 +704,7 @@ class MathObserver:
             optimizer_lr=lrs,
             optimizer_state_norms=opt_state_norms,
             blocks=block_snapshots,
-            metadata={
-                "activation_mode": "eval" if is_module and forward_output is not None else None,
-                "loss_source": "provided" if loss is not None else (
-                    "reevaluated" if "training_loss" in captured_io else None
-                ),
-            },
+            metadata=snap_metadata,
         )
         self._snapshots.append(snap)
         return snap
@@ -709,6 +812,7 @@ def capture_snapshot(
     config: SnapshotConfig | None = None,
     title: str | None = None,
     theme: str = "davinci",
+    verify_vjp: bool = False,
 ) -> MathCorpusDocument:
     """Capture a one-shot mathematical corpus document with a single snapshot.
 
@@ -731,6 +835,8 @@ def capture_snapshot(
         config: Optional :class:`SnapshotConfig` bounding previews/histograms.
         title: Optional document heading.
         theme: Default Mlektic skin name (defaults to ``"davinci"``).
+        verify_vjp: When ``True``, run a non-mutating autograd vs
+            finite-difference sanity check on small floating-point inputs.
 
     Returns:
         :class:`MathCorpusDocument` containing the graph and captured snapshot.
@@ -755,6 +861,7 @@ def capture_snapshot(
         input_kwargs=input_kwargs,
         targets=targets,
         capture_grads=True,
+        verify_vjp=verify_vjp,
     )
     return observer.to_document(title=title, theme=resolved_theme)
 
@@ -776,6 +883,7 @@ def build_math_corpus(
     config: SnapshotConfig | None = None,
     title: str | None = None,
     theme: str = "davinci",
+    verify_vjp: bool = False,
 ) -> MathCorpusDocument:
     """Build a complete ``MathCorpusDocument`` for any PyTorch model or function.
 
@@ -797,6 +905,8 @@ def build_math_corpus(
         config: Optional :class:`SnapshotConfig`.
         title: Optional document title.
         theme: Default Mlektic skin name (defaults to ``"davinci"``).
+        verify_vjp: When ``True``, run a non-mutating autograd vs
+            finite-difference sanity check on small floating-point inputs.
 
     Returns:
         Complete :class:`MathCorpusDocument`.
@@ -818,6 +928,7 @@ def build_math_corpus(
             config=config,
             title=title,
             theme=resolved_theme,
+            verify_vjp=verify_vjp,
         )
 
     policy = normalize_depth_policy(depth)

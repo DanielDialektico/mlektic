@@ -1419,6 +1419,34 @@ values, captions, cards, curves, and colour bars must stay readable.
             "alias_doc=build_math_corpus(blob_model,blob_X[:4],targets=blob_y[:4],loss_fn=blob_loss,depth='all',title='Alias_Theme_Check',theme='academic')\n"
             "display(display_corpus_html(alias_doc,height=640))",
         ),
+        (
+            "NN-CORPUS-DIFF-AND-DIAG",
+            "architecture diff, summary, compute budget, health alerts, and verify_vjp in mlektic.corpus",
+            "import torch.nn as nn\n"
+            "from mlektic.corpus import build_math_corpus, diff_corpus, display_corpus_html\n"
+            "alt_model=nn.Sequential(nn.Linear(2,8),nn.GELU(),nn.Linear(8,1))\n"
+            "doc_a=build_math_corpus(blob_model,blob_X[:4],title='Before',depth='all')\n"
+            "doc_b=build_math_corpus(alt_model,blob_X[:4],title='After',depth='all',verify_vjp=True)\n"
+            "print(diff_corpus(doc_a,doc_b).summary())\n"
+            "print(doc_b.summary())\n"
+            "display(display_corpus_html(doc_b,height=640))",
+        ),
+        (
+            "NN-CORPUS-FOLD-REPEAT",
+            "repeated homogeneous ModuleList stack with Fold xN toggle, FLOPs column, and layer picker",
+            "import torch.nn as nn\n"
+            "from mlektic.corpus import build_math_corpus, display_corpus_html\n"
+            "class _RepeatStack(nn.Module):\n"
+            " def __init__(self):\n"
+            "  super().__init__()\n"
+            "  self.blocks=nn.ModuleList([nn.Sequential(nn.Linear(4,4),nn.ReLU()) for _ in range(4)])\n"
+            " def forward(self,x):\n"
+            "  for blk in self.blocks: x=blk(x)\n"
+            "  return x\n"
+            "rep_doc=build_math_corpus(_RepeatStack(),torch.randn(2,4),depth='all',title='Repeated_Stack')\n"
+            "print('Groups:', [g.count for g in rep_doc.repeated_groups()], 'FLOPs:', rep_doc.compute_budget()['total_flops'])\n"
+            "display(display_corpus_html(rep_doc,height=640))",
+        ),
     ]
     for item in geometry_cases:
         cells.extend(case(*item))
@@ -3400,6 +3428,8 @@ def build_manifest() -> None:
             "NN-CORPUS-CODEX",
             "NN-CORPUS-RECORDER",
             "NN-CORPUS-IFRAME-ALIAS",
+            "NN-CORPUS-DIFF-AND-DIAG",
+            "NN-CORPUS-FOLD-REPEAT",
         ],
         "codeasdoc/history_semantics.rst": [
             "MOTION-NATIVE-SLOW",

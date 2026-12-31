@@ -3,10 +3,17 @@
 
   const dataEl = document.getElementById("corpus-data");
   const themesEl = document.getElementById("corpus-themes");
+  const analysisEl = document.getElementById("corpus-analysis");
   if (!dataEl) return;
 
   const DOC = JSON.parse(dataEl.textContent);
   const THEMES = themesEl ? JSON.parse(themesEl.textContent) : {};
+  const ANALYSIS = analysisEl ? JSON.parse(analysisEl.textContent) : { compute: { blocks: {} }, repeated_groups: [], health_by_snapshot: {} };
+  const REPEATED_GROUPS = ANALYSIS.repeated_groups || [];
+  const REPEAT_BY_MEMBER = Object.create(null);
+  for (const grp of REPEATED_GROUPS) {
+    for (const mid of grp.member_ids || []) REPEAT_BY_MEMBER[mid] = grp;
+  }
   const GRAPH = DOC.graph;
   const BLOCK_MAP = Object.create(null);
   for (const blk of GRAPH.blocks) {
@@ -36,6 +43,8 @@
     colorMode: "role",
     flowMode: "forward",
     abstraction: "math",
+    foldRepeats: false,
+    anomaliesOnly: false,
     foldedCount: 0,
     searchQuery: "",
     searchMatches: [],
@@ -386,6 +395,35 @@
       }
     }
     state.foldedCount = foldedCount;
+
+    if (state.foldRepeats && REPEATED_GROUPS.length) {
+      const hiddenRep = new Set();
+      const repMap = Object.create(null);
+      for (const grp of REPEATED_GROUPS) {
+        const members = (grp.member_ids || []).filter((id) => cards.some((b) => b.id === id));
+        if (members.length < 2) continue;
+        const head = members[0];
+        for (let i = 1; i < members.length; i++) {
+          hiddenRep.add(members[i]);
+          repMap[members[i]] = head;
+        }
+      }
+      if (hiddenRep.size) {
+        const remapped = [];
+        const rSeen = new Set();
+        for (const e of edges) {
+          const src = repMap[e.source] || e.source;
+          const tgt = repMap[e.target] || e.target;
+          if (src === tgt) continue;
+          const key = `${src}|${tgt}|${e.kind || "data"}`;
+          if (rSeen.has(key)) continue;
+          rSeen.add(key);
+          remapped.push({ ...e, id: key, source: src, target: tgt });
+        }
+        edges = remapped;
+        cards = cards.filter((b) => !hiddenRep.has(b.id));
+      }
+    }
 
     const visibleCardIds = new Set(cards.map((b) => b.id));
     const hasVisibleDescendant = Object.create(null);
@@ -1509,8 +1547,17 @@
     const math = blk.math || {};
     const status = math.math_status || "generic";
     const metaParts = [blk.role, blk.kind && blk.kind !== blk.role ? blk.kind : null, `${status} math`].filter(Boolean);
-    badges.innerHTML = `<span class="inspector-kicker">${esc(metaParts.join(" \u00b7 "))}</span>`;
-    titleEl.textContent = blk.label;
+    const snapNow = getActiveSnapshot();
+    const blkFindings = snapNow && ANALYSIS.health_by_snapshot && ANALYSIS.health_by_snapshot[snapNow.id]
+      ? ANALYSIS.health_by_snapshot[snapNow.id].filter((f) => f.block_id === blk.id)
+      : [];
+    const alertBadge = blkFindings.length
+      ? ` <span class="health-pill ${blkFindings.some((f) => f.severity === "error") ? "error" : "warning"}">${blkFindings.length} alert${blkFindings.length > 1 ? "s" : ""}</span>`
+      : "";
+    const repGroup = REPEAT_BY_MEMBER[blk.id];
+    const repBadge = repGroup ? ` <span class="health-pill">&times;${repGroup.count}</span>` : "";
+    badges.innerHTML = `<span class="inspector-kicker">${esc(metaParts.join(" \u00b7 "))}</span>${repBadge}${alertBadge}`;
+    titleEl.textContent = repGroup && state.foldRepeats ? `${blk.label} \u00d7 ${repGroup.count}` : blk.label;
     pathEl.textContent = `${blk.qualified_name} (depth ${blk.depth})`;
 
     const isComposite = blk.children_ids && blk.children_ids.length > 0;
@@ -1538,7 +1585,27 @@
         state.flowMode === "backward" && math.backward
           ? `<div class="monograph-section"><h3>Active Autograd Rule (&nabla;L)</h3>${wrapEquationHtml(math.backward, true)}</div>`
           : "";
+      const repPickerHtml =
+        repGroup && repGroup.member_ids && repGroup.member_ids.length > 1
+          ? `<div class="monograph-section"><h3>Repeated Stack (&times;${repGroup.count})</h3><div class="repeat-picker">` +
+            repGroup.member_ids
+              .map((mid, idx) => {
+                const activeCls = mid === blk.id ? " active" : "";
+                return `<button type="button" class="btn small${activeCls}" data-jump-block="${esc(mid)}">Layer ${idx + 1}</button>`;
+              })
+              .join("") +
+            `</div></div>`
+          : "";
+      const findingsHtml = blkFindings.length
+        ? `<div class="monograph-section"><h3>Health Alerts</h3>` +
+          blkFindings
+            .map((f) => `<p class="annotation-note"><span class="health-pill ${esc(f.severity)}">${esc(f.kind)}</span> ${esc(f.message)}</p>`)
+            .join("") +
+          `</div>`
+        : "";
       bodyEl.innerHTML = `
+        ${repPickerHtml}
+        ${findingsHtml}
         ${backwardCallout}
         <div class="monograph-section">
           <h3>Tensor Space Map</h3>
@@ -1771,14 +1838,25 @@
 
     const snap = getActiveSnapshot();
     const base = getBaselineSnapshot();
+    const healthList = snap && ANALYSIS.health_by_snapshot && ANALYSIS.health_by_snapshot[snap.id]
+      ? ANALYSIS.health_by_snapshot[snap.id]
+      : [];
+    const healthByBlock = Object.create(null);
+    for (const f of healthList) {
+      if (!healthByBlock[f.block_id]) healthByBlock[f.block_id] = [];
+      healthByBlock[f.block_id].push(f);
+    }
+    const computeBlocks = (ANALYSIS.compute && ANALYSIS.compute.blocks) || {};
 
-    const rows = sourceBlocks.map((blk) => {
+    let rows = sourceBlocks.map((blk) => {
       const m = blockMetric(blk.id, snap);
       const d = blockParamDelta(blk.id, base, snap);
       const paramsCount = (blk.parameters || []).reduce(
         (acc, p) => acc + (p.kind === "parameter" ? (p.numel || 0) : 0),
         0
       );
+      const cEst = computeBlocks[blk.id] || {};
+      const alerts = healthByBlock[blk.id] || [];
       const inFmt = (blk.inputs || []).length
         ? (blk.inputs || []).map((s) => `<span class="shape-token">${esc(formatShape([s]))}</span>`).join(", ")
         : "\u2014";
@@ -1792,12 +1870,18 @@
         role: blk.role,
         shapes: `${inFmt} \u2192 ${outFmt}`,
         params: paramsCount,
+        flops: cEst.flops != null ? cEst.flops : null,
         act_mean: m ? m.actMean : null,
         act_l2: m ? m.actL2 : null,
         grad_l2: m ? m.gradL2 : null,
         param_delta: d,
+        health: alerts.length,
+        alerts,
       };
     });
+    if (state.anomaliesOnly) {
+      rows = rows.filter((r) => r.health > 0);
+    }
 
     const maxActL2 = Math.max(1e-9, ...rows.map((r) => r.act_l2 || 0));
 
@@ -1820,6 +1904,9 @@
     tbody.innerHTML = rows
       .map((r) => {
         const barW = r.act_l2 != null ? Math.round((r.act_l2 / maxActL2) * 44) : 0;
+        const healthCell = r.health
+          ? `<span class="health-pill ${r.alerts.some((f) => f.severity === "error") ? "error" : "warning"}" title="${esc(r.alerts.map((f) => f.message).join("; "))}">${r.health} alert${r.health > 1 ? "s" : ""}</span>`
+          : `<span class="muted small">OK</span>`;
         return (
           `<tr data-jump="${esc(r.blk.id)}">` +
             `<td class="mono">${esc(r.qualified_name)}</td>` +
@@ -1827,10 +1914,12 @@
             `<td><span class="role-tag">${esc(r.role)}</span></td>` +
             `<td class="mono small">${r.shapes}</td>` +
             `<td>${r.params.toLocaleString()}</td>` +
+            `<td class="mono small">${r.flops != null ? r.flops.toLocaleString() : "\u2014"}</td>` +
             `<td>${fmtNum(r.act_mean)}</td>` +
             `<td><span class="micro-bar-wrap">${fmtNum(r.act_l2)}${barW ? `<span class="micro-bar" style="width:${barW}px"></span>` : ""}</span></td>` +
             `<td>${fmtNum(r.grad_l2)}</td>` +
             `<td>${fmtNum(r.param_delta)}</td>` +
+            `<td>${healthCell}</td>` +
           `</tr>`
         );
       })
@@ -1925,6 +2014,23 @@
     return lines.join("\n");
   }
 
+  function buildSvgExport() {
+    const svg = document.getElementById("graph-svg");
+    if (!svg) return "";
+    const clone = svg.cloneNode(true);
+    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    const cs = getComputedStyle(document.body);
+    const vars = [
+      "--bg", "--surface", "--text", "--muted", "--accent", "--node-bg",
+      "--node-terminal", "--node-inline", "--font-display", "--font-body", "--font-mono",
+    ];
+    const decls = vars.map((v) => `${v}:${cs.getPropertyValue(v).trim()}`).join(";");
+    const styleEl = document.createElementNS("http://www.w3.org/2000/svg", "style");
+    styleEl.textContent = `svg{${decls};background:var(--bg);font-family:var(--font-body);color:var(--text);} text{fill:var(--text);}`;
+    clone.insertBefore(styleEl, clone.firstChild);
+    return new XMLSerializer().serializeToString(clone);
+  }
+
   function downloadFile(filename, content, mime) {
     const blob = new Blob([content], { type: mime });
     const url = URL.createObjectURL(blob);
@@ -2011,6 +2117,10 @@
 
     const snapSelect = document.getElementById("snapshot-select");
     const baseSelect = document.getElementById("baseline-select");
+    const foldBtn = document.getElementById("fold-repeat-btn");
+    if (foldBtn && REPEATED_GROUPS.length) {
+      foldBtn.hidden = false;
+    }
     if (!SNAPSHOTS.length) {
       snapSelect.innerHTML = `<option value="">No snapshots</option>`;
       baseSelect.innerHTML = `<option value="">No snapshots</option>`;
@@ -2161,10 +2271,35 @@
           if (snapSel) snapSel.value = sid;
           renderAll();
         }
+        return;
+      }
+      const jumpBlk = e.target.closest("[data-jump-block]");
+      if (jumpBlk) {
+        const bid = jumpBlk.dataset.jumpBlock;
+        if (bid && BLOCK_MAP[bid]) {
+          state.selectedId = bid;
+          renderAll();
+        }
       }
     });
 
     const searchInput = document.getElementById("search-input");
+    const foldRepeatBtn = document.getElementById("fold-repeat-btn");
+    if (foldRepeatBtn) {
+      foldRepeatBtn.addEventListener("click", () => {
+        state.foldRepeats = !state.foldRepeats;
+        foldRepeatBtn.classList.toggle("active", state.foldRepeats);
+        foldRepeatBtn.textContent = state.foldRepeats ? "Unfold \u00d7N" : "Fold \u00d7N";
+        renderAll();
+      });
+    }
+    const anomaliesToggle = document.getElementById("anomalies-only-toggle");
+    if (anomaliesToggle) {
+      anomaliesToggle.addEventListener("change", (e) => {
+        state.anomaliesOnly = Boolean(e.target.checked);
+        renderDiagnosticsTable();
+      });
+    }
     searchInput.addEventListener("input", (e) => {
       state.searchQuery = e.target.value;
       updateSearchMatches(false);
@@ -2192,6 +2327,7 @@
       if (!action) return;
       if (action === "copy-tex" && navigator.clipboard) navigator.clipboard.writeText(buildLatexText());
       else if (action === "download-tex") downloadFile("corpus.tex", buildLatexText(), "application/x-tex");
+      else if (action === "download-svg") downloadFile("corpus-graph.svg", buildSvgExport(), "image/svg+xml");
       else if (action === "download-md") downloadFile("corpus.md", buildMarkdownText(), "text/markdown");
       else if (action === "download-json") downloadFile("corpus.json", JSON.stringify(DOC, null, 2), "application/json");
       expMenu.hidden = true;

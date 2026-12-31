@@ -155,7 +155,7 @@ doc = build_math_corpus(scaled_dot_attention, (q, k, v), depth="all")
 
 ## 5. Custom Mathematical Blocks (`register_math_block`)
 
-The registry includes **125 built-in definitions** (54 modules, 54 functional ops, 8 losses, 5 optimizers, 4 schedulers). Add your own constructs at runtime:
+The registry includes **131 built-in definitions** (54 modules, 54 functional ops, 11 losses, 5 optimizers, 7 schedulers), including `HuberLoss`, `CosineEmbeddingLoss`, `TripletMarginLoss`, `OneCycleLR`, `LinearLR`, and `SequentialLR`. `BatchNorm*` and `Dropout*` record explicit `train` vs `eval` mode semantics. Add your own constructs at runtime:
 
 ```python
 from mlektic.corpus import register_math_block
@@ -202,11 +202,20 @@ from mlektic.corpus import (
 )
 
 export_corpus_html(doc, "report.html", theme="davinci")
-export_corpus_latex(doc, "report.tex")
+export_corpus_html(doc, "offline_report.html", katex_dir="path/to/katex")
+export_corpus_latex(doc, "report.tex", standalone=True)
 export_corpus_markdown(doc, "report.md")
 export_corpus_json(doc, "report.json")
-# Notebook inline display:
-# display_corpus_html(doc)
+# Notebook inline display (isolated iframe):
+# display_corpus_html(doc, height=760)
+
+# Interactive console exploration & architecture diff
+from mlektic.corpus import diff_corpus
+print(doc.summary())
+print(doc.explain("Linear"))
+print(doc.diagnose())
+print(doc.compute_budget())
+print(diff_corpus(doc_before, doc_after).summary())
 ```
 
 ---

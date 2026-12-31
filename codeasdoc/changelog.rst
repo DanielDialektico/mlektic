@@ -27,6 +27,16 @@ off with one argument:
 Added
 -----
 
+- **``mlektic.corpus`` analysis, folding, diagnostics, and offline export**:
+  ``diff_corpus``, ``detect_repeated_groups`` (``Fold ×N`` in the viewer),
+  ``estimate_corpus_compute`` (FLOPs/MACs/bytes), ``diagnose_snapshot``
+  (health alerts + **Anomalies only** filter), ``MathCorpusDocument``
+  helpers (``summary``, ``explain``, ``find``, ``diagnose``), ``verify_vjp``,
+  expanded numeric substitutions, ``HuberLoss``/``CosineEmbeddingLoss``/
+  ``TripletMarginLoss`` and ``OneCycleLR``/``LinearLR``/``SequentialLR``,
+  bidirectional barycenter DAG layout, ``Download .svg``,
+  ``export_corpus_latex(..., standalone=True)``, and ``katex_dir`` offline
+  inlining (see :doc:`torch_corpus`);
 - **Model-aware dispatch (``mlektic.suggest_views``, ``mlektic.visualize``)**:
   discover recommended views or route Scikit-learn estimators, Pipelines, and
   PyTorch ``torch.nn.Module`` instances directly without eagerly importing

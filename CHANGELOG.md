@@ -34,6 +34,25 @@ back off with one argument.
   three or more inputs; `show_diagnostics=False` leaves it out.
 
 ### Added
+- **`mlektic.corpus.analysis` (torch-free)**: architecture comparison
+  (`diff_corpus`, `CorpusDiff`), repeated homogeneous sibling detection
+  (`detect_repeated_groups`, `RepeatedBlockGroup`), analytical FLOPs/MACs and
+  activation-memory estimates (`estimate_block_compute`,
+  `estimate_corpus_compute`), and numerical health diagnostics
+  (`diagnose_snapshot`, `HealthFinding`).
+- **`MathCorpusDocument` quick-exploration methods**: `summary()`, `explain()`,
+  `find()`, `diagnose()`, `repeated_groups()`, and `compute_budget()`.
+- **Corpus viewer & export upgrades**: `Download .svg` graph export,
+  `Fold ×N` repeated-block folding with Inspector layer picker, **FLOPs**,
+  **Health**, and **Anomalies only** Tensor Ledger controls,
+  `export_corpus_latex(..., standalone=True)`, offline
+  `katex_dir=...` asset inlining in `render_corpus_html` /
+  `export_corpus_html`, optional `verify_vjp=True` autograd sanity checks,
+  expanded numeric substitutions (`LayerNorm`/`RMSNorm`/`BatchNorm*`,
+  `Softmax`, `scaled_dot_product_attention`, losses), 3-pass bidirectional
+  barycenter DAG layout, and 6 new registry definitions (`HuberLoss`,
+  `CosineEmbeddingLoss`, `TripletMarginLoss`, `OneCycleLR`, `LinearLR`,
+  `SequentialLR`).
 - **Model-aware dispatch (`mlektic.suggest_views`, `mlektic.visualize`)**:
   inspect recommended views or route Scikit-learn estimators, Pipelines, and
   PyTorch `torch.nn.Module` instances directly to their primary visualizer

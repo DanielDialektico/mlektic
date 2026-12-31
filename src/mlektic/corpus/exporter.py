@@ -8,6 +8,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Iterable
 
+from .analysis import detect_repeated_groups, diagnose_snapshot, estimate_corpus_compute
 from .ir import MathCorpusDocument
 from .themes import (
     build_font_links_html,
@@ -21,12 +22,40 @@ def _load_viewer_asset(filename: str) -> str:
     return resources.files("mlektic.corpus.viewer").joinpath(filename).read_text(encoding="utf-8")
 
 
-def render_corpus_html(doc: MathCorpusDocument, *, theme: str | None = None) -> str:
+def _katex_tags_html(katex_dir: str | Path | None) -> str:
+    """Return CDN tags (default) or inlined local KaTeX assets for 100% offline HTML."""
+    if katex_dir is None:
+        return (
+            '  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" '
+            'crossorigin="anonymous">\n'
+            '  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" '
+            'crossorigin="anonymous"></script>'
+        )
+    base = Path(katex_dir).expanduser().resolve()
+    css_path = base / "katex.min.css"
+    js_path = base / "katex.min.js"
+    if not css_path.is_file() or not js_path.is_file():
+        raise FileNotFoundError(
+            f"katex_dir must contain katex.min.css and katex.min.js; checked {base}."
+        )
+    katex_css = css_path.read_text(encoding="utf-8")
+    katex_js = js_path.read_text(encoding="utf-8").replace("</script", r"<\/script")
+    return f"  <style id=\"katex-inline-css\">\n{katex_css}\n  </style>\n  <script>\n{katex_js}\n  </script>"
+
+
+def render_corpus_html(
+    doc: MathCorpusDocument,
+    *,
+    theme: str | None = None,
+    katex_dir: str | Path | None = None,
+) -> str:
     """Render a standalone interactive HTML web viewer for *doc*.
 
     Args:
         doc: The :class:`MathCorpusDocument` to embed.
         theme: Optional Mlektic skin override (defaults to ``"davinci"``).
+        katex_dir: Optional directory containing local ``katex.min.css`` and
+            ``katex.min.js`` to inline for completely offline viewing.
     """
     resolved_theme = resolve_corpus_theme(theme if theme is not None else doc.theme)
     theme_class = f"skin-{resolved_theme}"
@@ -41,15 +70,27 @@ def render_corpus_html(doc: MathCorpusDocument, *, theme: str | None = None) -> 
         ensure_ascii=False,
         allow_nan=False,
     ).replace("</", r"<\/")
-    fonts_html = build_font_links_html(resolved_theme)
+    analysis_payload = {
+        "compute": estimate_corpus_compute(doc.graph),
+        "repeated_groups": [g.to_dict() for g in detect_repeated_groups(doc.graph)],
+        "health_by_snapshot": {
+            snap.id: [f.to_dict() for f in diagnose_snapshot(doc.graph, snap)]
+            for snap in doc.snapshots.snapshots
+        },
+    }
+    analysis_json = json.dumps(analysis_payload, ensure_ascii=False, allow_nan=False).replace("</", r"<\/")
+    fonts_html = build_font_links_html(resolved_theme) if katex_dir is None else ""
+    katex_html = _katex_tags_html(katex_dir)
 
     return (
         template.replace("__MLECTIC_CORPUS_TITLE__", escape(doc.title))
         .replace("__MLECTIC_CORPUS_FONTS__", fonts_html)
+        .replace("__MLECTIC_CORPUS_KATEX__", katex_html)
         .replace("__MLECTIC_CORPUS_THEME_CLASS__", theme_class)
         .replace("__MLECTIC_CORPUS_ACTIVE_THEME__", escape(resolved_theme))
         .replace("__MLECTIC_CORPUS_CSS__", css)
         .replace("__MLECTIC_CORPUS_THEMES_JSON__", themes_json)
+        .replace("__MLECTIC_CORPUS_ANALYSIS_JSON__", analysis_json)
         .replace("__MLECTIC_CORPUS_JSON__", payload_json)
         .replace("__MLECTIC_CORPUS_JS__", js)
     )
@@ -60,6 +101,7 @@ def export_corpus_html(
     path: str | Path = "mlektic_corpus_report.html",
     *,
     theme: str | None = None,
+    katex_dir: str | Path | None = None,
 ) -> Path:
     """Write the interactive mathematical corpus HTML report to *path* and return its resolved path.
 
@@ -68,13 +110,14 @@ def export_corpus_html(
         path: Output HTML file path. Parent directories are created automatically.
         theme: Optional Mlektic skin override (for example ``"davinci"``,
             ``"blueprint"``, or ``"chalkboard"``).
+        katex_dir: Optional local KaTeX asset directory for offline rendering.
 
     Returns:
         Resolved :class:`pathlib.Path` pointing to the written HTML file.
     """
     destination = Path(path).expanduser().resolve()
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(render_corpus_html(doc, theme=theme), encoding="utf-8")
+    destination.write_text(render_corpus_html(doc, theme=theme, katex_dir=katex_dir), encoding="utf-8")
     return destination
 
 
@@ -144,6 +187,7 @@ def export_corpus_latex(
     *,
     expanded_ids: Iterable[str] | None = None,
     snapshot_id: str | None = None,
+    standalone: bool = False,
 ) -> str | Path:
     """Render the visible mathematical corpus to LaTeX (and optionally write to *path*).
 
@@ -154,6 +198,8 @@ def export_corpus_latex(
             which granularity slice to serialize.
         snapshot_id: Optional snapshot ID or tag whose literal numeric
             substitutions are appended after block equations.
+        standalone: When ``True``, emit a complete compilable ``article``
+            document with ``amsmath``/``amssymb`` preamble ready for Overleaf.
 
     Returns:
         Rendered LaTeX string if *path* is ``None``, otherwise the resolved
@@ -194,6 +240,19 @@ def export_corpus_latex(
                 lines.append(rf"\[ {b_snap.numeric_substitution_tex} \]")
 
     content = "\n\n".join(lines) + "\n"
+    if standalone:
+        content = (
+            "\\documentclass[11pt]{article}\n"
+            "\\usepackage[utf8]{inputenc}\n"
+            "\\usepackage{amsmath,amssymb,geometry}\n"
+            "\\geometry{margin=1in}\n"
+            f"\\title{{{_escape_latex_text(doc.title)}}}\n"
+            "\\date{}\n"
+            "\\begin{document}\n"
+            "\\maketitle\n\n"
+            f"{content}"
+            "\\end{document}\n"
+        )
     if path is None:
         return content
     destination = Path(path).expanduser().resolve()

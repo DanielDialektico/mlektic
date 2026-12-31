@@ -5,8 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>__MLECTIC_CORPUS_TITLE__</title>
   __MLECTIC_CORPUS_FONTS__
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+__MLECTIC_CORPUS_KATEX__
   <style id="corpus-styles">
 __MLECTIC_CORPUS_CSS__
   </style>
@@ -63,6 +62,7 @@ __MLECTIC_CORPUS_CSS__
           <div id="export-menu" class="dropdown-menu" hidden>
             <button data-export="copy-tex">Copy Visible LaTeX</button>
             <button data-export="download-tex">Download .tex</button>
+            <button data-export="download-svg">Download .svg</button>
             <button data-export="download-md">Download .md</button>
             <button data-export="download-json">Download .json</button>
           </div>
@@ -95,6 +95,7 @@ __MLECTIC_CORPUS_CSS__
                 <button type="button" class="seg-btn active" data-abstraction="math" title="Contract pure tensor shape/indexing plumbing ops">Math View</button>
                 <button type="button" class="seg-btn" data-abstraction="raw" title="Show all raw FX operations including view/transpose/getattr">Raw Ops</button>
               </div>
+              <button id="fold-repeat-btn" class="btn btn-ghost small" hidden title="Fold repeated homogeneous blocks into xN cards">Fold &times;N</button>
               <div id="breadcrumbs" class="breadcrumbs"></div>
             </div>
             <div class="hud-right">
@@ -198,6 +199,10 @@ __MLECTIC_CORPUS_CSS__
         <div class="table-toolbar">
           <div class="table-toolbar-left">
             <input id="table-search-input" type="search" placeholder="Filter ledger by path, type, or role...">
+            <label class="control-item checkbox-item">
+              <input type="checkbox" id="anomalies-only-toggle">
+              <span>Anomalies only</span>
+            </label>
             <span id="table-count-note" class="mono small muted"></span>
           </div>
           <div class="scope-switch" role="group" aria-label="Ledger scope">
@@ -214,10 +219,12 @@ __MLECTIC_CORPUS_CSS__
                 <th data-sort="role">Role <span class="sort-ind"></span></th>
                 <th data-sort="shapes">Tensor Map <span class="sort-ind"></span></th>
                 <th data-sort="params">Params <span class="sort-ind"></span></th>
+                <th data-sort="flops">FLOPs <span class="sort-ind"></span></th>
                 <th data-sort="act_mean">Act Mean <span class="sort-ind"></span></th>
                 <th data-sort="act_l2">Act L2 <span class="sort-ind"></span></th>
                 <th data-sort="grad_l2">Grad L2 <span class="sort-ind"></span></th>
                 <th data-sort="param_delta">Param &Delta; L2 <span class="sort-ind"></span></th>
+                <th data-sort="health">Health <span class="sort-ind"></span></th>
               </tr>
             </thead>
             <tbody id="diagnostics-tbody"></tbody>
@@ -228,6 +235,7 @@ __MLECTIC_CORPUS_CSS__
   </div>
 
   <script id="corpus-themes" type="application/json">__MLECTIC_CORPUS_THEMES_JSON__</script>
+  <script id="corpus-analysis" type="application/json">__MLECTIC_CORPUS_ANALYSIS_JSON__</script>
   <script id="corpus-data" type="application/json">__MLECTIC_CORPUS_JSON__</script>
   <script>
 __MLECTIC_CORPUS_JS__

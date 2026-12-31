@@ -65,19 +65,40 @@ def compute_layout(
     for bid in block_ids:
         columns[ranks[bid]].append(bid)
 
-    # Order within each rank by average predecessor y-index (barycenter heuristic)
-    row_index: Dict[str, float] = {}
-    for rank in sorted(columns):
-        col = columns[rank]
-        if rank > 0:
+    # Order within each rank using 3 bidirectional (top-down + bottom-up) barycenter sweeps
+    # to reduce edge crossings in branched and residual DAGs while staying deterministic.
+    block_order = {bid: idx for idx, bid in enumerate(block_ids)}
+    rank_keys = sorted(columns)
+    row_index: Dict[str, float] = {
+        bid: float(idx) for col in columns.values() for idx, bid in enumerate(col)
+    }
+
+    for _sweep in range(3):
+        for rank in rank_keys[1:]:
+            col = columns[rank]
             col.sort(
                 key=lambda bid: (
-                    sum(row_index.get(src, 0.0) for src in incoming[bid]) / max(len(incoming[bid]), 1),
-                    block_ids.index(bid),
+                    sum(row_index.get(src, 0.0) for src in incoming[bid]) / max(len(incoming[bid]), 1)
+                    if incoming[bid]
+                    else row_index[bid],
+                    block_order[bid],
                 )
             )
-        for idx, bid in enumerate(col):
-            row_index[bid] = float(idx)
+            for idx, bid in enumerate(col):
+                row_index[bid] = float(idx)
+
+        for rank in reversed(rank_keys[:-1]):
+            col = columns[rank]
+            col.sort(
+                key=lambda bid: (
+                    sum(row_index.get(tgt, 0.0) for tgt in outgoing[bid]) / max(len(outgoing[bid]), 1)
+                    if outgoing[bid]
+                    else row_index[bid],
+                    block_order[bid],
+                )
+            )
+            for idx, bid in enumerate(col):
+                row_index[bid] = float(idx)
 
     max_rows = max((len(col) for col in columns.values()), default=1)
     total_height = max_rows * node_height + max(0, max_rows - 1) * y_gap

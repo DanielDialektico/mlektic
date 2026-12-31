@@ -524,6 +524,120 @@ class MathCorpusDocument:
         """
         return json.dumps(self.to_dict(), ensure_ascii=False, allow_nan=False, indent=indent)
 
+    def find(self, query: str) -> Tuple[MathBlock, ...]:
+        """Return blocks matching *query* by path, label, role, or module type."""
+        needle = str(query).strip().lower()
+        if not needle:
+            return ()
+        return tuple(
+            blk
+            for blk in self.graph.blocks
+            if needle in blk.qualified_name.lower()
+            or needle in blk.label.lower()
+            or needle in blk.role.lower()
+            or needle in (blk.module_type or "").lower()
+            or needle == blk.id.lower()
+        )
+
+    def repeated_groups(self) -> Tuple[Any, ...]:
+        """Detect contiguous homogeneous sibling runs for ``× N`` folding."""
+        from .analysis import detect_repeated_groups
+
+        return detect_repeated_groups(self.graph)
+
+    def compute_budget(self) -> Dict[str, Any]:
+        """Return analytical MACs, FLOPs, and activation byte estimates."""
+        from .analysis import estimate_corpus_compute
+
+        return estimate_corpus_compute(self.graph)
+
+    def diagnose(self, snapshot_id: str | None = None) -> Tuple[Any, ...]:
+        """Run numerical health diagnostics on *snapshot_id* (or the latest snapshot)."""
+        from .analysis import diagnose_snapshot
+
+        snap = (
+            self.snapshots.get(snapshot_id)
+            if snapshot_id is not None
+            else (self.snapshots.snapshots[-1] if self.snapshots.snapshots else None)
+        )
+        return diagnose_snapshot(self.graph, snap)
+
+    def summary(self, *, max_depth: int | None = None, include_compute: bool = True) -> str:
+        """Return a compact plain-text tree summary of blocks, shapes, params, and compute."""
+        lines = [
+            f"{self.title} ({len(self.graph.blocks)} blocks, "
+            f"{self.global_math.total_parameters:,} params, "
+            f"{len(self.snapshots.snapshots)} snapshots)",
+        ]
+        budget = self.compute_budget() if include_compute else None
+        if budget is not None:
+            lines.append(
+                f"Estimated compute: {budget['total_macs']:,} MACs, "
+                f"{budget['total_flops']:,} FLOPs, "
+                f"{budget['total_activation_bytes']:,} activation bytes"
+            )
+        groups = self.repeated_groups()
+        if groups:
+            lines.append(
+                "Repeated runs: " + ", ".join(f"{g.label} x{g.count}" for g in groups)
+            )
+        findings = self.diagnose()
+        if findings:
+            preview = ", ".join(f"{f.qualified_name}:{f.kind}" for f in findings[:5])
+            lines.append(f"Health alerts ({len(findings)}): {preview}")
+        lines.append("-" * 60)
+        for blk in self.graph.blocks:
+            if max_depth is not None and blk.depth > max_depth:
+                continue
+            indent = "  " * blk.depth
+            out_shape = (
+                "x".join(str(d) for d in blk.outputs[0].shape)
+                if blk.outputs
+                else "?"
+            )
+            params = sum(p.numel for p in blk.parameters if p.kind == "parameter")
+            p_str = f" | {params:,}p" if params else ""
+            lines.append(f"{indent}{blk.qualified_name} [{blk.label}] -> ({out_shape}){p_str}")
+        return "\n".join(lines)
+
+    def explain(self, query: str, *, snapshot_id: str | None = None) -> str:
+        """Return a focused mathematical explanation string for the first matching block."""
+        matches = self.find(query)
+        if not matches:
+            raise KeyError(f"No block matching {query!r} found in corpus document.")
+        blk = matches[0]
+        snap = (
+            self.snapshots.get(snapshot_id)
+            if snapshot_id is not None
+            else (self.snapshots.snapshots[-1] if self.snapshots.snapshots else None)
+        )
+        lines = [
+            f"Block: {blk.qualified_name} ({blk.label})",
+            f"  Role: {blk.role} | Depth: {blk.depth} | Kind: {blk.kind}",
+        ]
+        if blk.math is not None:
+            lines.extend(
+                [
+                    f"  Domain:   {blk.math.domain_map}",
+                    f"  Forward:  {blk.math.instantiated or blk.math.symbolic}",
+                    f"  Backward: {blk.math.backward}",
+                ]
+            )
+        est = self.compute_budget()["blocks"].get(blk.id, {})
+        if est.get("flops") is not None or est.get("activation_bytes") is not None:
+            lines.append(
+                f"  Compute:  macs={est.get('macs')}, flops={est.get('flops')}, "
+                f"act_bytes={est.get('activation_bytes')}"
+            )
+        if snap is not None and blk.id in snap.blocks:
+            b_snap = snap.blocks[blk.id]
+            if b_snap.numeric_substitution_tex:
+                lines.append(f"  Numeric ({snap.tag}): {b_snap.numeric_substitution_tex}")
+        findings = [f for f in self.diagnose(snapshot_id) if f.block_id == blk.id]
+        for finding in findings:
+            lines.append(f"  Alert [{finding.severity}]: {finding.message}")
+        return "\n".join(lines)
+
 
 __all__ = [
     "BlockSnapshot",
