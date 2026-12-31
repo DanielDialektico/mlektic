@@ -18,6 +18,16 @@ Example:
 
 from __future__ import annotations
 
+from .analysis import (
+    CorpusDiff,
+    HealthFinding,
+    RepeatedBlockGroup,
+    detect_repeated_groups,
+    diagnose_snapshot,
+    diff_corpus,
+    estimate_block_compute,
+    estimate_corpus_compute,
+)
 from .capture import capture_math_graph, math_scope
 from .composer import build_global_math, compose_block_math
 from .corpus import CORPUS_REGISTRY, MathBlockDefinition, MathCorpusRegistry, register_math_block
@@ -60,9 +70,11 @@ __all__ = [
     "BlockSnapshot",
     "CORPUS_REGISTRY",
     "CaptureProvenance",
+    "CorpusDiff",
     "DEFAULT_CORPUS_THEME",
     "DepthPolicy",
     "GlobalMathSummary",
+    "HealthFinding",
     "MathBlock",
     "MathBlockDefinition",
     "MathCorpusDocument",
@@ -73,6 +85,7 @@ __all__ = [
     "MathSnapshot",
     "MathSpec",
     "ParameterMeta",
+    "RepeatedBlockGroup",
     "SnapshotBook",
     "SnapshotConfig",
     "TensorMeta",
@@ -85,7 +98,12 @@ __all__ = [
     "capture_snapshot",
     "compose_block_math",
     "compute_layout",
+    "detect_repeated_groups",
+    "diagnose_snapshot",
+    "diff_corpus",
     "display_corpus_html",
+    "estimate_block_compute",
+    "estimate_corpus_compute",
     "export_corpus_html",
     "export_corpus_json",
     "export_corpus_latex",

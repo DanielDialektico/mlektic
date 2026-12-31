@@ -1211,6 +1211,34 @@ body.skin-chalkboard .plate-frame { border-color: rgba(241, 241, 234, 0.14); }
   line-height: 1.35;
 }
 
+.health-pill {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  background: var(--banner-bg);
+  color: var(--text);
+  border: 0;
+}
+
+.health-pill.error {
+  background: var(--accent-fill);
+  color: var(--accent-fill-text);
+}
+
+.health-pill.warning {
+  background: var(--banner-bg);
+  color: var(--negative);
+}
+
+.repeat-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
 @media (max-width: 1180px) {
   #view-graph.active { grid-template-columns: 1fr 400px; }
   .outline-panel { display: none; }

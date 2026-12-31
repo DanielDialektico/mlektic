@@ -314,11 +314,43 @@ Additional Exports & Notebook Display
    )
 
    export_corpus_html(doc, "report.html", theme="davinci")
-   export_corpus_latex(doc, "report.tex")
+   export_corpus_html(doc, "offline_report.html", katex_dir="path/to/katex")
+   export_corpus_latex(doc, "report.tex", standalone=True)
    export_corpus_markdown(doc, "report.md")
    export_corpus_json(doc, "report.json")
    # In Jupyter / Colab notebooks (isolated in an <iframe srcdoc="...">):
    # display_corpus_html(doc, theme="editorial", height=760)
+
+``export_corpus_latex(..., standalone=True)`` emits a complete compilable
+``article`` document ready for Overleaf. ``export_corpus_html(..., katex_dir=...)``
+and ``render_corpus_html(..., katex_dir=...)`` inline local ``katex.min.css``
+and ``katex.min.js`` assets for 100% offline use. The viewer export menu also
+supports **Download .svg**, the HUD adds **Fold ×N** to collapse repeated
+homogeneous sibling stacks (with a ``Layer 1..N`` picker in the Inspector),
+and the Tensor Ledger adds **FLOPs**, **Health**, and an **Anomalies only**
+filter.
+
+Console Exploration, Architecture Diffs & Diagnostics
+-----------------------------------------------------
+
+.. code-block:: python
+
+   from mlektic.corpus import build_math_corpus, diff_corpus
+
+   doc_b = build_math_corpus(model, x, verify_vjp=True)
+   print(doc_b.summary())
+   print(doc_b.explain("Linear"))
+   print(doc_b.diagnose())
+   print(doc_b.repeated_groups())
+   print(doc_b.compute_budget())
+   print(diff_corpus(doc_a, doc_b).summary())
+
+The registry now ships **131 built-in definitions** (adding ``HuberLoss``,
+``CosineEmbeddingLoss``, ``TripletMarginLoss``, ``OneCycleLR``, ``LinearLR``,
+and ``SequentialLR``, plus explicit ``train``/``eval`` mode metadata for
+``BatchNorm*`` and ``Dropout*``). Numeric substitutions also cover
+``LayerNorm``/``RMSNorm``/``BatchNorm*``, ``Softmax``/``LogSoftmax``,
+``scaled_dot_product_attention``, and loss blocks.
 
 ``display_corpus_html`` wraps the standalone document inside an isolated
 ``<iframe srcdoc="...">`` so viewer styles and DOM IDs never leak into the
@@ -463,3 +495,27 @@ Exporters & Design Themes
 .. autofunction:: mlektic.corpus.themes.available_corpus_themes
 
 .. autofunction:: mlektic.corpus.themes.resolve_corpus_theme
+
+Analysis, Diffs & Diagnostics
+-----------------------------
+
+.. module:: mlektic.corpus.analysis
+
+.. autoclass:: mlektic.corpus.analysis.CorpusDiff
+   :members:
+
+.. autofunction:: mlektic.corpus.analysis.diff_corpus
+
+.. autoclass:: mlektic.corpus.analysis.RepeatedBlockGroup
+   :members:
+
+.. autofunction:: mlektic.corpus.analysis.detect_repeated_groups
+
+.. autofunction:: mlektic.corpus.analysis.estimate_block_compute
+
+.. autofunction:: mlektic.corpus.analysis.estimate_corpus_compute
+
+.. autoclass:: mlektic.corpus.analysis.HealthFinding
+   :members:
+
+.. autofunction:: mlektic.corpus.analysis.diagnose_snapshot

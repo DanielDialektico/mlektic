@@ -469,7 +469,8 @@ def _gelu(module, ctx, *, backward=False):
 def _dropout(module, ctx, *, backward=False):
     hp = ctx["hyperparameters"]
     p = getattr(module, "p", hp.get("p", 0.5))
-    hp.update(p=p, active=hp.get("training", True) and p > 0)
+    training = bool(hp.get("training", True))
+    hp.update(p=p, active=training and p > 0, mode="train" if training else "eval")
     lhs, rhs = ("G_x", "G_y") if backward else ("y", "x")
     if not hp["active"]:
         return f"{lhs}={rhs}"
@@ -481,6 +482,7 @@ def _dropout(module, ctx, *, backward=False):
 def _batch_norm(module, ctx, *, backward=False):
     hp = ctx["hyperparameters"]
     batch = hp.setdefault("batch_stats", hp.get("training", False))
+    hp["mode"] = "train (batch stats)" if batch else "eval (running stats)"
     suffix = "batch" if batch else "run"
     stats = rf"s_c=\sqrt{{v_{{{suffix},c}}+\varepsilon}},\quad \hat x=(x-\mu_{{{suffix},c}})/s_c"
     if not getattr(module, "affine", True):
@@ -626,6 +628,15 @@ def _loss_formula(loss, ctx, *, backward=False):
         definitions.append("r_i=z_i-y_i")
         if name == "MSELoss":
             term, derivative = "r_i^2", "2r_i"
+        elif name == "HuberLoss":
+            delta = float(getattr(loss, "delta", 1.0))
+            hp["delta"] = delta
+            definitions.append(rf"\delta={delta}")
+            term = (
+                r"\begin{cases}\frac{1}{2}r_i^2&|r_i|<\delta\\"
+                r"\delta\left(|r_i|-\frac{1}{2}\delta\right)&\text{otherwise}\end{cases}"
+            )
+            derivative = r"\operatorname{clip}(r_i,-\delta,\delta)"
         elif name == "SmoothL1Loss" and loss.beta:
             definitions.append(rf"\beta={loss.beta}")
             term = r"\begin{cases}r_i^2/(2\beta)&|r_i|<\beta\\|r_i|-\beta/2&\text{otherwise}\end{cases}"
@@ -1521,7 +1532,7 @@ def _register_operations(reg: MathCorpusRegistry) -> None:
 
 
 def _register_losses_optimizers_schedulers(reg: MathCorpusRegistry) -> None:
-    for name in ("MSELoss", "L1Loss", "SmoothL1Loss", "CrossEntropyLoss", "NLLLoss",
+    for name in ("MSELoss", "L1Loss", "SmoothL1Loss", "HuberLoss", "CrossEntropyLoss", "NLLLoss",
                  "BCELoss", "BCEWithLogitsLoss", "KLDivLoss"):
         reg.register_loss(name, MathBlockDefinition(
             "loss", name, _loss_formula,
@@ -1531,6 +1542,35 @@ def _register_losses_optimizers_schedulers(reg: MathCorpusRegistry) -> None:
                       "i": "Element or classification site, including spatial axes",
                       "w": "Class or element weight when supplied"},
         ))
+    reg.register_loss(
+        "CosineEmbeddingLoss",
+        MathBlockDefinition(
+            "loss",
+            "CosineEmbeddingLoss",
+            (
+                r"\ell_i = \begin{cases}1 - \cos(x_{1,i}, x_{2,i}) & y_i = 1\\"
+                r"\max(0, \cos(x_{1,i}, x_{2,i}) - m) & y_i = -1\end{cases}"
+            ),
+            backward=(
+                r"\nabla_{x_1}\ell_i = s_i\frac{x_2 - \cos(x_1,x_2)\,x_1/\|x_1\|_2}{\|x_1\|_2\|x_2\|_2},"
+                r"\quad s_i=-1\text{ if }y_i=1\text{ else }\mathbf{1}[\cos>m]"
+            ),
+            glossary={r"m": "Margin hyperparameter separating dissimilar pairs"},
+        ),
+    )
+    reg.register_loss(
+        "TripletMarginLoss",
+        MathBlockDefinition(
+            "loss",
+            "TripletMarginLoss",
+            r"\ell_i = \max\!\left(0,\; \|a_i - p_i\|_q - \|a_i - n_i\|_q + m\right)",
+            backward=(
+                r"\text{Active when }\ell_i>0:\; "
+                r"G_a = G_{d_p} - G_{d_n},\; G_p = -G_{d_p},\; G_n = G_{d_n}"
+            ),
+            glossary={r"a,p,n": "Anchor, positive, and negative embeddings", r"m": "Triplet margin"},
+        ),
+    )
 
     reg.register_optimizer(
         "SGD",
@@ -1637,6 +1677,36 @@ def _register_losses_optimizers_schedulers(reg: MathCorpusRegistry) -> None:
             "ReduceLROnPlateau",
             r"\eta \leftarrow \max(\eta_{\min}, \gamma\eta)\text{ when monitored metric stagnates}",
             backward=r"\text{Metric-adaptive step-size reduction}",
+        ),
+    )
+    reg.register_scheduler(
+        "OneCycleLR",
+        MathBlockDefinition(
+            "scheduler",
+            "OneCycleLR",
+            (
+                r"\eta_t = \text{anneal}(\eta_{\mathrm{init}} \to \eta_{\max},\; t \le pT)"
+                r"\;\text{then}\;\text{anneal}(\eta_{\max} \to \eta_{\mathrm{final}},\; t > pT)"
+            ),
+            backward=r"\text{Super-convergence single-cycle warmup and annealing schedule}",
+        ),
+    )
+    reg.register_scheduler(
+        "LinearLR",
+        MathBlockDefinition(
+            "scheduler",
+            "LinearLR",
+            r"\eta_t = \eta_0 \left(f_0 + (f_1 - f_0)\,\min\!\left(1, \frac{t}{T}\right)\right)",
+            backward=r"\text{Linear interpolation of learning-rate multiplier over } T \text{ steps}",
+        ),
+    )
+    reg.register_scheduler(
+        "SequentialLR",
+        MathBlockDefinition(
+            "scheduler",
+            "SequentialLR",
+            r"\eta_t = \eta_t^{(k)} \quad \text{for } m_{k-1} \le t < m_k",
+            backward=r"\text{Piecewise chaining of schedulers at milestone steps } m_k",
         ),
     )
 
